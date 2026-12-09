@@ -62,3 +62,7 @@ Water remains independent. Use the existing no-water flag for dry baselines. Pre
 An isolated [R2 canonical leaf codec](1cm-leaf-codec.md) and [CPU leaf store](1cm-leaf-store.md) are available for experimental validation; neither replaces legacy Brick nor alters active world geometry.
 
 Reference oracle and isolated Rust foundation tests passed; full engine tests, GPU profiling, and VoxelFluids integration have not been run. The isolated coordinate candidate and tests are documented in [R1 coordinate foundation](1cm-coordinate-foundation.md) and [R1 units and scale](1cm-units-and-scale.md). Do not integrate it into the active world until the baseline is captured and the Rust tests pass. No performance claims.
+
+## Hosted CPU baseline workflow
+
+The [R0 legacy baseline workflow](../.github/workflows/r0-legacy-baseline.yml) checks out the original pinned commit rather than the experimental branch's source. It runs formatting, headless workspace tests, clippy and default pack load on a hosted Linux CPU runner; it does not build release binaries, open a graphics adapter, or measure the target machine. Results are pending at creation and must be checked against the job logs. This does not satisfy the exclusive target-GPU, driver/limits, benchmark or target-OS requirements.

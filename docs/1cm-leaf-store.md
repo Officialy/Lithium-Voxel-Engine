@@ -33,3 +33,27 @@ Next: compare logical classes against exact-sized alternatives and measure alloc
 Run `rustc --edition=2024 -O scripts/cm_store_bench.rs -o /tmp/cm_store_bench && /tmp/cm_store_bench`. Five deterministic distributions, 4,096 logical leaf references each: repeated uniform, repeated planar surfaces, sparse overrides, mixed synthetic and unique random noise. Compare unshared canonical payload with unique payload and three charging policies: current powers of two, candidate tight classes [32,64,80,144,288,528], and 16-byte alignment. Only current power-of-two classes are implemented in the store; other columns are counterfactual calculations from unique encoded sizes. No claims about actual allocator bins, cache locality or RSS.
 
 Benchmark intern_dense across all input leaves, then 1,024 independent 32-cell edit batches while retaining old handles; compare old+new charges with charges after snapshot release and after dropping all handles/pruning. Dense results and old snapshots checked, unique canonical byte count independently checked with a HashSet. Timing includes encoding, dedup hash/equality and shared allocation as applicable but excludes fixture construction and independent validation. The phase-end snapshot charge is a logical accounting observation; not measured physical peak process memory. Hosted single-run timings are preliminary, not acceptance thresholds. The benchmark is run in CPU CI.
+
+### Measured results (hosted CPU)
+
+[Actions run 48390320878](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48390320878), commit `96b9d843e01774cb28cd970b66b10aba4b978e1d`, standalone job 148612050358: 28 tests passed and optimized synthetic benchmark completed. Rows below are copied from the job log. Each fixture represents 4,096 logical leaves and 1,024 edit batches. Bytes are serialized lengths or modeled logical charges, not physical heap measurements. The tight and aligned16 columns are counterfactual policies, not yet implemented.
+
+| Fixture | Unique | Unshared bytes | Shared bytes | Current charge | Tight charge | Align16 charge |
+|---|---:|---:|---:|---:|---:|---:|
+| Uniform repeated | 8 | 16384 | 32 | 256 | 256 | 128 |
+| Surface repeated | 112 | 294912 | 8064 | 14336 | 8960 | 8960 |
+| Sparse overrides | 4096 | 63488 | 63488 | 131072 | 131072 | 65536 |
+| Mixed synthetic | 2078 | 622080 | 546280 | 1084992 | 575744 | 559328 |
+| Unique noise | 4096 | 2113536 | 2113536 | 4194304 | 2162688 | 2162688 |
+
+| Fixture | Intern ns/leaf | Edit ns/32-cell batch | Old + new charged bytes | After releasing old snapshots |
+|---|---:|---:|---:|---:|
+| Uniform repeated | 1314.80 | 2451.63 | 223872 | 223872 |
+| Surface repeated | 1897.65 | 2648.20 | 912896 | 912896 |
+| Sparse overrides | 1746.39 | 2305.00 | 390528 | 357760 |
+| Mixed synthetic | 1593.38 | 2298.47 | 1692224 | 1421888 |
+| Unique noise | 1547.66 | 1773.23 | 5242880 | 4194304 |
+
+After dropping all handles and compacting the weak index, every fixture reported **0 charged bytes, 0 indexed entries**. In repeated cases, the unedited references retain all original unique content after snapshot release; this explains why the charged bytes do not drop until the remaining handles are released. This is not a heap leak. The mixed fixture shares only 12.2% of serialized bytes because most bytes are in random raw leaves; dedup is not a replacement for compression. Tighter classes reduce modeled charge ~46.9% in mixed and ~48.4% in unique noise, compared with power-of-two classes. No change to actual accounting policy in this commit; compare real allocator/page placement and cache behavior before selecting a permanent arena class policy.
+
+The prior store-specific integrated Cargo job was not yet verified complete when this evidence was recorded.
