@@ -11,5 +11,6 @@ cargo test --locked -p lithium-core cm_scale::tests
 cargo test --locked -p lithium-core units::tests
 cargo test --locked -p lithium-core --lib cm_leaf::tests
 cargo test --locked -p lithium-core --lib cm_store::tests
+cargo test --locked -p lithium-core --lib cm_tree::tests
 cargo test --locked -p lithium-render --test cm_scale_wgsl
 cargo fmt --all -- --check

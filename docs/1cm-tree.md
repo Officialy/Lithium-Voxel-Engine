@@ -1,0 +1,19 @@
+# R3 — exact CPU Tree64 prototype
+
+Status: isolated implementation candidate; runtime integration and tests pending at commit. No legacy rendering, density, simulation or external solver changes.
+
+## Data model
+
+512³ region, 4³ child branches, three branch levels, 8³ compressed leaves. A sparse BTreeMap directory has explicit materialized roots; absent root is Pending, not air. Within a materialized region all cells are known. Uniform subtrees inline a u8 material; mixed leaves share the R2 interner. The CPU branch uses a u64 exception mask, explicit default uniform material, rank-packed children, cached non-air count and shared lifetime budget. Default is most frequent uniform child, tie lowest ID, zero when no uniform children. All uniform children collapse. This deliberately differs from the proposed GPU presence-only mask: missing exception bits inherit default, not necessarily air. No GPU ABI compatibility claimed. Partially valid edge regions may contain inaccessible out-of-domain cells; public integer query and edit coordinates enforce world bounds.
+
+## Queries and writes
+
+Exact point lookup, uniform root classification and bounded half-open integer non-air count. Whole-subtree counts use cached totals; partial uniform intersections use integer volume and partial leaves use masks. Work allowance counts intersected nodes/regions, each partial leaf at most 512 cell checks. Unknown region or budget exhausted returns no partial count. Non-air does not imply collision solidity.
+
+Single writer, Arc immutable snapshots and checked expected revision. Explicit fill_region materializes/replaces a whole root without leaf allocation. Cell transaction deduplicates by address (last-write-wins), rejects unknown roots before building, groups by region and child, decodes touched leaves once, stages new roots and publishes only after every allocation succeeds. Old snapshots remain consistent. No-op does not advance revision. Leaf and branch allocations include old+new versions. Failure drops staged allocations; weak index cache metadata may remain. Directory copy on write is O(region count) when snapshots share the directory; branch limits count allocations, not bytes. Region cap bounds the current directory only, not the number of historical directory snapshots. Edit cap bounds input cells, not total heap. No physical arena, durable journal, prepared edit handles, procedural evaluator, unknown subtrees inside materialized roots, region eviction, attribute planes, raycast or collision predicate yet. No GPU access.
+
+## Verification
+
+Eight new standalone/Cargo tests: unknown/air/uniform root, isolated far corner and collapse, seam and snapshot lifetime, conflict and branch-budget rollback, leaf-budget rollback and region/edit cap, bounds and work budget, 65,536 rank comparisons, 10,000 seeded edits with dense cell and box count differential checks. Previous R0/R1/R2 hosted CPU checks passed; R3 acceptance remains open until tests and further storage/persistence/geometry work. The test catalogue remains unchanged because many rows have broader scopes than this prototype.
+
+Next: region-aligned leaf materialization, hierarchical fill boxes, explicit ray semantics, durable snapshots and measured traversal/memory tradeoffs. Integrate only after the target-machine baseline and required gates.

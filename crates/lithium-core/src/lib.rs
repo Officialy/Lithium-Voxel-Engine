@@ -40,6 +40,7 @@ pub mod clouds;
 pub mod cm_leaf;
 pub mod cm_scale;
 pub mod cm_store;
+pub mod cm_tree;
 pub mod command;
 pub mod config;
 pub mod console;

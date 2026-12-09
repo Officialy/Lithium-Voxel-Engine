@@ -66,3 +66,7 @@ Reference oracle and isolated Rust foundation tests passed; full engine tests, G
 ## Hosted CPU baseline workflow
 
 The [R0 legacy baseline workflow](../.github/workflows/r0-legacy-baseline.yml) checks out the original pinned commit rather than the experimental branch's source. It runs formatting, headless workspace tests, clippy and default pack load on a hosted Linux CPU runner; it does not build release binaries, open a graphics adapter, or measure the target machine. Results are pending at creation and must be checked against the job logs. This does not satisfy the exclusive target-GPU, driver/limits, benchmark or target-OS requirements.
+
+## Completed hosted CPU baseline
+
+[Run 48390561156](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48390561156) succeeded on pinned legacy commit: formatting, headless workspace tests, Clippy and default pack load all passed; logs inspected. Target Windows/GPU baseline, release build and adapter limits remain unverified. The new [R3 exact tree prototype](1cm-tree.md) is isolated and does not change the live engine.

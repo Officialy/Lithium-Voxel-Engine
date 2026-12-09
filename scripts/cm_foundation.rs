@@ -14,3 +14,6 @@ pub mod cm_leaf;
 
 #[path = "../crates/lithium-core/src/cm_store.rs"]
 pub mod cm_store;
+
+#[path = "../crates/lithium-core/src/cm_tree.rs"]
+pub mod cm_tree;
