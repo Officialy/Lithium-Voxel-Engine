@@ -8,3 +8,6 @@ pub mod cm_scale;
 pub mod centimetres;
 #[path = "../crates/lithium-core/src/units.rs"]
 pub mod units;
+
+#[path = "../crates/lithium-core/src/cm_leaf.rs"]
+pub mod cm_leaf;

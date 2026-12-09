@@ -1,6 +1,6 @@
 # Centimetre hard fork — R0 preparation
 
-Status: documentation bootstrap complete; isolated R1 coordinate candidate added. The legacy engine still uses 16 voxels per metre. No legacy coordinate paths, shaders, saves, default content, dependencies, or external VoxelFluids code have been changed. The R1 candidate is not a passed stage gate; 13 standalone Rust tests passed in GitHub Actions, integrated validation is pending.
+Status: documentation bootstrap complete; isolated R1 coordinate candidate added. The legacy engine still uses 16 voxels per metre. No legacy coordinate paths, shaders, saves, default content, dependencies, or external VoxelFluids code have been changed. The R1 candidate is not a passed stage gate; 13 standalone and targeted Cargo core tests plus one headless Naga test passed in GitHub Actions; full workspace and hardware baseline remain pending.
 
 Baseline: `d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394` on `main`. Keep this ref reproducible. The current ARCHITECTURE.md and systems documents describe the legacy engine; the project bible describes the proposed fork. Reconcile both as each feature lands, rather than making the legacy docs describe unimplemented features.
 
@@ -58,5 +58,7 @@ WP01/WP02: create explicit coordinate/unit types and negative-coordinate referen
 Water remains independent. Use the existing no-water flag for dry baselines. Preserve legacy water code until replacement gates are satisfied; no VoxelFluids dependency or external mutation at this stage.
 
 ## Gate status
+
+An isolated [R2 canonical leaf codec](1cm-leaf-codec.md) is available for experimental validation; it does not replace legacy Brick or alter active world geometry.
 
 Reference oracle and isolated Rust foundation tests passed; full engine tests, GPU profiling, and VoxelFluids integration have not been run. The isolated coordinate candidate and tests are documented in [R1 coordinate foundation](1cm-coordinate-foundation.md) and [R1 units and scale](1cm-units-and-scale.md). Do not integrate it into the active world until the baseline is captured and the Rust tests pass. No performance claims.

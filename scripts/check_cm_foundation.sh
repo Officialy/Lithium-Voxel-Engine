@@ -9,5 +9,6 @@ rustc --edition=2024 --test scripts/cm_foundation.rs -o "$tmp/cm_foundation"
 cargo test --locked -p lithium-core centimetres::tests
 cargo test --locked -p lithium-core cm_scale::tests
 cargo test --locked -p lithium-core units::tests
+cargo test --locked -p lithium-core --lib cm_leaf::tests
 cargo test --locked -p lithium-render --test cm_scale_wgsl
 cargo fmt --all -- --check

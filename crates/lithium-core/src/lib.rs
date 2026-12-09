@@ -37,6 +37,7 @@ pub mod centimetres;
 pub mod chunk;
 pub mod clock;
 pub mod clouds;
+pub mod cm_leaf;
 pub mod cm_scale;
 pub mod command;
 pub mod config;

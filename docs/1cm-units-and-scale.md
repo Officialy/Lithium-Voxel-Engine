@@ -1,6 +1,6 @@
 # R1 — physical units and generated scale contract
 
-Status: isolated candidate; standalone Rust tests PASS (13/13). Cargo-integrated tests and Naga validation remain separate gates. No legacy runtime consumers changed. R0 runtime gates remain pending. This work builds on [coordinate foundation](1cm-coordinate-foundation.md), [geometry contract](project-bible/architecture/02-units-and-geometry.md) and [R1 roadmap](project-bible/planning/16-roadmap.md).
+Status: isolated candidate; standalone Rust tests PASS (13/13). Targeted Cargo-integrated tests and Naga validation passed (13 core + 1 Naga). No legacy runtime consumers changed. R0 runtime gates remain pending. This work builds on [coordinate foundation](1cm-coordinate-foundation.md), [geometry contract](project-bible/architecture/02-units-and-geometry.md) and [R1 roadmap](project-bible/planning/16-roadmap.md).
 
 ## Implementation
 
@@ -10,6 +10,8 @@ Status: isolated candidate; standalone Rust tests PASS (13/13). Cargo-integrated
 - Legacy 16 cells/m conversion uses integer rational arithmetic. One legacy cell = 25/4 cm; only multiples of four align exactly. For example, 1 legacy voxel returns NotCellAligned, 4 returns 25 cm, 16 returns 100 cm. Nonaligned assets retain physical dimensions until their rasterization policy is selected. No implicit nearest rounding.
 
 ## Verification
+
+The integrated [Actions run 48379821445](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48379821445) also passed: 6 coordinate, 2 scale, 5 unit tests in Cargo and 1 headless Naga validation test. Logs inspected. Full workspace and GPU baseline remain pending.
 
 GitHub Actions [run 48379592444](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48379592444), commit `161aa60f6d06fee8a843372ab2887e4d8a83a2a0`: Rust 1.100.1, standalone harness compiled and executed **13 passed, 0 failed** (6 coordinate, 2 scale, 5 units). Job log independently inspected. Cargo workspace, Naga integration and GPU tests are separate gates, not established by this run.
 
@@ -32,4 +34,4 @@ A CPU-only GitHub Actions workflow runs the standalone harness and has a separat
 
 ## Next
 
-First run standalone Rust tests and headless Naga validation; capture R0 full workspace build and baseline on target hardware. Then migrate physical-unit consumers one at a time (object mass/inertia, material lengths, gameplay brush geometry, generation). Keep legacy content and shader constants intact until a tested centimetre backend is ready. R2 compressed bricks can be prototyped independently after the foundational contracts, but cannot be accepted as a stage until earlier gates pass.
+Standalone Rust, targeted Cargo tests and headless Naga validation passed; capture R0 full workspace build and baseline on target hardware. Then migrate physical-unit consumers one at a time (object mass/inertia, material lengths, gameplay brush geometry, generation). Keep legacy content and shader constants intact until a tested centimetre backend is ready. R2 compressed bricks can be prototyped independently after the foundational contracts, but cannot be accepted as a stage until earlier gates pass.
