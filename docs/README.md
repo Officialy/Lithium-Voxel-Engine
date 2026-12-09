@@ -15,3 +15,7 @@ This page lists the rest.
 | [WORLD_SEED.md](WORLD_SEED.md) | You need to reproduce a world, check the reference seed, or run the standard benchmark cameras |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | You want to send a change: how to build, test and open a pull request |
 | [../AGENTS.md](../AGENTS.md) | You are about to commit: code rules, verification commands, determinism, shader and Metal compatibility rules |
+
+## Centimetre hard fork
+
+See [R0 preparation and import status](1cm-fork-preparation.md), the [design charter](project-bible/architecture/00-charter.md), and the [delivery roadmap](project-bible/planning/16-roadmap.md). The project bible describes proposed changes; the existing system documentation describes the current engine.
