@@ -1,12 +1,12 @@
 # Centimetre hard fork — R0 preparation
 
-Status: documentation bootstrap only. The legacy engine still uses 16 voxels per metre. No Rust, shaders, saves, default content, dependencies, or external VoxelFluids code have been changed.
+Status: documentation bootstrap complete; isolated R1 coordinate candidate added. The legacy engine still uses 16 voxels per metre. No legacy coordinate paths, shaders, saves, default content, dependencies, or external VoxelFluids code have been changed. The R1 candidate is not a passed stage gate; Rust validation is pending.
 
 Baseline: `d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394` on `main`. Keep this ref reproducible. The current ARCHITECTURE.md and systems documents describe the legacy engine; the project bible describes the proposed fork. Reconcile both as each feature lands, rather than making the legacy docs describe unimplemented features.
 
 ## Import gate
 
-The original 32-file R0.1 archive is **fully imported** on this preparation branch. Every archive file's Git blob SHA was verified against the original bytes, including CSV/TSV line endings. The documentation import gate is complete; the independent R0 baseline and source-manifest comparison remain pending.
+The original 32-file R0.1 archive is **fully imported** on this preparation branch. Every archive file's Git blob SHA was verified against the original bytes, including CSV/TSV line endings. The documentation import gate is complete; the independent R0 build and hardware baseline remain pending.
 
 Original ZIP SHA-256: `867f339dbe41c75f41bd2e3d486095a817b42f2a27a80dce31ec614d7196d219`.
 
@@ -16,7 +16,7 @@ Original ZIP SHA-256: `867f339dbe41c75f41bd2e3d486095a817b42f2a27a80dce31ec614d7
 - [x] Inspect the root Cargo manifest, existing agent guidance, documentation index and CLI.
 - [x] Establish the fork scope, staged roadmap and executable reference oracle.
 - [x] Import and validate all 32 project-bible files.
-- [ ] Compare the archive's source manifest with this checkout; record differences rather than assuming the same revision.
+- [x] Compare archive with the preserved checkout: [source reconciliation](1cm-coordinate-foundation.md#r0-source-reconciliation). All 11 crate tree hashes match after normalizing text line endings and restoring licence/notice symlinks.
 - [ ] Record OS, Rust toolchain (workspace requires Rust 1.95), GPU adapter, backend, driver, feature/limit query and current commit.
 - [ ] Build and test the original workspace at the preserved baseline. Capture failures without silently modifying baseline code.
 - [ ] Record representative no-water offscreen, flight and trace measurements at fixed settings; preserve raw results outside the repository's tracked files unless explicitly approved as curated evidence.
@@ -59,4 +59,4 @@ Water remains independent. Use the existing no-water flag for dry baselines. Pre
 
 ## Gate status
 
-Reference oracle is standalone only; engine tests, GPU profiling, and VoxelFluids integration have not been run. No performance claims.
+Reference oracle is standalone only; engine tests, GPU profiling, and VoxelFluids integration have not been run. The isolated coordinate candidate and tests are documented in [R1 coordinate foundation](1cm-coordinate-foundation.md). Do not integrate it into the active world until the baseline is captured and the Rust tests pass. No performance claims.

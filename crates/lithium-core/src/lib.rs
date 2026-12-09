@@ -33,6 +33,7 @@
 pub mod anchor;
 pub mod attr;
 pub mod brick;
+pub mod centimetres;
 pub mod chunk;
 pub mod clock;
 pub mod clouds;
