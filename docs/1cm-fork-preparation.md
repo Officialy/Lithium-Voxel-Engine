@@ -59,6 +59,6 @@ Water remains independent. Use the existing no-water flag for dry baselines. Pre
 
 ## Gate status
 
-An isolated [R2 canonical leaf codec](1cm-leaf-codec.md) is available for experimental validation; it does not replace legacy Brick or alter active world geometry.
+An isolated [R2 canonical leaf codec](1cm-leaf-codec.md) and [CPU leaf store](1cm-leaf-store.md) are available for experimental validation; neither replaces legacy Brick nor alters active world geometry.
 
 Reference oracle and isolated Rust foundation tests passed; full engine tests, GPU profiling, and VoxelFluids integration have not been run. The isolated coordinate candidate and tests are documented in [R1 coordinate foundation](1cm-coordinate-foundation.md) and [R1 units and scale](1cm-units-and-scale.md). Do not integrate it into the active world until the baseline is captured and the Rust tests pass. No performance claims.

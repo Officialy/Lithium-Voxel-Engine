@@ -11,3 +11,6 @@ pub mod units;
 
 #[path = "../crates/lithium-core/src/cm_leaf.rs"]
 pub mod cm_leaf;
+
+#[path = "../crates/lithium-core/src/cm_store.rs"]
+pub mod cm_store;

@@ -6,6 +6,7 @@ on:
       - 'crates/lithium-core/src/centimetres.rs'
       - 'crates/lithium-core/src/cm_scale.rs'
       - 'crates/lithium-core/src/cm_leaf.rs'
+      - 'crates/lithium-core/src/cm_store.rs'
       - 'crates/lithium-core/src/units.rs'
       - 'scripts/cm_foundation.rs'
       - 'scripts/cm_leaf_bench.rs'
@@ -53,5 +54,6 @@ jobs:
           cargo test --locked -p lithium-core --lib cm_scale::tests
           cargo test --locked -p lithium-core --lib units::tests
           cargo test --locked -p lithium-core --lib cm_leaf::tests
+          cargo test --locked -p lithium-core --lib cm_store::tests
       - name: Validate generated WGSL without an adapter
         run: cargo test --locked -p lithium-render --test cm_scale_wgsl

@@ -21,7 +21,7 @@ Against the legacy 576-byte brick payload, a 72-byte binary record uses 8x less 
 
 ## APIs and tests
 
-CompressedLeaf owns immutable canonical boxed bytes. encode/decode, checked from_bytes, random cell get, mask/count, uniform query and immutable edit are implemented. Sparse random lookup uses binary search; edit decodes/re-encodes once. No reference interning, byte budget, COW tree, persistent file header, registry extension beyond u8, or GPU allocator yet. Repeated single edits are intentionally a correctness reference, not a claim of fast mutation. Hot edits should batch using dense scratch.
+CompressedLeaf owns immutable canonical boxed bytes. encode/decode, checked from_bytes, random cell get, mask/count, uniform query and immutable edit are implemented. Sparse random lookup uses binary search; edit decodes/re-encodes once. The separate [CPU leaf store](1cm-leaf-store.md) adds interning, logical byte budgets and batched copy-on-write; no COW tree, persistent file header, registry extension beyond u8 or GPU allocator yet. Repeated single edits are intentionally a correctness reference, not a claim of fast mutation. Hot edits should batch using dense scratch.
 
 Six new Rust tests cover all six tags, all 256 uniform IDs, sorted bit order and golden bytes, sparse threshold, 2048 seeded randomized dense roundtrips with cell and occupancy comparisons, 4096 seeded edits plus collapse, malformed/noncanonical records and bounded parser/truncation checks. See workflow and test logs for actual results; do not mark R2 passed until measured allocation and codec tradeoffs, schema, material width, GPU ABI and earlier stage gates are addressed.
 
@@ -49,4 +49,4 @@ Run `rustc --edition=2024 --test scripts/cm_foundation.rs -o /tmp/cm_foundation 
 
 Initial hypotheses: uniform early-out avoids histogram/heap work; sparse lookup is substantially more expensive than raw and palette lookup for this fixture; decode and recompress once per batch rather than on each cell edit. The benchmark repeatedly edits the original leaf, not a progressively mutated leaf, and batch index repeats can occur. The codec minimizes bytes, not measured latency; no change to selection policy yet. These results justify measuring hot-leaf scratch and mask caching next, not claiming workload-wide speedups.
 
-The original R2 Cargo-integrated job was not yet verified complete when this evidence was recorded.
+The subsequent [integrated run 48385525516](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48385525516) completed successfully: 19 targeted core tests and one Naga validation, logs inspected.
