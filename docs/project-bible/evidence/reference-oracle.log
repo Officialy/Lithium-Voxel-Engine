@@ -1,0 +1,15 @@
+test_aperture (__main__.OracleTests.test_aperture) ... ok
+test_codecs (__main__.OracleTests.test_codecs) ... ok
+test_corner (__main__.OracleTests.test_corner) ... ok
+test_corrupt (__main__.OracleTests.test_corrupt) ... ok
+test_displacement (__main__.OracleTests.test_displacement) ... ok
+test_projection_sign (__main__.OracleTests.test_projection_sign) ... ok
+test_rank (__main__.OracleTests.test_rank) ... ok
+test_split (__main__.OracleTests.test_split) ... ok
+test_split_ledger (__main__.OracleTests.test_split_ledger) ... ok
+test_wall (__main__.OracleTests.test_wall) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.229s
+
+OK

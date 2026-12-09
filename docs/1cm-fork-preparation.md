@@ -6,7 +6,7 @@ Baseline: `d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394` on `main`. Keep this ref re
 
 ## Import gate
 
-The original 32-file R0.1 archive is **partially imported** on this preparation branch. The charter, master index, roadmap, agent playbook and reference tools are present. The remaining specifications, research, tests, and evidence must be imported before the R0 documentation gate is complete. Some index links intentionally remain unresolved until the remaining files are imported. Do not begin a broad engine migration from this subset.
+The original 32-file R0.1 archive is **fully imported** on this preparation branch. Every archive file's Git blob SHA was verified against the original bytes, including CSV/TSV line endings. The documentation import gate is complete; the independent R0 baseline and source-manifest comparison remain pending.
 
 Original ZIP SHA-256: `867f339dbe41c75f41bd2e3d486095a817b42f2a27a80dce31ec614d7196d219`.
 
@@ -15,7 +15,7 @@ Original ZIP SHA-256: `867f339dbe41c75f41bd2e3d486095a817b42f2a27a80dce31ec614d7
 - [x] Identify the fork and preserve the main baseline.
 - [x] Inspect the root Cargo manifest, existing agent guidance, documentation index and CLI.
 - [x] Establish the fork scope, staged roadmap and executable reference oracle.
-- [ ] Import and validate all 32 project-bible files.
+- [x] Import and validate all 32 project-bible files.
 - [ ] Compare the archive's source manifest with this checkout; record differences rather than assuming the same revision.
 - [ ] Record OS, Rust toolchain (workspace requires Rust 1.95), GPU adapter, backend, driver, feature/limit query and current commit.
 - [ ] Build and test the original workspace at the preserved baseline. Capture failures without silently modifying baseline code.

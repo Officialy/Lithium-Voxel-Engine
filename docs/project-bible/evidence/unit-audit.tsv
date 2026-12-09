@@ -1,0 +1,717 @@
+path	line	matched_terms	source_excerpt	status
+lithium-app/src/ab/meter.rs	133	16.0	interval: 16.0,	candidate only; review units/meaning
+lithium-app/src/ab/smoke_fields.rs	104	16.0	16.0,	candidate only; review units/meaning
+lithium-app/src/ab/water_fields.rs	85	0.0625	0.0625,	candidate only; review units/meaning
+lithium-app/src/ab/water_fields.rs	165	0.0625	0.0625,	candidate only; review units/meaning
+lithium-app/src/ab/water_fields.rs	298	16.0	16.0,	candidate only; review units/meaning
+lithium-app/src/ab/water_fields.rs	339	16.0	16.0,	candidate only; review units/meaning
+lithium-app/src/bench.rs	20	16.0	const SLOW_FRAME_MS: f64 = 16.0;	candidate only; review units/meaning
+lithium-app/src/brush.rs	5	MAX_LEVELS,VOXELS_PER_METER	use lithium_core::consts::{MAX_LEVELS, VOXELS_PER_METER};	candidate only; review units/meaning
+lithium-app/src/brush.rs	20	VOXELS_PER_METER	const VOXEL_M: f32 = 1.0 / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-app/src/brush.rs	160	MAX_LEVELS	let mut distances = [0.0f32; MAX_LEVELS];	candidate only; review units/meaning
+lithium-app/src/brush.rs	161	MAX_LEVELS	let n = world.levels.len().min(MAX_LEVELS);	candidate only; review units/meaning
+lithium-app/src/brush.rs	268	VOXELS_PER_METER	(p * VOXELS_PER_METER as f64).floor().as_ivec3()	candidate only; review units/meaning
+lithium-app/src/brush.rs	286	VOXELS_PER_METER	let plane = (pick.point[axis] * VOXELS_PER_METER as f64).round() * VOXEL_M as f64;	candidate only; review units/meaning
+lithium-app/src/build_overlay.rs	12	VOXELS_PER_METER	use lithium_core::consts::{VOXELS_PER_METER, brick_index_v};	candidate only; review units/meaning
+lithium-app/src/build_overlay.rs	61	VOXELS_PER_METER	a.as_dvec3() / (256.0 * VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-app/src/build_overlay.rs	196	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-app/src/build_overlay.rs	243	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-app/src/building.rs	145	VOXELS_PER_METER	let p = pick.point * lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-app/src/building.rs	152	VOXELS_PER_METER	anchor.as_dvec3() / (256.0 * lithium_core::consts::VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-app/src/cli.rs	791	16.0	if (-16.0..=16.0).contains(&v) {	candidate only; review units/meaning
+lithium-app/src/console/tests.rs	237	VOXELS_PER_METER	let vpm = lithium_core::consts::VOXELS_PER_METER as i32;	candidate only; review units/meaning
+lithium-app/src/destroy_cli.rs	315	4096.0	d.velocity.as_vec3().length() / 4096.0	candidate only; review units/meaning
+lithium-app/src/destroy_cli.rs	378	16.0	let off = Vec2::from_angle(a) * (2.5 * ((i % 16) as f32 / 16.0).sqrt());	candidate only; review units/meaning
+lithium-app/src/destroy_cli.rs	388	16.0	let at = (hit.voxel.as_vec3() + 0.5) / 16.0;	candidate only; review units/meaning
+lithium-app/src/edit_overlay.rs	7	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-app/src/edit_overlay.rs	378	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-app/src/edit_overlay.rs	424	16.0	view_proj: camera.view_proj_centered(16.0 / 9.0),	candidate only; review units/meaning
+lithium-app/src/editing.rs	226	16.0	let min_move = (self.brush.radius * PAINT_MIN_MOVE).max(1.0 / 16.0);	candidate only; review units/meaning
+lithium-app/src/edits_cli.rs	225	16.0	anchor: (spec.at * 16.0 * 256.0).round().as_i64vec3(),	candidate only; review units/meaning
+lithium-app/src/edits_cli.rs	284	VOXELS_PER_METER	(*center * lithium_core::consts::VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-app/src/edits_cli.rs	328	16.0	let off = Vec2::from_angle(a) * (3.0 * ((i % 16) as f32 / 16.0).sqrt());	candidate only; review units/meaning
+lithium-app/src/gen_preview.rs	222	16.0	(vs * 16.0).log2().ceil().clamp(0.0, 7.0) as u8	candidate only; review units/meaning
+lithium-app/src/gen_stats/find.rs	229	16.0	let step = 16.0;	candidate only; review units/meaning
+lithium-app/src/gen_stats/find.rs	294	16.0	let step = 16.0;	candidate only; review units/meaning
+lithium-app/src/gen_stats/find.rs	449	16.0	let a = k as f32 * std::f32::consts::TAU / 16.0;	candidate only; review units/meaning
+lithium-app/src/gen_stats.rs	35	DEFAULT_SIM_REACH_M	#[arg(long, default_value_t = lithium_core::config::DEFAULT_SIM_REACH_M)]	candidate only; review units/meaning
+lithium-app/src/gen_stats.rs	89	4096.0	#[arg(long, default_value_t = 4096.0)]	candidate only; review units/meaning
+lithium-app/src/menu/screens.rs	97	16.0	(theme.title_pt / 16.0).round()	candidate only; review units/meaning
+lithium-app/src/menu/settings_pages.rs	8	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-app/src/menu/settings_pages.rs	221	MAX_LEVELS	let mut n = view.levels.len().clamp(1, MAX_LEVELS);	candidate only; review units/meaning
+lithium-app/src/menu/settings_pages.rs	226	MAX_LEVELS	let slider = egui::Slider::new(&mut n, 1..=MAX_LEVELS);	candidate only; review units/meaning
+lithium-app/src/net/avatars.rs	8	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-app/src/net/avatars.rs	101	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-app/src/net/avatars.rs	114	VOXELS_PER_METER	size: c.edge * VOXELS_PER_METER as f32,	candidate only; review units/meaning
+lithium-app/src/objects.rs	188	16.0	let edge = STACK_BOX_VOXELS as f32 / 16.0;	candidate only; review units/meaning
+lithium-app/src/objects.rs	191	16.0,16.0	let top = (ground.y * 16.0).round() / 16.0 + 0.25;	candidate only; review units/meaning
+lithium-app/src/objects.rs	316	VOXELS_PER_METER	let vpm = lithium_core::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-app/src/objects.rs	378	VOXELS_PER_METER	let vpm = lithium_core::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-app/src/offscreen.rs	352	16.0	if ms > 16.0 {	candidate only; review units/meaning
+lithium-app/src/overlay/ab.rs	221	16.0	interval: 16.0,	candidate only; review units/meaning
+lithium-app/src/overlay/levels.rs	6	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-app/src/overlay/levels.rs	10	4096.0	const MAX_OVERRIDE_M: f32 = 4096.0;	candidate only; review units/meaning
+lithium-app/src/overlay/levels.rs	17	MAX_LEVELS	for (i, level) in world.levels.iter().enumerate().take(MAX_LEVELS) {	candidate only; review units/meaning
+lithium-app/src/persist.rs	383	VOXELS_PER_METER	let voxel = (centre * lithium_core::consts::VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-app/src/player.rs	17	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-app/src/player.rs	30	16.0	const SEARCH_UP_M: f32 = 16.0;	candidate only; review units/meaning
+lithium-app/src/player.rs	51	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-app/src/profile.rs	216	16.0	interval: 16.0,	candidate only; review units/meaning
+lithium-app/src/record.rs	258	VOXELS_PER_METER	/ f64::from(lithium_core::consts::VOXELS_PER_METER);	candidate only; review units/meaning
+lithium-app/src/scene.rs	8	MAX_LEVELS	use lithium_core::consts::{MAX_LEVELS, WORLD_LIMIT_M};	candidate only; review units/meaning
+lithium-app/src/scene.rs	63	16.0	let yaw = i as f32 * std::f32::consts::TAU / 16.0;	candidate only; review units/meaning
+lithium-app/src/scene.rs	111	MAX_LEVELS	if !(1..=MAX_LEVELS).contains(&levels) {	candidate only; review units/meaning
+lithium-app/src/scene.rs	112	MAX_LEVELS	"bail!(""--levels must be in 1..={MAX_LEVELS}"");"	candidate only; review units/meaning
+lithium-app/src/settings/mod.rs	31	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-app/src/settings/mod.rs	74	MAX_LEVELS	/// Levels from finest to coarsest (1..=`MAX_LEVELS`).	candidate only; review units/meaning
+lithium-app/src/settings/mod.rs	80	DEFAULT_SIM_REACH_M	/// ([`lithium_core::config::DEFAULT_SIM_REACH_M`]): level 0's window is	candidate only; review units/meaning
+lithium-app/src/settings/mod.rs	117	DEFAULT_SIM_REACH_M	sim_distance_m: lithium_core::config::DEFAULT_SIM_REACH_M,	candidate only; review units/meaning
+lithium-app/src/settings/mod.rs	291	MAX_LEVELS	if !(1..=MAX_LEVELS).contains(&n) {	candidate only; review units/meaning
+lithium-app/src/settings/mod.rs	292	MAX_LEVELS	"anyhow::bail!(""machine settings: {n} levels; 1..={MAX_LEVELS} are supported"");"	candidate only; review units/meaning
+lithium-app/src/settings/tests.rs	49	DEFAULT_SIM_REACH_M	lithium_core::config::DEFAULT_SIM_REACH_M as f32,	candidate only; review units/meaning
+lithium-app/src/sky.rs	49	16.0	if (0.0..=16.0).contains(&v) {	candidate only; review units/meaning
+lithium-app/src/torch.rs	34	VOXELS_PER_METER	const VPM: f32 = lithium_core::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-app/src/torch.rs	403	16.0,16.0	let feet = DVec3::new(-30.0 / 16.0 + 0.1, 0.0, -30.0 / 16.0 + 0.1);	candidate only; review units/meaning
+lithium-app/src/upscale_bench/metrics.rs	167	16.0	[116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]	candidate only; review units/meaning
+lithium-app/src/upscale_bench/metrics.rs	171	16.0	let y = (c[0] + 16.0) / 116.0;	candidate only; review units/meaning
+lithium-app/src/upscale_bench/metrics.rs	187	16.0	[116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]	candidate only; review units/meaning
+lithium-app/src/upscale_bench/metrics.rs	250	16.0	achromatic[i] = (y[0] + 16.0) / 116.0;	candidate only; review units/meaning
+lithium-app/src/view_model/tests.rs	98	16.0	let aspect = 16.0 / 9.0;	candidate only; review units/meaning
+lithium-app/src/water.rs	73	VOXELS_PER_METER	let vpm = lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-app/src/water_trace.rs	43	16.0	let v = |x: f64, y: f64, z: f64| (DVec3::new(x, y, z) * 16.0).floor().as_ivec3();	candidate only; review units/meaning
+lithium-app/src/water_trace.rs	67	16.0	let m = |y: i32| y as f64 / 16.0;	candidate only; review units/meaning
+lithium-app/src/water_trace.rs	88	16.0	x as f64 / 16.0,	candidate only; review units/meaning
+lithium-app/src/water_trace.rs	89	16.0	"top.map_or(""-"".into(), |y| format!(""{:.2}"", (y + 1) as f64 / 16.0))"	candidate only; review units/meaning
+lithium-app/src/water_trace.rs	94	16.0	z as f64 / 16.0	candidate only; review units/meaning
+lithium-audio/src/acoustics/ray.rs	151	16.0	critical_distance: (absorption_area / (1.0 - alpha) / (16.0 * std::f32::consts::PI))	candidate only; review units/meaning
+lithium-audio/src/acoustics/ray.rs	269	16.0	let thick = (d - f.t - t_back).clamp(1.0 / 16.0, 8.0);	candidate only; review units/meaning
+lithium-audio/src/engine_events/ground.rs	8	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-audio/src/engine_events/ground.rs	31	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-audio/src/engine_events.rs	7	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-audio/src/engine_events.rs	133	0.0625	let voxels = ((hi - lo).max(Vec3::splat(0.0625)).element_product()	candidate only; review units/meaning
+lithium-audio/src/engine_events.rs	134	VOXELS_PER_METER	* (VOXELS_PER_METER as f32).powi(3))	candidate only; review units/meaning
+lithium-audio/src/engine_events.rs	158	VOXELS_PER_METER	((origin - frame.anchor).as_vec3() + 0.5) / VOXELS_PER_METER as f32,	candidate only; review units/meaning
+lithium-audio/src/engine_events.rs	255	16.0	let size = ((o.shape.voxel_count as f32).cbrt() / 16.0).clamp(0.3, 2.0);	candidate only; review units/meaning
+lithium-audio/src/frame.rs	9	VOXELS_PER_METER	use lithium_core::consts::{CHUNK_SHIFT, VOXELS_PER_METER};	candidate only; review units/meaning
+lithium-audio/src/frame.rs	14	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-audio/src/frame.rs	40	VOXELS_PER_METER	self.anchor.as_dvec3() / VOXELS_PER_METER as f64 + p.as_dvec3()	candidate only; review units/meaning
+lithium-audio/src/soundmap.rs	23	VOXELS_PER_METER	use lithium_core::consts::{BRICK_SIZE, CHUNK_BRICKS, CHUNK_SIZE, VOXELS_PER_METER, brick_index};	candidate only; review units/meaning
+lithium-audio/src/soundmap.rs	39	VOXELS_PER_METER	pub const CHUNK_M: f32 = CHUNK_SIZE as f32 / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-audio/src/soundmap.rs	41	VOXELS_PER_METER	pub const BRICK_M: f32 = BRICK_SIZE as f32 / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-audio/tests/acoustics.rs	149	16.0	let top = (height * 16.0) as i32;	candidate only; review units/meaning
+lithium-audio/tests/acoustics.rs	188	16.0	f /= 16.0;	candidate only; review units/meaning
+lithium-audio/tests/common/mod.rs	51	16.0	(p * 16.0).floor().as_ivec3()	candidate only; review units/meaning
+lithium-audio/tests/far.rs	13	ANCHOR_LATTICE_VOXELS	use lithium_core::coords::ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-audio/tests/far.rs	61	16.0	let base = shift.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-audio/tests/far.rs	79	ANCHOR_LATTICE_VOXELS	let l = ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-audio/tests/music.rs	265	16.0	speed: 16.0,	candidate only; review units/meaning
+lithium-content/src/tests.rs	306	16.0	let cy = (ground * 16.0).floor() as i32 >> 6;	candidate only; review units/meaning
+lithium-content/src/tests.rs	465	16.0	let scale = 16.0 / (1u32 << lod) as f32;	candidate only; review units/meaning
+lithium-content/src/ui.rs	221	16.0	panel_margin: 16.0,	candidate only; review units/meaning
+lithium-content/src/ui.rs	249	16.0	button: 16.0,	candidate only; review units/meaning
+lithium-content/tests/foliage_reach.rs	49	16.0	(px * 16.0) as i32 >> 6,	candidate only; review units/meaning
+lithium-content/tests/foliage_reach.rs	50	16.0	((ground * 16.0) as i32 >> 6) - 1,	candidate only; review units/meaning
+lithium-content/tests/foliage_reach.rs	51	16.0	(pz * 16.0) as i32 >> 6,	candidate only; review units/meaning
+lithium-core/examples/brick_wall/scene.rs	14	16.0	pub const VPM: f64 = 16.0;	candidate only; review units/meaning
+lithium-core/examples/rubble_blast/scene.rs	38	0.0625	halo = 0.0625	candidate only; review units/meaning
+lithium-core/examples/rubble_blast/scene.rs	48	0.0625	halo = 0.0625	candidate only; review units/meaning
+lithium-core/examples/rubble_blast/scene.rs	58	0.0625	halo = 0.0625	candidate only; review units/meaning
+lithium-core/src/attr/structure/tests.rs	5	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/attr/structure/tests.rs	50	VOXELS_PER_METER	let m = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/command/limit.rs	9	VOXELS_PER_METER	use crate::consts::{VOXELS_PER_METER, WORLD_LIMIT_M};	candidate only; review units/meaning
+lithium-core/src/command/limit.rs	17	VOXELS_PER_METER	(v.as_dvec3() + 0.5) / VOXELS_PER_METER as f64	candidate only; review units/meaning
+lithium-core/src/command/tests.rs	64	0.0625	max: DVec3::new(1.5, 0.0625, 2.0),	candidate only; review units/meaning
+lithium-core/src/command/tests.rs	420	16.0	min: (at + IVec3::Y).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/command/tests.rs	421	16.0	max: (at + IVec3::new(1, 1 + height as i32, 1)).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/command/tests.rs	596	16.0	w.recenter_all(off.as_dvec3() / 16.0, &mut Vec::new());	candidate only; review units/meaning
+lithium-core/src/command/tests.rs	615	16.0	let off_m = off.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-core/src/config.rs	6	MAX_LEVELS	use crate::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-core/src/config.rs	8	MAX_CHUNK_STEPS	use crate::raycast::MAX_CHUNK_STEPS;	candidate only; review units/meaning
+lithium-core/src/config.rs	12	MAX_CHUNK_STEPS	/// both tracers stop a level's chunk walk after [`MAX_CHUNK_STEPS`]	candidate only; review units/meaning
+lithium-core/src/config.rs	14	MAX_CHUNK_STEPS	pub const MAX_WINDOW_DIM_SUM: u32 = MAX_CHUNK_STEPS + 2;	candidate only; review units/meaning
+lithium-core/src/config.rs	19	MAX_LEVELS	/// Not `1..=MAX_LEVELS` levels.	candidate only; review units/meaning
+lithium-core/src/config.rs	20	MAX_LEVELS	"#[error(""{0} levels; 1..={MAX_LEVELS} are supported"")]"	candidate only; review units/meaning
+lithium-core/src/config.rs	32	MAX_CHUNK_STEPS	"""level {level} window {dims}: dims.x + dims.y + dims.z must be at most {MAX_WINDOW_DIM_SUM} (MAX_CHUNK_STEPS + 2)"""	candidate only; review units/meaning
+lithium-core/src/config.rs	44	MAX_SIM_MARGIN	/// A simulation margin past [`MAX_SIM_MARGIN`].	candidate only; review units/meaning
+lithium-core/src/config.rs	45	MAX_SIM_MARGIN	"#[error(""simulation margin of {0} chunks; at most {MAX_SIM_MARGIN} are supported"")]"	candidate only; review units/meaning
+lithium-core/src/config.rs	53	MAX_SIM_MARGIN	pub const MAX_SIM_MARGIN: u32 = 32;	candidate only; review units/meaning
+lithium-core/src/config.rs	56	DEFAULT_SIM_REACH_M	pub const DEFAULT_SIM_REACH_M: u32 = 96;	candidate only; review units/meaning
+lithium-core/src/config.rs	68	MAX_SIM_MARGIN	/// level 0 cube of `dims`, at most [`MAX_SIM_MARGIN`].	candidate only; review units/meaning
+lithium-core/src/config.rs	72	MAX_SIM_MARGIN	.min(MAX_SIM_MARGIN)	candidate only; review units/meaning
+lithium-core/src/config.rs	98	MAX_LEVELS	/// Levels from finest (lod 0) to coarsest. At most [`MAX_LEVELS`].	candidate only; review units/meaning
+lithium-core/src/config.rs	136	DEFAULT_SIM_REACH_M	/// [`DEFAULT_SIM_REACH_M`]): the window is the cube.	candidate only; review units/meaning
+lithium-core/src/config.rs	188	MAX_LEVELS	/// The level table of `n` levels (`1..=MAX_LEVELS`) of cubes `window`	candidate only; review units/meaning
+lithium-core/src/config.rs	196	MAX_LEVELS	let n = n.clamp(1, MAX_LEVELS);	candidate only; review units/meaning
+lithium-core/src/config.rs	249	MAX_LEVELS	/// Check the config can build a world: `1..=MAX_LEVELS` levels,	candidate only; review units/meaning
+lithium-core/src/config.rs	262	MAX_LEVELS	if !(1..=MAX_LEVELS).contains(&self.levels.len()) {	candidate only; review units/meaning
+lithium-core/src/config.rs	274	MAX_SIM_MARGIN	if self.sim_margin > MAX_SIM_MARGIN {	candidate only; review units/meaning
+lithium-core/src/config.rs	323	MAX_LEVELS	/// The default config with `n` levels (`1..=MAX_LEVELS`): cubes of	candidate only; review units/meaning
+lithium-core/src/config.rs	433	DEFAULT_SIM_REACH_M	let margin = sim_margin_for(levels[0].dims, DEFAULT_SIM_REACH_M as f32);	candidate only; review units/meaning
+lithium-core/src/config.rs	448	MAX_LEVELS	let most = at(crate::consts::MAX_LEVELS).worst_brick_pool() as u64;	candidate only; review units/meaning
+lithium-core/src/config.rs	481	MAX_LEVELS	assert_eq!(c6.levels.len(), MAX_LEVELS);	candidate only; review units/meaning
+lithium-core/src/config.rs	494	MAX_LEVELS	for n in 1..=MAX_LEVELS {	candidate only; review units/meaning
+lithium-core/src/console/tests.rs	379	VOXELS_PER_METER	let vpm = crate::consts::VOXELS_PER_METER as i32;	candidate only; review units/meaning
+lithium-core/src/console/world.rs	19	4096.0	pub const MAX_FILL_M3: f64 = 4096.0;	candidate only; review units/meaning
+lithium-core/src/consts.rs	9	VOXELS_PER_METER	pub const VOXELS_PER_METER: u32 = 16;	candidate only; review units/meaning
+lithium-core/src/consts.rs	30	MAX_LEVELS	pub const MAX_LEVELS: usize = 8;	candidate only; review units/meaning
+lithium-core/src/consts.rs	46	MAX_CHUNK_STEPS	/// `MAX_CHUNK_STEPS` (96) chunks (`WorldConfig::validate`), a chunk is 64	candidate only; review units/meaning
+lithium-core/src/consts.rs	47	MAX_LEVELS	/// voxels and the coarsest of [`MAX_LEVELS`] levels has voxels	candidate only; review units/meaning
+lithium-core/src/consts.rs	48	MAX_LEVELS	/// `2^(MAX_LEVELS - 1)` level 0 voxels wide.	candidate only; review units/meaning
+lithium-core/src/consts.rs	49	MAX_LEVELS	pub const WORLD_LIMIT_MARGIN_VOXELS: i64 = 96 * 64 * (1 << (MAX_LEVELS - 1));	candidate only; review units/meaning
+lithium-core/src/consts.rs	52	VOXELS_PER_METER	(WORLD_LIMIT_M as i64) * VOXELS_PER_METER as i64 + 2 * WORLD_LIMIT_MARGIN_VOXELS	candidate only; review units/meaning
+lithium-core/src/coords.rs	7	VOXELS_PER_METER	use crate::consts::{BRICK_SHIFT, CHUNK_SHIFT, CHUNK_SIZE, VOXELS_PER_METER, WORLD_LIMIT_M};	candidate only; review units/meaning
+lithium-core/src/coords.rs	12	VOXELS_PER_METER	(1u32 << lod) as f32 / VOXELS_PER_METER as f32	candidate only; review units/meaning
+lithium-core/src/coords.rs	24	VOXELS_PER_METER	VOXELS_PER_METER as f32 / (1u32 << lod) as f32	candidate only; review units/meaning
+lithium-core/src/coords.rs	85	ANCHOR_LATTICE_VOXELS	pub const ANCHOR_LATTICE_VOXELS: i32 = 16 * 1024;	candidate only; review units/meaning
+lithium-core/src/coords.rs	86	ANCHOR_LATTICE_VOXELS,MAX_LEVELS	const _: () = assert!(ANCHOR_LATTICE_VOXELS % (64 << (crate::consts::MAX_LEVELS - 1)) == 0);	candidate only; review units/meaning
+lithium-core/src/coords.rs	88	ANCHOR_LATTICE_VOXELS	/// The [`ANCHOR_LATTICE_VOXELS`] lattice point nearest world point `p`	candidate only; review units/meaning
+lithium-core/src/coords.rs	92	ANCHOR_LATTICE_VOXELS,VOXELS_PER_METER	let lattice = ANCHOR_LATTICE_VOXELS as f64 / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/coords.rs	93	ANCHOR_LATTICE_VOXELS	(p / lattice).round().as_ivec3() * ANCHOR_LATTICE_VOXELS	candidate only; review units/meaning
+lithium-core/src/coords.rs	96	ANCHOR_LATTICE_VOXELS	/// The [`ANCHOR_LATTICE_VOXELS`] lattice point nearest level 0 voxel `v`	candidate only; review units/meaning
+lithium-core/src/coords.rs	101	ANCHOR_LATTICE_VOXELS	let l = ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-core/src/coords.rs	108	VOXELS_PER_METER	(p - anchor.as_dvec3() / VOXELS_PER_METER as f64).as_vec3()	candidate only; review units/meaning
+lithium-core/src/coords.rs	215	ANCHOR_LATTICE_VOXELS	let l = ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-core/src/coords.rs	219	VOXELS_PER_METER	let edge = (WORLD_LIMIT_M * VOXELS_PER_METER as f64) as i32;	candidate only; review units/meaning
+lithium-core/src/coords.rs	237	MAX_LEVELS	use crate::consts::{MAX_LEVELS, WORLD_LIMIT_MARGIN_VOXELS};	candidate only; review units/meaning
+lithium-core/src/coords.rs	241	MAX_LEVELS	for lod in 0..MAX_LEVELS as u8 {	candidate only; review units/meaning
+lithium-core/src/destruct/aim.rs	28	16.0	let p = origin * 16.0;	candidate only; review units/meaning
+lithium-core/src/destruct/aim.rs	46	16.0	let limit = max_m * 16.0;	candidate only; review units/meaning
+lithium-core/src/destruct/debris.rs	54	4096.0	const VEL_ONE: f64 = 4096.0;	candidate only; review units/meaning
+lithium-core/src/destruct/debris.rs	309	16.0	let e = 16.0 * x;	candidate only; review units/meaning
+lithium-core/src/destruct/debris.rs	376	4096.0	mass += t.density[*m as usize].max(1.0) as f64 / 4096.0;	candidate only; review units/meaning
+lithium-core/src/destruct/fixed.rs	15	16.0	pub const MAX_FORCE: f32 = 16.0;	candidate only; review units/meaning
+lithium-core/src/destruct/fixed.rs	141	16.0	assert!((pow(0.9, 1.0 / 16.0) - 0.993_436_6).abs() < 1e-6);	candidate only; review units/meaning
+lithium-core/src/destruct/fracture.rs	32	16.0	((cell_m as f64 * 16.0).round() as i32).clamp(MIN_CELL, MAX_CELL) as u16	candidate only; review units/meaning
+lithium-core/src/destruct/load/tests.rs	12	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/destruct/load/tests.rs	245	VOXELS_PER_METER	let m = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/destruct/load/tests.rs	327	VOXELS_PER_METER	let m = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/destruct/load/tests_graph.rs	12	VOXELS_PER_METER	use crate::consts::{VOXELS_PER_METER, brick_coord};	candidate only; review units/meaning
+lithium-core/src/destruct/load/tests_graph.rs	127	VOXELS_PER_METER	let m = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/destruct/material.rs	17	16.0	pub const VOXEL_M: f32 = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-core/src/destruct/mod.rs	188	16.0	(self.force as u64 * 6).min(8 * 16 * 256) as f32 / (16.0 * 256.0)	candidate only; review units/meaning
+lithium-core/src/destruct/props.rs	96	16.0	let cohesion = (16.0 * p.cohesion_m.max(0.0) as f64).floor() as i64;	candidate only; review units/meaning
+lithium-core/src/destruct/tables.rs	222	16.0	t.decay[i][c] = q16(pow(lambda, ell as f64 / Q16 as f64 / 16.0)).min(Q16);	candidate only; review units/meaning
+lithium-core/src/destruct/tables.rs	224	16.0	let base_q26 = drain / 16.0 * (1u64 << 26) as f64;	candidate only; review units/meaning
+lithium-core/src/destruct/tests.rs	429	16.0	rng.range(0.1, 16.0),	candidate only; review units/meaning
+lithium-core/src/destruct/tests.rs	573	16.0	let r = cmd.reach_m() * 16.0;	candidate only; review units/meaning
+lithium-core/src/destruct/tests_debris.rs	310	16.0	let h_cone = r_cone * tan + 16.0 * phys.cohesion_m as f64;	candidate only; review units/meaning
+lithium-core/src/destruct/tests_pieces.rs	162	4096.0	assert!(p.velocity.as_vec3().length() / 4096.0 <= 20.0 + 1e-3);	candidate only; review units/meaning
+lithium-core/src/destruct/tests_world.rs	222	16.0	center: cmds[0].origin.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/destruct/tool.rs	215	4096.0	(d / l * 4096.0).round().as_ivec3()	candidate only; review units/meaning
+lithium-core/src/edit/tests.rs	26	16.0	let r = 1.3 * 16.0;	candidate only; review units/meaning
+lithium-core/src/edit/tests.rs	68	16.0	Edit::Sphere { center, .. } => (center * 16.0).as_vec3(),	candidate only; review units/meaning
+lithium-core/src/edit/tests.rs	110	16.0	let c = Vec3::new(0.4, 0.1, -0.3) * 16.0;	candidate only; review units/meaning
+lithium-core/src/edit/tests.rs	118	16.0,16.0	let expect = h.abs() <= 1.2 * 16.0 && (d - axis * h).length() <= 0.9 * 16.0;	candidate only; review units/meaning
+lithium-core/src/edit/tests.rs	123	16.0	let p = (v.as_vec3() + 0.5) / 16.0;	candidate only; review units/meaning
+lithium-core/src/edit/tests_reach.rs	31	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/edit/tests_reach.rs	32	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/edit/tests_reach.rs	89	16.0	let e = ball(DVec3::new(0.5, 21.0, 1.0) / 16.0);	candidate only; review units/meaning
+lithium-core/src/edit.rs	12	VOXELS_PER_METER	use crate::consts::{BRICK_SHIFT, BRICK_VOXELS, VOXELS_PER_METER, brick_coord, brick_index_v};	candidate only; review units/meaning
+lithium-core/src/edit.rs	185	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/edit.rs	261	VOXELS_PER_METER	let a = l.anchor.as_dvec3() / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/edited.rs	204	MAX_LEVELS	for l in 1..crate::consts::MAX_LEVELS {	candidate only; review units/meaning
+lithium-core/src/edited.rs	211	MAX_LEVELS	for l in 1..crate::consts::MAX_LEVELS {	candidate only; review units/meaning
+lithium-core/src/fixture/tests.rs	85	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/fixture/tests.rs	86	16.0	max: (hi + IVec3::ONE).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/fixture/tests.rs	292	16.0	min: DVec3::new(30.0, 0.0, 20.0) / 16.0,	candidate only; review units/meaning
+lithium-core/src/fixture/tests.rs	293	16.0	max: DVec3::new(34.0, 4.0, 24.0) / 16.0,	candidate only; review units/meaning
+lithium-core/src/fixture.rs	45	VOXELS_PER_METER	use crate::consts::{VOXELS_PER_METER, brick_index_v};	candidate only; review units/meaning
+lithium-core/src/fixture.rs	199	VOXELS_PER_METER	min: min.as_dvec3() / VOXELS_PER_METER as f64,	candidate only; review units/meaning
+lithium-core/src/fixture.rs	200	VOXELS_PER_METER	max: max.as_dvec3() / VOXELS_PER_METER as f64,	candidate only; review units/meaning
+lithium-core/src/flow.rs	18	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/flow.rs	87	VOXELS_PER_METER	surface_flow(world, (p * VOXELS_PER_METER as f64).floor().as_ivec3())	candidate only; review units/meaning
+lithium-core/src/foliage/shed.rs	15	VOXELS_PER_METER	use crate::consts::{BRICK_VOXELS, VOXELS_PER_METER, brick_coord};	candidate only; review units/meaning
+lithium-core/src/foliage/shed.rs	93	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/foliage/tests/support.rs	69	16.0	min: CROWN_LO.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/foliage/tests/support.rs	70	16.0	max: (CROWN_HI + 1).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-core/src/foliage/tests.rs	82	16.0	min: DVec3::new(x as f64, 0.0, 0.0) / 16.0,	candidate only; review units/meaning
+lithium-core/src/foliage/tests.rs	83	16.0	max: DVec3::new((x + 2) as f64, 30.0, 2.0) / 16.0,	candidate only; review units/meaning
+lithium-core/src/foliage/tests.rs	273	16.0	center: DVec3::new(3.0, 34.0, 3.0) / 16.0,	candidate only; review units/meaning
+lithium-core/src/foliage/tests.rs	274	16.0	radius: 3.0 / 16.0,	candidate only; review units/meaning
+lithium-core/src/look/smoke.rs	74	16.0	"range(""density"", self.density, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/look/smoke.rs	76	16.0	"range(""rise_m_s"", self.rise_m_s, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/look/smoke.rs	78	16.0	"range(""spread"", self.spread, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/look/waves.rs	13	VOXELS_PER_METER	crate::sea::MAX_SEA_HEIGHT_M * crate::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/look.rs	187	16.0	aerial_scale: 16.0,	candidate only; review units/meaning
+lithium-core/src/look.rs	297	16.0	emitter_range: 16.0,	candidate only; review units/meaning
+lithium-core/src/look.rs	317	16.0	Self { range: 16.0 }	candidate only; review units/meaning
+lithium-core/src/look.rs	483	16.0	"range(""ao.radius_voxels"", a.radius_voxels, 0.5, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/look.rs	506	16.0	"range(""fire.sparks"", f.sparks as f32, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/look.rs	511	16.0	"range(""water.caustic_size_m"", self.water.caustic_size_m, 0.1, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/materials/look.rs	74	TINT_THICKNESS_M,16.0	pub const TINT_THICKNESS_M: f32 = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-core/src/materials/look.rs	92	TINT_THICKNESS_M	/// one level 0 voxel ([`TINT_THICKNESS_M`]) of the material, the	candidate only; review units/meaning
+lithium-core/src/materials/look.rs	150	TINT_THICKNESS_M	- libm::logf(self.tint[i].max(TINT_FLOOR)) / TINT_THICKNESS_M	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	38	VOXELS_PER_METER	use crate::consts::{VOXELS_PER_METER, brick_index_v};	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	60	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	130	VOXELS_PER_METER	let v = (centre * VOXELS_PER_METER as f64).floor().as_ivec3();	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	131	VOXELS_PER_METER	let reach = sea.reach().ceil() as i32 + (ext.y * VOXELS_PER_METER as f64).ceil() as i32;	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	167	VOXELS_PER_METER	let q = DVec3::new(p.x, y, p.z) * VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	201	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	257	VOXELS_PER_METER	let v = (q * VOXELS_PER_METER as f64).floor().as_ivec3();	candidate only; review units/meaning
+lithium-core/src/object/buoyancy.rs	366	16.0,16.0,4096.0	assert!((v - 16.0 * 8.0 * 16.0 / 4096.0).abs() < 1e-6);	candidate only; review units/meaning
+lithium-core/src/object/carry.rs	29	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/object/carry.rs	142	VOXELS_PER_METER	let size = (o.shape.local_max - o.shape.local_min).as_vec3() / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/cull_cache.rs	67	VOXELS_PER_METER	lattice_anchor(s.position).as_dvec3() / crate::consts::VOXELS_PER_METER as f64	candidate only; review units/meaning
+lithium-core/src/object/cull_trace_tests.rs	49	16.0,16.0	rng.range(-16.0, 16.0),	candidate only; review units/meaning
+lithium-core/src/object/cull_trace_tests.rs	51	16.0,16.0	rng.range(-16.0, 16.0),	candidate only; review units/meaning
+lithium-core/src/object/cut.rs	11	VOXELS_PER_METER	use crate::consts::{BRICK_SHIFT, BRICK_VOXELS, VOXELS_PER_METER, brick_coord, brick_index_v};	candidate only; review units/meaning
+lithium-core/src/object/cut.rs	106	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/cut.rs	120	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/cut.rs	164	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/cut.rs	199	VOXELS_PER_METER	let centre = (v.as_dvec3() + 0.5) / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/drag.rs	16	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/object/drag.rs	52	VOXELS_PER_METER	let size = (s.local_max - s.local_min).as_vec3() / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/drag.rs	69	16.0	(2000.0, 1.0 / 16.0, 0.32),	candidate only; review units/meaning
+lithium-core/src/object/drag.rs	70	16.0	(600.0, 1.0 / 16.0, 1.08),	candidate only; review units/meaning
+lithium-core/src/object/physics/box_box.rs	14	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/object/physics/box_box.rs	16	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/physics/contacts.rs	17	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/object/physics/contacts.rs	24	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/physics/contacts.rs	240	VOXELS_PER_METER	(p * VOXELS_PER_METER as f64).floor().as_ivec3()	candidate only; review units/meaning
+lithium-core/src/object/physics/contacts.rs	269	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/physics/contacts.rs	437	VOXELS_PER_METER	const DOWN: DVec3 = DVec3::new(0.0, -1.0 / VOXELS_PER_METER as f64, 0.0);	candidate only; review units/meaning
+lithium-core/src/object/physics/distance.rs	25	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/object/physics/distance.rs	46	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/physics/solver.rs	9	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/object/physics/solver.rs	12	VOXELS_PER_METER	const SLOP_M: f32 = 0.25 / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/physics/solver.rs	16	VOXELS_PER_METER	const MAX_PUSH_M: f32 = 2.0 / VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/physics/tests/waves.rs	13	VOXELS_PER_METER	const VPM: f32 = crate::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object/physics/tests.rs	304	16.0,16.0	bottom > below - 1.5 / 16.0 && bottom < below + 0.1 / 16.0,	candidate only; review units/meaning
+lithium-core/src/object/physics.rs	101	4096.0	pub const DEFAULT_FALL_LIMIT_Y: f64 = -4096.0;	candidate only; review units/meaning
+lithium-core/src/object/physics.rs	383	VOXELS_PER_METER	let v = ((rel - c.n * 0.03) * crate::consts::VOXELS_PER_METER as f32)	candidate only; review units/meaning
+lithium-core/src/object/structure_tests.rs	43	VOXELS_PER_METER	let m = crate::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/object/structure_tests.rs	138	16.0	stamp(&mut w, 2, DVec3::new(40.0, 20.5, 40.0) / 16.0, rot);	candidate only; review units/meaning
+lithium-core/src/object/tests.rs	91	16.0	let expect = (origin.as_dvec3() + o.shape.com.as_dvec3()) / 16.0;	candidate only; review units/meaning
+lithium-core/src/object/tests.rs	186	16.0	bottom.abs() < 1.5 / 16.0,	candidate only; review units/meaning
+lithium-core/src/object/tests.rs	328	16.0	"assert!((a.t - b.t).abs() * 16.0 < 1e-3, ""{a:?} {b:?}"");"	candidate only; review units/meaning
+lithium-core/src/object/tests.rs	330	16.0	let p = ray.at(a.t) * 16.0;	candidate only; review units/meaning
+lithium-core/src/object/tests.rs	377	16.0	let step = 1.0 / (16.0 * 200.0);	candidate only; review units/meaning
+lithium-core/src/object/tests.rs	394	16.0	let err = (h.t - t).abs() * 16.0;	candidate only; review units/meaning
+lithium-core/src/object/tests_large.rs	137	16.0	let pos = (lo.as_dvec3() + shape.com.as_dvec3()) / 16.0;	candidate only; review units/meaning
+lithium-core/src/object/tests_large.rs	143	16.0	let from = (target.as_dvec3() + 0.5) / 16.0 + DVec3::Y * 5.0;	candidate only; review units/meaning
+lithium-core/src/object/tests_large.rs	154	16.0	let from = (target.as_dvec3() + 0.5) / 16.0 + DVec3::X * 5.0;	candidate only; review units/meaning
+lithium-core/src/object/tests_large.rs	168	16.0	let pos = (lo.as_dvec3() + shape.com.as_dvec3()) / 16.0;	candidate only; review units/meaning
+lithium-core/src/object/tests_large.rs	222	16.0	let mut s = ObjectState::at((lo.as_dvec3() + shape.com.as_dvec3()) / 16.0, lo);	candidate only; review units/meaning
+lithium-core/src/object.rs	33	VOXELS_PER_METER	use crate::consts::{BRICK_VOXELS, VOXELS_PER_METER, brick_coord};	candidate only; review units/meaning
+lithium-core/src/object.rs	92	VOXELS_PER_M3,4096.0	const VOXELS_PER_M3: f64 = 4096.0;	candidate only; review units/meaning
+lithium-core/src/object.rs	97	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/object.rs	608	VOXELS_PER_M3	mass: (weight / VOXELS_PER_M3) as f32,	candidate only; review units/meaning
+lithium-core/src/observe.rs	436	4096.0,4096.0	ObservedKind::Gust(g.centre.as_dvec3() / 4096.0, g.strength as f32 / 4096.0)	candidate only; review units/meaning
+lithium-core/src/observe.rs	442	4096.0	CommandKind::Place(p) => ObservedKind::Place(p.anchor.as_dvec3() / 4096.0, p.materials[0]),	candidate only; review units/meaning
+lithium-core/src/observe.rs	493	VOXELS_PER_METER	let v = (p * crate::consts::VOXELS_PER_METER as f32)	candidate only; review units/meaning
+lithium-core/src/place/apply.rs	20	VOXELS_PER_METER	use crate::consts::{BRICK_VOXELS, VOXELS_PER_METER, brick_index_v};	candidate only; review units/meaning
+lithium-core/src/place/apply.rs	396	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/place/apply.rs	410	VOXELS_PER_METER	let origin = lo.as_dvec3() / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/place/apply.rs	411	VOXELS_PER_METER	let centre = |v: IVec3| (v.as_dvec3() + 0.5) / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/place/tests.rs	428	16.0	let feet = glam::Vec3::new(9.5, 0.0, 2.0) / 16.0;	candidate only; review units/meaning
+lithium-core/src/place/tests.rs	437	16.0	let pos = glam::DVec3::new(9.0, 5.0, 2.0) / 16.0;	candidate only; review units/meaning
+lithium-core/src/place/tests_records.rs	11	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/place/tests_records.rs	19	VOXELS_PER_METER	let m = VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	428	16.0	let ray = Ray::new(Vec3::new(0.1, 5.5, 5.5) / 16.0, Vec3::X);	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	449	16.0	let o = (Vec3::new(3.7, 3.4, 3.5)) / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	459	16.0	let o = Vec3::new(17.5, 3.1, 4.5) / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	468	16.0	let o = Vec3::new(-20.5, 30.2, 10.5) / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	475	16.0	let o = Vec3::new(4.5, 30.5, 10.5) / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	477	16.0	"assert!((h.t - 4.5 / 16.0).abs() < 1e-6, ""{h:?}"");"	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	480	16.0	let o = Vec3::new(0.5, 3.5, 3.5) / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	484	16.0	assert!((h.t - 2.5 / 16.0).abs() < 1e-6);	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	486	16.0	assert!(w.raycast(ray, 2.4 / 16.0).is_none());	candidate only; review units/meaning
+lithium-core/src/raycast/tests.rs	516	0.0625	let entry = Vec3::new(20.25 - 2e-5, 0.125, 0.0625);	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	11	ANCHOR_LATTICE_VOXELS	use crate::coords::ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	21	ANCHOR_LATTICE_VOXELS	let l = ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	44	16.0	w.recenter_all(off.as_dvec3() / 16.0, &mut Vec::new());	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	74	16.0	let off_m = off.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	87	ANCHOR_LATTICE_VOXELS	if off.x % ANCHOR_LATTICE_VOXELS == 0 {	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	105	16.0	let off_m = off.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/tests_far.rs	136	ANCHOR_LATTICE_VOXELS	if off.x % ANCHOR_LATTICE_VOXELS == 0 {	candidate only; review units/meaning
+lithium-core/src/raycast/tests_translucent.rs	353	16.0	let m = (c * 64 + IVec3::new(0, 63, 0)).as_vec3() / 16.0;	candidate only; review units/meaning
+lithium-core/src/raycast/walk.rs	11	MAX_CHUNK_STEPS	Hit, LevelRay, MAX_BRICK_STEPS, MAX_CHUNK_STEPS, MAX_TOTAL_ITERATIONS, MAX_VOXEL_STEPS, Ray,	candidate only; review units/meaning
+lithium-core/src/raycast/walk.rs	148	MAX_CHUNK_STEPS	for _ in 0..MAX_CHUNK_STEPS {	candidate only; review units/meaning
+lithium-core/src/raycast.rs	45	MAX_LEVELS,VOXELS_PER_METER	use crate::consts::{MAX_LEVELS, VOXELS_PER_METER};	candidate only; review units/meaning
+lithium-core/src/raycast.rs	62	MAX_LEVELS	const _: () = assert!(MAX_LEVEL_SWITCHES > MAX_LEVELS);	candidate only; review units/meaning
+lithium-core/src/raycast.rs	64	MAX_CHUNK_STEPS	pub const MAX_CHUNK_STEPS: u32 = 3 * 32;	candidate only; review units/meaning
+lithium-core/src/raycast.rs	94	ANCHOR_LATTICE_VOXELS	/// [`crate::coords::ANCHOR_LATTICE_VOXELS`] lattice) plus an `f32` origin	candidate only; review units/meaning
+lithium-core/src/raycast.rs	136	VOXELS_PER_METER	self.anchor.as_dvec3() / VOXELS_PER_METER as f64	candidate only; review units/meaning
+lithium-core/src/save/load.rs	17	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/save/load.rs	299	VOXELS_PER_METER	if vpm != VOXELS_PER_METER {	candidate only; review units/meaning
+lithium-core/src/save/load.rs	301	VOXELS_PER_METER	"""{vpm} voxels per metre, this build uses {VOXELS_PER_METER}"""	candidate only; review units/meaning
+lithium-core/src/save.rs	26	VOXELS_PER_METER	//! voxels/m     u32      VOXELS_PER_METER (must match)	candidate only; review units/meaning
+lithium-core/src/save.rs	165	VOXELS_PER_METER	use crate::consts::{CHUNK_BRICK_COUNT, VOXELS_PER_METER};	candidate only; review units/meaning
+lithium-core/src/save.rs	634	VOXELS_PER_METER	w.u32(VOXELS_PER_METER)?;	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	19	VOXELS_PER_METER	use crate::consts::{VOXELS_PER_METER, brick_index_v};	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	24	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	173	VOXELS_PER_METER	let q = p * VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	191	VOXELS_PER_METER	let v = (p * VOXELS_PER_METER as f64).floor().as_ivec3();	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	206	VOXELS_PER_METER	let y = p.y * VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	211	VOXELS_PER_METER	((rest - y) / VOXELS_PER_METER as f64) as f32	candidate only; review units/meaning
+lithium-core/src/sea/place.rs	313	VOXELS_PER_METER	let surface = s.y as f64 / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/sea/settings.rs	131	0.0625	"range(""shoal_depth_m"", self.shoal_depth_m, 0.0625, 32.0)?;"	candidate only; review units/meaning
+lithium-core/src/sea.rs	39	SEA_TILE_COLUMNS	pub const SEA_TILE_COLUMNS: [i32; SEA_CASCADES] = [160, 1077, 6733];	candidate only; review units/meaning
+lithium-core/src/sea.rs	42	16.0,16.0	pub const SEA_BANDS_M: [(f32, f32); SEA_CASCADES] = [(0.25, 2.0), (2.0, 16.0), (16.0, 1.0e9)];	candidate only; review units/meaning
+lithium-core/src/sea.rs	53	SEA_TILE_COLUMNS,VOXELS_PER_METER	SEA_TILE_COLUMNS[cascade] as f32 / crate::consts::VOXELS_PER_METER as f32	candidate only; review units/meaning
+lithium-core/src/session/tests.rs	32	16.0	let v = (DVec3::new(x, y, 0.0) * 16.0).floor().as_ivec3();	candidate only; review units/meaning
+lithium-core/src/sky.rs	371	16.0	"range(""moon.color"", c, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/sky.rs	409	16.0	"range(""clouds.density"", c.density, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/sky.rs	410	16.0	"range(""clouds.light_density"", c.light_density, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/sky.rs	414	16.0	"range(""clouds.ambient"", c.ambient, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/sky.rs	415	16.0	"range(""clouds.shadow"", c.shadow, 0.0, 16.0)?;"	candidate only; review units/meaning
+lithium-core/src/sway/gusts.rs	18	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/sway/gusts.rs	70	16.0	let q4 = |g: f32| (a * g as f64 * 16.0).round().clamp(-127.0, 127.0) as i32;	candidate only; review units/meaning
+lithium-core/src/sway/gusts.rs	88	VOXELS_PER_METER	let c: DVec3 = (e.centre * VOXELS_PER_METER as f64).floor();	candidate only; review units/meaning
+lithium-core/src/sway/gusts.rs	93	VOXELS_PER_METER	let radius = (e.radius as f64 * VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-core/src/sway/params.rs	15	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/sway/params.rs	169	16.0	(g.clamp(0.0, 4.0) as f64 * 16.0).round() as u32	candidate only; review units/meaning
+lithium-core/src/sway/params.rs	174	16.0	(v * 16.0).round().clamp(0.0, 127.0) as i32	candidate only; review units/meaning
+lithium-core/src/sway/params.rs	180	VOXELS_PER_METER	let h = (height_m as f64 * VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-core/src/sway/params.rs	283	VOXELS_PER_METER	let cell = |m: f32| ((m as f64 * VOXELS_PER_METER as f64).round() as u32).clamp(1, 65535);	candidate only; review units/meaning
+lithium-core/src/sway/settings.rs	119	0.0625	level1_height_m: 0.0625,	candidate only; review units/meaning
+lithium-core/src/sway/tests.rs	46	16.0,16.0	glam::DVec3::new(x as f64 / 16.0, 0.0, z as f64 / 16.0),	candidate only; review units/meaning
+lithium-core/src/sway/tests.rs	438	0.0625	s.blade.level1_height_m = 0.0625;	candidate only; review units/meaning
+lithium-core/src/sweep/tests.rs	295	16.0	(s.aabb.feet().y - 1.0 / 16.0).abs() < 0.01,	candidate only; review units/meaning
+lithium-core/src/sweep.rs	38	VOXELS_PER_METER	use crate::consts::{CHUNK_SIZE, VOXELS_PER_METER};	candidate only; review units/meaning
+lithium-core/src/sweep.rs	46	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/sweep.rs	77	VOXELS_PER_METER	let rel = (feet - anchor.as_dvec3() / VOXELS_PER_METER as f64).as_vec3();	candidate only; review units/meaning
+lithium-core/src/sweep.rs	86	VOXELS_PER_METER	self.anchor.as_dvec3() / VOXELS_PER_METER as f64	candidate only; review units/meaning
+lithium-core/src/sweep.rs	358	VOXELS_PER_METER	let centre = (v.as_dvec3() + 0.5) / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/sweep.rs	359	VOXELS_PER_METER	let c = (((v - anchor).as_dvec3() + 0.5) / VOXELS_PER_METER as f64).as_vec3();	candidate only; review units/meaning
+lithium-core/src/tests_cross.rs	179	16.0	center: DVec3::new(95.5, 16.5, 0.5) / 16.0,	candidate only; review units/meaning
+lithium-core/src/torch.rs	70	16.0	held_range_m: 16.0,	candidate only; review units/meaning
+lithium-core/src/water/falls.rs	25	16.0	pub const FALL_FIX: f32 = 16.0;	candidate only; review units/meaning
+lithium-core/src/water/walk/inside.rs	30	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/water/walk/inside.rs	207	VOXELS_PER_METER	let vpm = f64::from(VOXELS_PER_METER);	candidate only; review units/meaning
+lithium-core/src/water/walk/inside.rs	211	VOXELS_PER_METER	.map(|d| d / VOXELS_PER_METER as f32)	candidate only; review units/meaning
+lithium-core/src/water/walk/inside.rs	221	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/water/walk/tests/inside.rs	85	16.0	let a = rng.point(Vec3::new(32.0, -8.0, -16.0), Vec3::new(96.0, 8.0, 24.0));	candidate only; review units/meaning
+lithium-core/src/water/walk/tests/inside.rs	278	16.0	let a = Vec3::new(48.0, -24.0, 16.0);	candidate only; review units/meaning
+lithium-core/src/water/walk/tests.rs	12	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/water/walk/tests.rs	314	16.0	_ => rng.point(Vec3::new(32.0, 0.0, -16.0), Vec3::new(96.0, 24.0, 24.0)),	candidate only; review units/meaning
+lithium-core/src/water/walk/tests.rs	376	VOXELS_PER_METER	Ray::new(a / VOXELS_PER_METER as f32, d)	candidate only; review units/meaning
+lithium-core/src/water/walk.rs	28	VOXELS_PER_METER	use crate::consts::{BRICK_VOXELS, VOXELS_PER_METER};	candidate only; review units/meaning
+lithium-core/src/water/walk.rs	124	VOXELS_PER_METER	let vpm = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/water/walk.rs	300	VOXELS_PER_METER	let vpm = crate::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-core/src/wind.rs	34	VOXELS_PER_METER	use crate::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-core/src/wind.rs	235	VOXELS_PER_METER	let min_scale = 1.0 / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/wind.rs	287	16.0	let k = (self.direction_deg as f64 / 22.5).round().rem_euclid(16.0) as u8;	candidate only; review units/meaning
+lithium-core/src/wind.rs	355	VOXELS_PER_METER	(scale_m as f64 * VOXELS_PER_METER as f64)	candidate only; review units/meaning
+lithium-core/src/wind.rs	492	VOXELS_PER_METER	let v = s.gust_speed as f64 * VOXELS_PER_METER as f64 * time_s;	candidate only; review units/meaning
+lithium-core/src/wind.rs	526	VOXELS_PER_METER	let x = DVec2::new(pos.x, pos.z) * VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/wind.rs	580	VOXELS_PER_METER	let x = DVec2::new(pos.x, pos.z) * VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-core/src/world.rs	267	MAX_LEVELS	/// (`1..=MAX_LEVELS` levels, windows the tracers can cross): editing	candidate only; review units/meaning
+lithium-core/src/world.rs	268	MAX_LEVELS	/// works on level 0, the GPU uniform holds `MAX_LEVELS` levels and the	candidate only; review units/meaning
+lithium-entity/src/carry.rs	29	4096.0	pub const CARRY_SCALE: f32 = 4096.0;	candidate only; review units/meaning
+lithium-entity/src/carry.rs	31	16.0	pub const MAX_CARRY_DISTANCE_M: f32 = 16.0;	candidate only; review units/meaning
+lithium-entity/src/command.rs	36	4096.0	const POS_SCALE: f64 = 4096.0;	candidate only; review units/meaning
+lithium-entity/src/player/tests/water.rs	74	16.0	let v = (p * 16.0).floor().as_ivec3();	candidate only; review units/meaning
+lithium-entity/src/player/tests/water.rs	76	16.0	let surface = w.waves.surface(&place, p.x, p.z).y / 16.0;	candidate only; review units/meaning
+lithium-entity/src/player/tests.rs	265	VOXELS_PER_METER	let off_m = off.as_dvec3() / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-entity/src/player/tests.rs	299	VOXELS_PER_METER	let off_m = off.as_dvec3() / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-entity/src/player/tests.rs	432	16.0	let face = at.x as f32 - 3.0 / 16.0;	candidate only; review units/meaning
+lithium-entity/src/player/tests.rs	556	16.0,16.0	let centre = DVec3::new(-1.0, 4.0 / 16.0 + 1.5 / 16.0, 0.0);	candidate only; review units/meaning
+lithium-entity/src/player.rs	22	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-entity/src/player.rs	37	VOXELS_PER_METER	pub(crate) const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-entity/src/system.rs	513	4096.0	for v in (t.position * 4096.0).round().as_i64vec3().to_array() {	candidate only; review units/meaning
+lithium-gen/src/math/noise.rs	177	4096.0	let ox = (s & 0xFFFF) as f32 * (1.0 / 4096.0);	candidate only; review units/meaning
+lithium-gen/src/math/noise.rs	178	4096.0	let oz = (s >> 16) as f32 * (1.0 / 4096.0);	candidate only; review units/meaning
+lithium-gen/src/pipeline_tests.rs	80	16.0	IVec3::new(0, (g.height_at(0.03, 0.03) * 16.0).floor() as i32 >> 6, 0)	candidate only; review units/meaning
+lithium-gen/src/pipeline_tests.rs	96	16.0	let y = top_voxel(h, 1.0 / 16.0) + 1 - c.y * 64;	candidate only; review units/meaning
+lithium-gen/src/terrain/collapse_tests.rs	108	16.0	let v = |y: f32| (Vec3::new(x, y, z) * 16.0).floor().as_ivec3();	candidate only; review units/meaning
+lithium-gen/src/terrain/collapse_tests.rs	112	16.0	"assert!((t - top_voxel(top, 1.0 / 16.0)).abs() <= 1, ""{s:?}"");"	candidate only; review units/meaning
+lithium-gen/src/terrain/collapse_tests.rs	114	16.0	let bottom = (s.floor * 16.0).floor() as i32;	candidate only; review units/meaning
+lithium-gen/src/terrain/collapse_tests.rs	123	16.0	for y in t + 1..top_voxel(natural, 1.0 / 16.0) {	candidate only; review units/meaning
+lithium-gen/src/terrain/collapse_tests.rs	138	16.0	let step = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/collapse_tests.rs	160	16.0	let corner = (at * 16.0).floor().as_ivec3();	candidate only; review units/meaning
+lithium-gen/src/terrain/flora/coarse.rs	311	16.0	let vs = 1.0 / 16.0 * f32::from(1u8 << lod);	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	32	16.0	let lo = (glam::IVec2::new(cx, cz) * 64).as_vec2() / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	55	16.0	let col = |m: f32, c: i32| ((m * 16.0 - 0.5).floor() as i32 - c * 64).clamp(0, 64);	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	63	16.0,16.0	glam::Vec2::new((v.x as f32 + 0.5) / 16.0, (v.y as f32 + 0.5) / 16.0)	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	76	16.0,16.0	let (px, pz) = ((v.x as f32 + 0.5) / 16.0, (v.y as f32 + 0.5) / 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	78	16.0	let top = (level * 16.0).round() as i32 - 1;	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	159	16.0	let base = (lo.xz() * 16.0).floor().as_ivec2();	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	167	16.0	1.0 / 16.0,	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	203	16.0	let lo = (glam::IVec2::new(cx, cz) * 64).as_vec2() / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	225	16.0,16.0	let (px, pz) = ((v.x as f32 + 0.5) / 16.0, (v.y as f32 + 0.5) / 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	227	16.0	let top = (level * 16.0).round() as i32 - 1;	candidate only; review units/meaning
+lithium-gen/src/terrain/queries.rs	256	16.0	let c = (s.p * 16.0 / 64.0).floor().as_ivec2();	candidate only; review units/meaning
+lithium-gen/src/terrain/relief/detail.rs	360	4096.0	(s & 0xFFFF) as f32 * (1.0 / 4096.0),	candidate only; review units/meaning
+lithium-gen/src/terrain/relief/detail.rs	361	4096.0	(s >> 16) as f32 * (1.0 / 4096.0),	candidate only; review units/meaning
+lithium-gen/src/terrain/relief/mod.rs	465	16.0	let step = 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/rivers/course.rs	248	16.0	let a = k as f32 * (std::f32::consts::TAU / 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/rivers/mod.rs	59	16.0	const VOXEL0: f32 = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/spawn.rs	17	16.0	const STEP_M: f32 = 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/strata.rs	170	16.0	band_thickness: (config.band_thickness_cm as f32 / 100.0).max(1.0 / 16.0),	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/decay.rs	401	16.0	let top = Decay::keep_top(0.5, 10.0, 16.0, &col);	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/layouts/bridge.rs	182	0.0625	Vec3::new(x1, 0.0625, half_w - 0.4),	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/layouts/cathedral.rs	281	0.0625	Vec3::new(x1 - t, 0.0625, 0.5 * cw - t),	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/layouts/cathedral.rs	336	0.0625	Vec3::new(xc + 0.5 * tw - t, 0.0625, zb),	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/layouts/cathedral.rs	345	0.0625	Vec3::new(xl - t, 0.0625, hw - t),	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/layouts/farmstead.rs	185	0.0625	Vec3::new(x1 - WALL, 0.0625, z1 - WALL),	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/place.rs	304	16.0,16.0	let floor = (floor * 16.0).round() / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/tests.rs	112	16.0	let vs = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/tests.rs	160	16.0	let v = (p * 16.0).floor().as_ivec3();	candidate only; review units/meaning
+lithium-gen/src/terrain/structures/tests.rs	316	16.0	let vs = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/tests.rs	282	16.0	let q = (p.as_vec3() + 0.5) / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_caves.rs	97	16.0	let c = (p * 16.0 / 64.0).floor().as_ivec2();	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_caves.rs	98	16.0	let cy = (level * 16.0 / 64.0).floor() as i32;	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_deep.rs	136	16.0,16.0	let (x, z) = (i as f32 * 16.0, k as f32 * 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_deep.rs	359	16.0,16.0	let p = ((c - IVec3::ONE) * 64).as_vec3() / 16.0 + best.1 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_forms.rs	161	16.0,16.0	let (x, z) = (i as f32 * 16.0, k as f32 * 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_forms.rs	198	16.0,16.0	let (x, z) = (i as f32 * 16.0, k as f32 * 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_forms.rs	253	16.0	.map(|(i, k)| Vec2::new(i as f32, k as f32) * 16.0)	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_forms.rs	263	16.0	let vs = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_forms.rs	315	16.0,16.0	let (x, z) = (i as f32 * 16.0, k as f32 * 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_forms.rs	350	16.0,16.0	let (x, z) = (i as f32 * 16.0, k as f32 * 16.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_scar.rs	104	16.0	let a = k as f32 / 16.0 * std::f32::consts::TAU;	candidate only; review units/meaning
+lithium-gen/src/terrain/tests_scar.rs	155	16.0,16.0	let (lx, lz) = (((ex - base.x) * 16.0) as i32, ((ez - base.y) * 16.0) as i32);	candidate only; review units/meaning
+lithium-gen/src/terrain/trees/fit.rs	210	16.0,16.0	let (x, z) = (i as f32 * 16.0 - 1600.0, k as f32 * 16.0 - 1600.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/trees/species.rs	372	16.0	let vox = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/water.rs	77	16.0	const VOXEL0: f32 = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/water_tests.rs	65	16.0	let step = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/water_tests.rs	116	16.0	assert_eq!((l.level * 16.0).fract(), 0.0);	candidate only; review units/meaning
+lithium-gen/src/terrain/water_tests.rs	321	16.0	let step = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/water_tests.rs	489	16.0	let a = k as f32 * std::f32::consts::TAU / 16.0;	candidate only; review units/meaning
+lithium-gen/src/terrain/water_tests.rs	492	16.0	.map(|i| l.centre + dir * (i as f32 / 16.0))	candidate only; review units/meaning
+lithium-gen/tests/golden.rs	836	16.0	let z = row as f32 * 16.0;	candidate only; review units/meaning
+lithium-gen/tests/golden.rs	854	16.0	.map(|(i, k)| glam::Vec2::new(i as f32, k as f32) * 16.0)	candidate only; review units/meaning
+lithium-gen/tests/golden.rs	870	16.0	.map(|(i, k)| glam::Vec2::new(i as f32, k as f32) * 16.0)	candidate only; review units/meaning
+lithium-gen/tests/golden.rs	888	16.0	.map(|(i, k)| glam::Vec2::new(i as f32, k as f32) * 16.0)	candidate only; review units/meaning
+lithium-gen/tests/golden.rs	907	16.0	.map(|(i, k)| glam::Vec2::new(i as f32, k as f32) * 16.0)	candidate only; review units/meaning
+lithium-gen/tests/golden.rs	926	16.0	.map(|(i, k)| glam::Vec2::new(i as f32, k as f32) * 16.0)	candidate only; review units/meaning
+lithium-net/src/policy.rs	87	VOXELS_PER_METER	|v: glam::IVec3| (v.as_dvec3() + 0.5) / lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-net/src/policy.rs	95	VOXELS_PER_METER	p.anchor.as_dvec3() / (256.0 * lithium_core::consts::VOXELS_PER_METER as f64),	candidate only; review units/meaning
+lithium-net/tests/loopback.rs	172	16.0	let c = (p * 16.0).floor().as_ivec3() >> 6;	candidate only; review units/meaning
+lithium-render/shaders/atmosphere.wgsl	104	16.0	return 3.0 / (16.0 * PI) * (1.0 + cos_theta * cos_theta);	candidate only; review units/meaning
+lithium-render/shaders/bloom_blur.wgsl	72	16.0	textureStore(bloom_dst, gid.xy, vec4<f32>(own + u_frame.look.bloom_spread * s / 16.0, 1.0));	candidate only; review units/meaning
+lithium-render/shaders/caustics.wgsl	76	16.0,16.0	let vp = (floor(p * 16.0) + 0.5) / 16.0;	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	8	VOXELS_PER_METER,16.0,VOXELS_PER_METER	const VOXELS_PER_METER: f32 = 16.0;   // consts::VOXELS_PER_METER	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	11	MAX_LEVELS,MAX_LEVELS	const MAX_LEVELS: u32 = 8u;           // consts::MAX_LEVELS	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	25	MAX_CHUNK_STEPS,MAX_CHUNK_STEPS	const MAX_CHUNK_STEPS: u32 = 96u;        // raycast::MAX_CHUNK_STEPS	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	58	TINT_THICKNESS_M	// materials::TINT_FLOOR and 1 / materials::TINT_THICKNESS_M.	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	60	TINT_PER_METRE,16.0	const TINT_PER_METRE: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	173	TINT_PER_METRE	return m.absorption + m.scattering - log(max(m.tint, vec3<f32>(TINT_FLOOR))) * TINT_PER_METRE;	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	658	16.0	const BRIGHT_EMISSION: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/common.wgsl	723	VOXELS_PER_METER	return f32(1u << level) / VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-render/shaders/denoise.wgsl	483	0.0625	default: { return 0.0625; }	candidate only; review units/meaning
+lithium-render/shaders/denoise.wgsl	547	VOXELS_PER_METER	let plane_tol = PLANE_TOLERANCE_VOXELS / VOXELS_PER_METER	candidate only; review units/meaning
+lithium-render/shaders/foliage.wgsl	279	4096.0	let osc = f32(sway_swing(p.phase_seed, x.x, x.y, p.shimmer_phase, p.blade_phase_scale, jit)) / 4096.0;	candidate only; review units/meaning
+lithium-render/shaders/foliage.wgsl	280	4096.0	return clamp(a * (1.0 + f32(p.shimmer) / 4096.0 * w * osc), vec3<f32>(0.0), vec3<f32>(1.0));	candidate only; review units/meaning
+lithium-render/shaders/fsr1.wgsl	85	16.0,16.0	wb = 25.0 / 16.0 * wb - (25.0 / 16.0 - 1.0);	candidate only; review units/meaning
+lithium-render/shaders/fsr3_common.wgsl	86	16.0	const UPSAMPLE_LANCZOS_WEIGHT_SCALE: f32 = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-render/shaders/fsr3_common.wgsl	247	16.0,16.0	return ((25.0 / 16.0) * a * a - (25.0 / 16.0 - 1.0)) * (b * b);	candidate only; review units/meaning
+lithium-render/shaders/fsr_rcas.wgsl	11	16.0	const FSR_RCAS_LIMIT: f32 = 0.25 - 1.0 / 16.0;	candidate only; review units/meaning
+lithium-render/shaders/light_build.wgsl	201	16.0	const LPAGE_EMITTER_REACH_M: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/lighting_ao.wgsl	52	16.0	const AO_SEGMENT_VOXELS: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/ocean.wgsl	250	VOXELS_PER_METER	// Level 0 voxels per metre (Rust: VOXELS_PER_METER).	candidate only; review units/meaning
+lithium-render/shaders/ocean.wgsl	251	16.0	const VOXELS_PER_M_OCEAN: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/secondary.wgsl	114	VOXELS_PER_METER	let cap = u32(max(floor(log2(max(remain * VOXELS_PER_METER * 0.25, 1.0))), 0.0));	candidate only; review units/meaning
+lithium-render/shaders/sky.wgsl	353	16.0	const HORIZON_FALLOFF: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/trace.wgsl	626	MAX_CHUNK_STEPS	for (var n_step = 0u; n_step < MAX_CHUNK_STEPS; n_step++) {	candidate only; review units/meaning
+lithium-render/shaders/upsample.wgsl	175	16.0	var g = exp(-d * d) * pow(max(dot(n, tile_normal[ti]), 0.0), 16.0);	candidate only; review units/meaning
+lithium-render/shaders/upsample.wgsl	330	16.0	var g = exp(-d * d) * pow(max(dot(n, gbuffer_normal_decode(knm.xy)), 0.0), 16.0);	candidate only; review units/meaning
+lithium-render/shaders/water_falls.wgsl	41	16.0	const FALL_FIX: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/shaders/water_spray.wgsl	296	16.0	let v = g.vel + grav * t + ws_dir(&s) * (8.0 + 16.0 * ws_rand(&s));	candidate only; review units/meaning
+lithium-render/shaders/water_spray.wgsl	364	16.0	let vel = wind * (0.33 + 0.33 * ws_rand(&d)) + vec3<f32>(0.0, 16.0 + 24.0 * ws_rand(&d), 0.0) + ws_dir(&d) * 8.0;	candidate only; review units/meaning
+lithium-render/shaders/wave_map.wgsl	162	VOXELS_PER_METER	let sh = water_flow(attr) * (VOXELS_PER_METER * u_water.wave_time);	candidate only; review units/meaning
+lithium-render/src/accel/gather.rs	105	16.0	let v = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-render/src/accel/gather.rs	118	16.0,16.0,16.0	assert_eq!(chunk_box(2), [0.0, 0.0, 0.0, 16.0, 16.0, 16.0]);	candidate only; review units/meaning
+lithium-render/src/accel.rs	34	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-render/src/accel.rs	51	4096.0	const REBASE_M: f64 = 4096.0;	candidate only; review units/meaning
+lithium-render/src/accel.rs	62	MAX_LEVELS,MAX_LEVELS	const _: () = assert!(MAX_LEVELS <= 1 << (24 - LEVEL_SHIFT) && MAX_LEVELS <= u8::BITS as usize);	candidate only; review units/meaning
+lithium-render/src/accel.rs	264	MAX_LEVELS	cells.count() < 1 << LEVEL_SHIFT && world.levels.len() <= MAX_LEVELS,	candidate only; review units/meaning
+lithium-render/src/blue_noise.rs	201	16.0	(0..16).any(|i| v[(ty * 4 + i / 4) * NOISE_SIZE + tx * 4 + i % 4] < 1.0 / 16.0);	candidate only; review units/meaning
+lithium-render/src/camera.rs	311	16.0	let vp = c.view_proj_centered(16.0 / 9.0);	candidate only; review units/meaning
+lithium-render/src/gpu_world/uniform.rs	10	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-render/src/gpu_world/uniform.rs	62	MAX_LEVELS	pub levels: [LevelInfo; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/gpu_world/uniform.rs	132	MAX_LEVELS	for (i, l) in world.levels.iter().enumerate().take(MAX_LEVELS) {	candidate only; review units/meaning
+lithium-render/src/gpu_world/uniform.rs	156	MAX_LEVELS	u.level_count = world.levels.len().min(MAX_LEVELS) as u32;	candidate only; review units/meaning
+lithium-render/src/lights/clusters.rs	371	VOXELS_PER_METER	1.0 / lithium_core::consts::VOXELS_PER_METER as f64	candidate only; review units/meaning
+lithium-render/src/lights/stage.rs	154	VOXELS_PER_METER	let vpm = lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-render/src/lights/tests.rs	196	16.0	range_m: 16.0,	candidate only; review units/meaning
+lithium-render/src/passes/emissive.rs	434	VOXELS_PER_METER	let face_area = 1.0 / (lithium_core::consts::VOXELS_PER_METER as f32).powi(2);	candidate only; review units/meaning
+lithium-render/src/passes/exposure.rs	101	16.0,16.0	compensation: s.exposure_compensation.clamp(-16.0, 16.0).exp2(),	candidate only; review units/meaning
+lithium-render/src/passes/fog.rs	194	16.0	emitter_range: 16.0,	candidate only; review units/meaning
+lithium-render/src/passes/smoke/uniforms.rs	6	MAX_LEVELS	use crate::smoke::MAX_LEVELS;	candidate only; review units/meaning
+lithium-render/src/passes/smoke/uniforms.rs	33	MAX_LEVELS	pub levels: [SmokeLevel; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/passes/smoke/uniforms.rs	60	MAX_LEVELS	pub(super) levels: [SmokeLevel; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	33	MAX_LEVELS	BRICKS_PER_LEVEL, CELLS_PER_LEVEL, MAX_ENTRIES, MAX_LEVELS, NEST_BRICKS, Smoke, SmokeEntry,	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	70	MAX_LEVELS	const LIST_WORDS: u64 = 2 * BRICKS_PER_LEVEL as u64 + MAX_LEVELS as u64 * BRICKS_PER_LEVEL as u64;	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	268	MAX_LEVELS	let cells_bytes = 2 * MAX_LEVELS as u64 * CELLS_PER_LEVEL as u64 * 2;	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	270	MAX_LEVELS	let bricks_bytes = MAX_LEVELS as u64 * BRICKS_PER_LEVEL as u64 * BRICK_BYTES;	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	296	MAX_LEVELS	let clears_bytes = MAX_LEVELS as u64 * BRICKS_PER_LEVEL as u64 * 4;	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	437	MAX_LEVELS	let mut levels = [SmokeLevel::default(); MAX_LEVELS];	candidate only; review units/meaning
+lithium-render/src/passes/smoke.rs	529	MAX_LEVELS	let bricks = MAX_LEVELS as u32 * BRICKS_PER_LEVEL;	candidate only; review units/meaning
+lithium-render/src/passes/spray/water/spawn.rs	80	16.0	let v: Vec3 = e.vel * 16.0;	candidate only; review units/meaning
+lithium-render/src/passes/spray/water/spawn.rs	120	16.0	let full = share(&arc(16.0), false, 0.1, &look);	candidate only; review units/meaning
+lithium-render/src/passes/spray/water/spawn.rs	151	16.0	assert_eq!(g.vel, [16.0, 0.0, 0.0]);	candidate only; review units/meaning
+lithium-render/src/passes/spray/water.rs	481	16.0	gravity: 9.81 * 16.0,	candidate only; review units/meaning
+lithium-render/src/passes/spray/water.rs	492	16.0	wind: glam::Vec4::new(crest.dir.x, crest.dir.y, crest.wind * 16.0, 0.0),	candidate only; review units/meaning
+lithium-render/src/renderer/prepare.rs	125	VOXELS_PER_METER	let vpm = lithium_core::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-render/src/renderer/prepare.rs	214	VOXELS_PER_METER	let cam = camera.position * f64::from(lithium_core::consts::VOXELS_PER_METER);	candidate only; review units/meaning
+lithium-render/src/renderer.rs	247	VOXELS_PER_METER	let voxel = 1.0 / lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-render/src/settings/uniform.rs	348	16.0	ao_radius: s.ao_look.radius_voxels.clamp(0.5, 16.0),	candidate only; review units/meaning
+lithium-render/src/settings/uniform.rs	379	16.0	caustic_size: s.water_look.caustic_size_m.clamp(0.1, 16.0),	candidate only; review units/meaning
+lithium-render/src/settings/uniform.rs	387	VOXELS_PER_METER	/ lithium_core::consts::VOXELS_PER_METER as f32,	candidate only; review units/meaning
+lithium-render/src/settings.rs	5	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-render/src/settings.rs	360	MAX_LEVELS	pub max_trace_distance: [Option<f32>; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/settings.rs	438	16.0	sway_shadow_near: 16.0,	candidate only; review units/meaning
+lithium-render/src/settings.rs	495	MAX_LEVELS	max_trace_distance: [None; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/settings.rs	655	16.0	pub const BRIGHT_EMISSION: f32 = 16.0;	candidate only; review units/meaning
+lithium-render/src/smoke.rs	42	MAX_LEVELS	pub const MAX_LEVELS: usize = 2;	candidate only; review units/meaning
+lithium-render/src/smoke.rs	66	VOXELS_PER_METER	const VPM: f64 = lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-render/src/smoke.rs	243	MAX_LEVELS	shift: [IVec3; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/smoke.rs	268	MAX_LEVELS	windows: [Option<IVec3>; MAX_LEVELS],	candidate only; review units/meaning
+lithium-render/src/smoke.rs	310	MAX_LEVELS	self.windows = [None; MAX_LEVELS];	candidate only; review units/meaning
+lithium-render/src/sun.rs	211	16.0	aerial_distance_scale: 16.0,	candidate only; review units/meaning
+lithium-render/src/water/falls_walk.rs	120	16.0	let a = rng.point(-8.0, 16.0);	candidate only; review units/meaning
+lithium-render/src/water/moving_walk.rs	146	16.0	rng.range(-2.0, 16.0),	candidate only; review units/meaning
+lithium-render/src/water/ocean.rs	22	SEA_TILE_COLUMNS	SEA_BANDS_M, SEA_CASCADES, SEA_PERIOD_S, SEA_SEED, SEA_TILE_COLUMNS, SeaParams,	candidate only; review units/meaning
+lithium-render/src/water/ocean.rs	38	SEA_TILE_COLUMNS	pub const OCEAN_TILE_COLUMNS: [i32; OCEAN_CASCADES] = SEA_TILE_COLUMNS;	candidate only; review units/meaning
+lithium-render/src/water/ocean.rs	44	VOXELS_PER_METER	const VPM: f32 = lithium_core::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-render/src/water/ocean.rs	119	16.0	const BAND_MIN_VOXELS: f32 = 1.0 / 16.0;	candidate only; review units/meaning
+lithium-render/tests/gpu_glass.rs	76	16.0	Vec3::new(PANE_X + thickness as f32 / 16.0, WIN_Y.1, WIN_Z.1),	candidate only; review units/meaning
+lithium-render/tests/gpu_glass.rs	345	16.0	max: DVec3::new(6.0 + 1.0 / 16.0, 8.0, 10.0),	candidate only; review units/meaning
+lithium-render/tests/gpu_ocean.rs	18	SEA_TILE_COLUMNS	use lithium_core::sea::{SEA_HOLD_STEPS, SEA_TILE_COLUMNS, Sea, SeaParams};	candidate only; review units/meaning
+lithium-render/tests/gpu_ocean.rs	28	VOXELS_PER_METER	const VPM: f64 = lithium_core::consts::VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-render/tests/gpu_ocean.rs	53	SEA_TILE_COLUMNS	SEA_TILE_COLUMNS[c] as f64 / VPM	candidate only; review units/meaning
+lithium-sim/src/particles/mod.rs	59	VOXELS_PER_METER	const VPM: f32 = lithium_core::consts::VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-sim/src/particles/mod.rs	64	16.0	const MAX_SUBSTEPS: f32 = 16.0;	candidate only; review units/meaning
+lithium-sim/src/particles/settings.rs	437	16.0,16.0	if l.shake_columns > 4096 || l.shake_radius_m > 16.0 || l.shake_up_m > 16.0 {	candidate only; review units/meaning
+lithium-sim/src/tick.rs	425	VOXELS_PER_METER	/ lithium_core::consts::VOXELS_PER_METER as f32,	candidate only; review units/meaning
+lithium-sim/src/water/core/body/tests.rs	142	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/core/body/tests.rs	143	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/core/column/flow.rs	30	16.0	let depth_m = ((level - floor as i64 * FILL as i64) as f32 / FILL as f32).max(1.0) / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/column/flow.rs	175	16.0	let scale = self.work.substeps.max(1) as f32 * sps as f32 / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/column/flow_tests.rs	69	16.0	let scale = columns.work.substeps.max(1) as f32 * sps as f32 / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/column/tests.rs	245	16.0	let c0 = (9.81f64 * h0 as f64 / 16.0).sqrt();	candidate only; review units/meaning
+lithium-sim/src/water/core/column/tests.rs	259	16.0	let ritter = 1.25 * c0 * at * 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/drop_tests.rs	234	16.0	center: c / 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/core/events/tests.rs	209	16.0	"assert!(f.pos.y > -16.0 && f.pos.y <= 0.0, ""{f:?}"");"	candidate only; review units/meaning
+lithium-sim/src/water/core/events.rs	26	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-sim/src/water/core/events.rs	101	VOXELS_PER_METER	let per_m = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-sim/src/water/core/events.rs	149	16.0	out.push(ring(pos, (amount * speed * speed / 16.0).clamp(0.25, 1.0)));	candidate only; review units/meaning
+lithium-sim/src/water/core/events.rs	232	16.0	out.push(ring(pos, (n as f32 / 16.0).clamp(0.3, 1.0)));	candidate only; review units/meaning
+lithium-sim/src/water/core/fall/tests.rs	41	16.0	(2.0 * h / 16.0 / 9.81).sqrt() * 20.0	candidate only; review units/meaning
+lithium-sim/src/water/core/fall/tests.rs	425	4096.0	let want = 0.6 * (2.0 * 9.81 * 15.5 / 16.0f64).sqrt() / 256.0 * 4096.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/fall/tests.rs	467	16.0	let u = (s.vel[0].abs() + s.vel[2].abs()) as f64 / Q as f64 * 30.0 / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/flow/arcs.rs	179	16.0	let ms = sps as f32 / Q as f32 / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/flow/tests.rs	125	16.0	"assert!((a.gravity - 9.81 * 16.0).abs() < 0.1, ""{}"", a.gravity);"	candidate only; review units/meaning
+lithium-sim/src/water/core/flow.rs	22	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-sim/src/water/core/flow.rs	167	FLOW_UNIT_M_S	/// FLOW_UNIT_M_S` times their fill in voxels (the unit the sound	candidate only; review units/meaning
+lithium-sim/src/water/core/flow.rs	179	FLOW_UNIT_M_S	use crate::water::{FILL, FLOW_UNIT_M_S};	candidate only; review units/meaning
+lithium-sim/src/water/core/flow.rs	194	FLOW_UNIT_M_S	let flow = (vel.x.abs() + vel.z.abs()) / FLOW_UNIT_M_S * voxels;	candidate only; review units/meaning
+lithium-sim/src/water/core/flow.rs	263	VOXELS_PER_METER	let v = (p * VOXELS_PER_METER as f64).floor().as_ivec3();	candidate only; review units/meaning
+lithium-sim/src/water/core/flow.rs	329	16.0	let ms = sps as f32 / 16.0 / Q as f32;	candidate only; review units/meaning
+lithium-sim/src/water/core/heights/tests/lips.rs	12	16.0	const G: f32 = 9.81 * 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/heights/tests/lips.rs	30	16.0	from: DVec3::new(16.0, 6.5, 6.5),	candidate only; review units/meaning
+lithium-sim/src/water/core/present/falls_tests.rs	45	16.0	gravity: 9.81 * 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/core/present/falls_tests.rs	59	16.0	Vec3::new(16.0, 0.0, 0.0),	candidate only; review units/meaning
+lithium-sim/src/water/core/sheets/tests.rs	16	16.0	const G: f32 = 9.81 * 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/core/sheets/tests.rs	77	16.0	column(DVec3::new(4.5, 30.0, 4.5), -16.0, (0.0, 0.9), 3.0),	candidate only; review units/meaning
+lithium-sim/src/water/core/sheets/tests.rs	258	16.0	"assert!((s.half_width - hw).abs() <= 1.0 / 16.0, ""{s:?}"");"	candidate only; review units/meaning
+lithium-sim/src/water/core/tests.rs	285	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/core/tests.rs	286	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/core/tests.rs	499	16.0	let at = (v(-30, -14, 0).as_dvec3() + 0.5) / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/mod.rs	48	FLOW_UNIT_M_S	/// is `1 / FLOW_UNIT_M_S`: a flow of one fill unit per 60 Hz step across	candidate only; review units/meaning
+lithium-sim/src/water/mod.rs	50	FLOW_UNIT_M_S	pub const FLOW_UNIT_M_S: f32 = 0.003_66;	candidate only; review units/meaning
+lithium-sim/src/water/mod.rs	272	FLOW_UNIT_M_S	/// 60 Hz step (`FLOW_UNIT_M_S`; the sound of flowing water;	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	23	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	31	VOXELS_PER_METER	const VPM: f32 = VOXELS_PER_METER as f32;	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	66	4096.0	q(r.x, 4096.0),	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	67	4096.0	q(r.y, 4096.0),	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	68	4096.0	q(r.z, 4096.0),	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	69	4096.0	q(r.w, 4096.0),	candidate only; review units/meaning
+lithium-sim/src/water/objects.rs	75	16.0,16.0,16.0	let com = Vec3::new(q(pos.x, 16.0), q(pos.y, 16.0), q(pos.z, 16.0));	candidate only; review units/meaning
+lithium-sim/src/water/reference/v2.rs	168	16.0	let m = |v: IVec3| v.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/src/water/run.rs	96	4096.0	let kg = s.fill as f32 / super::FILL as f32 / 4096.0 * 1000.0;	candidate only; review units/meaning
+lithium-sim/src/water/run.rs	99	16.0	position: (s.at.as_dvec3() + 0.5) / 16.0,	candidate only; review units/meaning
+lithium-sim/src/water/scenes/feel.rs	96	16.0	let m = |v: i32| v as f64 / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/deltas.rs	62	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/deltas.rs	63	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/determinism.rs	33	16.0	(w, IVec3::new(0, (y * 16.0) as i32, 0))	candidate only; review units/meaning
+lithium-sim/tests/determinism.rs	55	16.0	let m = |v: IVec3| v.as_vec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/determinism.rs	185	16.0	let ground = surface.y as f64 / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/fire.rs	50	16.0,16.0,16.0	max: glam::DVec3::new(1.0 / 16.0, 2.0 + 1.0 / 16.0, 1.0 / 16.0),	candidate only; review units/meaning
+lithium-sim/tests/fire.rs	123	16.0	min: min.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire.rs	124	16.0	max: max.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire.rs	203	16.0	min: glam::DVec3::new(1.0, GROUND as f64 + 7.0, 0.0) / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire.rs	204	16.0	max: glam::DVec3::new(3.0, GROUND as f64 + 8.0, 2.0) / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire_load.rs	68	16.0	min: POST.0.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire_load.rs	69	16.0	max: POST.1.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire_load.rs	115	16.0	min: IVec3::new(4, 32, 1).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire_load.rs	116	16.0	max: IVec3::new(5, 33, 2).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire_load.rs	192	16.0	min: at.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fire_load.rs	193	16.0	max: (at + IVec3::new(2, 4, 1)).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fixed_point.rs	143	16.0	let at = (c * 64 + 32).as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/fixtures.rs	61	16.0	min: BLOCK.0.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/fixtures.rs	62	16.0	max: BLOCK.1.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	60	16.0	min: IVec3::new(x, GROUND + 4, 0).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	61	16.0	max: IVec3::new(x + 2, GROUND + 6, 2).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	94	16.0	min: IVec3::new(0, GROUND + 1, 0).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	95	16.0	max: IVec3::new(2, GROUND + 33, 2).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	154	16.0	min: IVec3::new(0, GROUND + 31, 0).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	155	16.0	max: IVec3::new(2, GROUND + 33, 2).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	205	16.0	min: IVec3::new(0, GROUND + 1, 0).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	206	16.0	max: IVec3::new(2, GROUND + 33, 2).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	237	16.0	min: IVec3::new(0, GROUND + 1, 0).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/foliage.rs	238	16.0	max: IVec3::new(2, GROUND + 33, 2).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/grass.rs	20	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/grass.rs	21	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/heat.rs	38	16.0	let y = GROUND as f32 / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/heat.rs	140	16.0	(centre * 64 + 32).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/heat.rs	191	16.0	Vec3::new(0.0, GROUND as f32 / 16.0, 0.0),	candidate only; review units/meaning
+lithium-sim/tests/heat.rs	192	16.0	Vec3::new(0.125, GROUND as f32 / 16.0 + 0.1875, 0.125),	candidate only; review units/meaning
+lithium-sim/tests/heat.rs	222	16.0	Vec3::new(0.0, 3.0 / 16.0, 0.0),	candidate only; review units/meaning
+lithium-sim/tests/heat.rs	223	16.0	Vec3::new(0.5, GROUND as f32 / 16.0, 0.5),	candidate only; review units/meaning
+lithium-sim/tests/lava.rs	47	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/lava.rs	48	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/particles.rs	220	ANCHOR_LATTICE_VOXELS	let lattice = lithium_core::coords::ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-sim/tests/particles.rs	223	16.0	w.recenter_all(off.as_dvec3() / 16.0, &mut Vec::new());	candidate only; review units/meaning
+lithium-sim/tests/particles.rs	230	16.0	let camera = off.as_dvec3() / 16.0 + DVec3::new(0.0, 2.0, 0.0);	candidate only; review units/meaning
+lithium-sim/tests/particles.rs	244	16.0	- lithium_core::particle::presentation_anchor(off.as_dvec3() / 16.0))	candidate only; review units/meaning
+lithium-sim/tests/reactions.rs	32	16.0	v as f32 / 16.0	candidate only; review units/meaning
+lithium-sim/tests/reactions.rs	340	16.0	(centre * 64 + 32).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/reactions.rs	390	16.0	let lo = SOURCE.as_vec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/reactions.rs	391	16.0	edit_box(&mut w, lo, lo + Vec3::splat(1.0 / 16.0), core);	candidate only; review units/meaning
+lithium-sim/tests/save_sim.rs	51	16.0	min: at.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/save_sim.rs	52	16.0	max: (at + 1).as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/scene_harness/mod.rs	82	16.0	let m = |v: IVec3| v.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/scene_harness/mod.rs	90	16.0	center: (centre.as_dvec3() + 0.5) / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/scene_harness/mod.rs	91	16.0	radius: radius as f32 / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/water.rs	67	16.0	let m = |v: IVec3| v.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/water.rs	283	16.0,16.0,16.0	max: Vec3::new(2.0 + 1.0 / 16.0, 0.5 + 1.0 / 16.0, 2.0 + 1.0 / 16.0).as_dvec3(),	candidate only; review units/meaning
+lithium-sim/tests/water_bodies.rs	87	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/water_bodies.rs	88	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/water_bodies.rs	284	16.0,16.0,16.0	ObjectState::at(DVec3::new(16.0, 40.0, 16.0) / 16.0, IVec3::ZERO),	candidate only; review units/meaning
+lithium-sim/tests/water_far.rs	11	VOXELS_PER_METER	use lithium_core::consts::VOXELS_PER_METER;	candidate only; review units/meaning
+lithium-sim/tests/water_far.rs	12	ANCHOR_LATTICE_VOXELS	use lithium_core::coords::ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-sim/tests/water_far.rs	68	VOXELS_PER_METER	let centre = (shift + IVec3::splat(32)).as_dvec3() / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-sim/tests/water_far.rs	70	VOXELS_PER_METER	let m = |v: IVec3| (v + shift).as_dvec3() / VOXELS_PER_METER as f64;	candidate only; review units/meaning
+lithium-sim/tests/water_far.rs	125	ANCHOR_LATTICE_VOXELS	let l = ANCHOR_LATTICE_VOXELS;	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	82	16.0	ObjectState::at(centre.as_dvec3() / 16.0, IVec3::ZERO),	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	90	16.0	"w.objects.get(id).expect(""the object"").state.position * 16.0"	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	95	16.0	let m = |v: IVec3| v.as_vec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	116	16.0	Vec3::new(26.0, 13.0, 16.0),	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	154	16.0	Vec3::new(14.0, 23.0, 16.0),	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	177	16.0	add_block(&mut w, STONE, IVec3::splat(8), Vec3::new(24.0, 34.0, 16.0));	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	220	16.0	let float = add_block(&mut w, WOOD, IVec3::splat(8), Vec3::new(24.0, 24.0, 16.0));	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	280	16.0	Vec3::new(12.0, 27.0, 16.0),	candidate only; review units/meaning
+lithium-sim/tests/water_objects.rs	282	16.0	add_block(&mut w, STONE, IVec3::splat(6), Vec3::new(30.0, 30.0, 16.0));	candidate only; review units/meaning
+lithium-sim/tests/water_park.rs	106	16.0	min: lo.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/water_park.rs	107	16.0	max: hi.as_dvec3() / 16.0,	candidate only; review units/meaning
+lithium-sim/tests/water_place.rs	227	16.0	let m = |v: IVec3| v.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/water_place.rs	274	16.0	let m = |v: IVec3| v.as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	53	16.0	DVec3::new(-188.0, 68.0, -185.0) / 16.0	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	110	16.0	let c = (centre_m() * 16.0).as_ivec3() + IVec3::new(8 * 16, 0, 0);	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	113	16.0	let lo = (g - IVec3::new(8 * 16, 8, 8 * 16)).as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	116	16.0,16.0	max: lo + DVec3::new(16.0, 1.1, 16.0),	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	195	16.0	let c = (centre_m() * 16.0).as_ivec3();	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	251	16.0	let c = (centre_m() * 16.0).as_ivec3();	candidate only; review units/meaning
+lithium-sim/tests/window_fire_bench.rs	254	16.0	let lo = (g + IVec3::new(-15 * 16, 1, -15 * 16)).as_dvec3() / 16.0;	candidate only; review units/meaning
+lithium-stream/src/lib.rs	29	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-stream/src/lib.rs	98	MAX_LEVELS	pub per_level_loaded: [u32; MAX_LEVELS],	candidate only; review units/meaning
+lithium-stream/src/lib.rs	100	MAX_LEVELS	pub per_level_total: [u32; MAX_LEVELS],	candidate only; review units/meaning
+lithium-stream/src/requests.rs	15	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-stream/src/requests.rs	64	MAX_LEVELS	"const _: () = assert!(MAX_LEVELS <= 8, ""the level is a 3-bit field"");"	candidate only; review units/meaning
+lithium-stream/src/workers.rs	20	MAX_LEVELS	use lithium_core::consts::MAX_LEVELS;	candidate only; review units/meaning
+lithium-stream/src/workers.rs	60	MAX_LEVELS	/// Per level, the window size (`MAX_LEVELS` of them, 0 past the	candidate only; review units/meaning
+lithium-stream/src/workers.rs	175	MAX_LEVELS	origins: (0..MAX_LEVELS).map(|_| zero()).collect(),	candidate only; review units/meaning
+lithium-stream/src/workers.rs	176	MAX_LEVELS	dims: (0..MAX_LEVELS).map(|_| zero()).collect(),	candidate only; review units/meaning
