@@ -5,21 +5,10 @@
 
 use std::fmt;
 
-/// Number of centimetre cells per physical metre.
-pub const CM_PER_METER: i64 = 100;
-/// Physical edge length of a centimetre cell.
-pub const CELL_SIZE_M: f64 = 0.01;
-/// Inclusive bound on integer cell minima, in centimetres.
-pub const WORLD_LIMIT_CM: i64 = 13_400_000_000;
-/// Inclusive bound on continuous world points, in metres.
-pub const WORLD_LIMIT_M: f64 = WORLD_LIMIT_CM as f64 / CM_PER_METER as f64;
-/// Logical Tree64 root edge, in centimetres.
-pub const REGION_EDGE_CM: i64 = 512;
-/// Width of a dense leaf, in centimetres.
-pub const LEAF_EDGE_CM: u16 = 8;
-/// All integer offsets through this magnitude are representable in f32.
-/// Fractional ray positions need a substantially smaller local domain.
-pub const MAX_EXACT_F32_OFFSET_CM: i32 = 1 << 24;
+pub use crate::cm_scale::{
+    CELL_SIZE_M, CM_PER_METER, LEAF_EDGE_CM, MAX_EXACT_F32_OFFSET_CM, REGION_EDGE_CM,
+    WORLD_LIMIT_CM, WORLD_LIMIT_M,
+};
 
 const MIN_REGION: i64 = (-WORLD_LIMIT_CM).div_euclid(REGION_EDGE_CM);
 const MAX_REGION: i64 = WORLD_LIMIT_CM.div_euclid(REGION_EDGE_CM);

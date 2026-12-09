@@ -59,4 +59,4 @@ Water remains independent. Use the existing no-water flag for dry baselines. Pre
 
 ## Gate status
 
-Reference oracle is standalone only; engine tests, GPU profiling, and VoxelFluids integration have not been run. The isolated coordinate candidate and tests are documented in [R1 coordinate foundation](1cm-coordinate-foundation.md). Do not integrate it into the active world until the baseline is captured and the Rust tests pass. No performance claims.
+Reference oracle is standalone only; engine tests, GPU profiling, and VoxelFluids integration have not been run. The isolated coordinate candidate and tests are documented in [R1 coordinate foundation](1cm-coordinate-foundation.md) and [R1 units and scale](1cm-units-and-scale.md). Do not integrate it into the active world until the baseline is captured and the Rust tests pass. No performance claims.
