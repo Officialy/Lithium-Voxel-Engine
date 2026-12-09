@@ -119,12 +119,21 @@ struct BranchBudget {
 
 impl BranchBudget {
     fn reserve(&self) -> Result<(), TreeError> {
-        self.live
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < self.limit).then(|| n + 1)
-            })
-            .map(|_| ())
-            .map_err(|_| TreeError::BranchBudget)
+        let mut live = self.live.load(Ordering::Relaxed);
+        loop {
+            if live >= self.limit {
+                return Err(TreeError::BranchBudget);
+            }
+            match self.live.compare_exchange_weak(
+                live,
+                live + 1,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Ok(()),
+                Err(current) => live = current,
+            }
+        }
     }
 }
 

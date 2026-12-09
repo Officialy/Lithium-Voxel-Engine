@@ -1,6 +1,6 @@
 # R3 — exact CPU Tree64 prototype
 
-Status: isolated implementation candidate; runtime integration and tests pending at commit. No legacy rendering, density, simulation or external solver changes.
+Status: isolated implementation candidate; initial standalone tests passed, full runtime integration pending. No legacy rendering, density, simulation or external solver changes.
 
 ## Data model
 
@@ -21,3 +21,7 @@ Next: region-aligned leaf materialization, explicit ray semantics, durable snaps
 ## Hierarchical fills
 
 `fill_box` replaces fully covered subtrees with inline uniform material, descends only into partly covered children and decodes boundary leaves. It uses the same staged root publication and revision checks as cell edits, but has a caller-supplied node visit allowance rather than a cell-list input cap. A full two-region fill (268,435,456 addressed centimetre cells) takes two root visits, with no mixed leaves or branches. This is an algorithmic property tested by the new fixture, not a wall-clock performance result. A partial leaf visit performs at most 512 cell writes; no-op fills preserve revision. Missing regions and exhausted work/leaf/branch limits return errors without publishing any staged roots. A 100³ cube and one-centimetre cut test verifies exact integer volume, neighboring material and old snapshot retention.
+
+## Hosted validation evidence
+
+[Run 48431549437](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48431549437) for commit `6ddd2995b6cd97d7ecb92ef4d3e4626370fce325`: 36 standalone tests passed, zero failures, including all eight initial tree tests. Two compiler warnings (unused import and deprecated atomic fetch_update on Rust 1.100.1) were addressed in subsequent commits by using scale constants and a compare-exchange loop compatible with the existing toolchain. [Run 48431766994](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48431766994) also passed all 38 standalone tests, including both hierarchical fill tests. Integrated Cargo checks are tracked separately.
