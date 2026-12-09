@@ -14,6 +14,10 @@ Single writer, Arc immutable snapshots and checked expected revision. Explicit f
 
 ## Verification
 
-Eight new standalone/Cargo tests: unknown/air/uniform root, isolated far corner and collapse, seam and snapshot lifetime, conflict and branch-budget rollback, leaf-budget rollback and region/edit cap, bounds and work budget, 65,536 rank comparisons, 10,000 seeded edits with dense cell and box count differential checks. Previous R0/R1/R2 hosted CPU checks passed; R3 acceptance remains open until tests and further storage/persistence/geometry work. The test catalogue remains unchanged because many rows have broader scopes than this prototype.
+Ten new standalone/Cargo tests: unknown/air/uniform root, isolated far corner and collapse, seam and snapshot lifetime, conflict and branch-budget rollback, leaf-budget rollback and region/edit cap, bounds and work budget, 65,536 rank comparisons, 10,000 seeded edits with dense cell and box count differential checks, hierarchical 1 m cube and 1 cm wall removal, and cross-region fill rollback. Previous R0/R1/R2 hosted CPU checks passed; R3 acceptance remains open until tests and further storage/persistence/geometry work. The test catalogue remains unchanged because many rows have broader scopes than this prototype.
 
-Next: region-aligned leaf materialization, hierarchical fill boxes, explicit ray semantics, durable snapshots and measured traversal/memory tradeoffs. Integrate only after the target-machine baseline and required gates.
+Next: region-aligned leaf materialization, explicit ray semantics, durable snapshots and measured traversal/memory tradeoffs. Integrate only after the target-machine baseline and required gates.
+
+## Hierarchical fills
+
+`fill_box` replaces fully covered subtrees with inline uniform material, descends only into partly covered children and decodes boundary leaves. It uses the same staged root publication and revision checks as cell edits, but has a caller-supplied node visit allowance rather than a cell-list input cap. A full two-region fill (268,435,456 addressed centimetre cells) takes two root visits, with no mixed leaves or branches. This is an algorithmic property tested by the new fixture, not a wall-clock performance result. A partial leaf visit performs at most 512 cell writes; no-op fills preserve revision. Missing regions and exhausted work/leaf/branch limits return errors without publishing any staged roots. A 100³ cube and one-centimetre cut test verifies exact integer volume, neighboring material and old snapshot retention.

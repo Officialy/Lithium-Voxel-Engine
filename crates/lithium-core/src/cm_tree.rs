@@ -6,7 +6,7 @@
 
 use crate::centimetres::{RegionKey, RegionLocal, WorldVoxel};
 use crate::cm_leaf::{CompressedLeaf, DenseLeaf};
-use crate::cm_scale::{LEAF_EDGE_CM, REGION_DEPTH, REGION_EDGE_CM, WORLD_LIMIT_CM};
+use crate::cm_scale::{LEAF_CELL_COUNT, LEAF_EDGE_CM, REGION_DEPTH, REGION_EDGE_CM, WORLD_LIMIT_CM};
 use crate::cm_store::{LeafHandle, LeafStore, RegistryKey, StoreError, StoreStats};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -77,6 +77,8 @@ pub enum TreeError {
     RegionBudget,
     /// Input edit count exceeds the configured transaction limit.
     EditBudget,
+    /// Caller-supplied hierarchical fill work allowance was exhausted.
+    WorkBudget,
     /// Leaf payload/index admission failure.
     Leaf(StoreError),
     /// Revision counter cannot advance.
@@ -254,7 +256,7 @@ fn rewrite(
 ) -> Result<Node, TreeError> {
     if depth == REGION_DEPTH {
         let mut dense: DenseLeaf = match node {
-            Node::Uniform(m) => [*m; 512],
+            Node::Uniform(m) => [*m; LEAF_CELL_COUNT],
             Node::Leaf(h) => h.leaf().decode(),
             Node::Branch(_) => unreachable!("branch at leaf depth"),
         };
@@ -313,7 +315,7 @@ fn count_node(
             for z in overlap.min[2]..overlap.max[2] {
                 for y in overlap.min[1]..overlap.max[1] {
                     for x in overlap.min[0]..overlap.max[0] {
-                        let bit = (x - origin[0]) + 8 * (y - origin[1]);
+                        let bit = (x - origin[0]) + i64::from(LEAF_EDGE_CM) * (y - origin[1]);
                         total += u128::from((mask[(z - origin[2]) as usize] >> bit) & 1);
                     }
                 }
@@ -339,6 +341,76 @@ fn count_node(
             }
             Some(total)
         }
+    }
+}
+
+// Return None if the requested fill changes no cells. Whole-subtree
+// replacement is constant work; only boundary leaves are decoded.
+struct FillContext<'a> {
+    material: u8,
+    work: usize,
+    store: &'a mut LeafStore,
+    budget: &'a Arc<BranchBudget>,
+}
+
+fn fill_node(
+    node: &Node,
+    origin: [i64; 3],
+    edge: i64,
+    query: CellBox,
+    ctx: &mut FillContext<'_>,
+) -> Result<Option<Node>, TreeError> {
+    let cube = CellBox::cube(origin, edge);
+    let Some(overlap) = cube.intersection(query) else {
+        return Ok(None);
+    };
+    ctx.work = ctx.work.checked_sub(1).ok_or(TreeError::WorkBudget)?;
+    let material = ctx.material;
+    if matches!(node, Node::Uniform(m) if *m == material) {
+        return Ok(None);
+    }
+    if overlap == cube {
+        return Ok(Some(Node::Uniform(material)));
+    }
+    if edge == i64::from(LEAF_EDGE_CM) {
+        let previous = match node {
+            Node::Uniform(m) => [*m; LEAF_CELL_COUNT],
+            Node::Leaf(h) => h.leaf().decode(),
+            Node::Branch(_) => unreachable!("branch at leaf depth"),
+        };
+        let mut dense = previous;
+        for z in overlap.min[2]..overlap.max[2] {
+            for y in overlap.min[1]..overlap.max[1] {
+                for x in overlap.min[0]..overlap.max[0] {
+                    let local = [x - origin[0], y - origin[1], z - origin[2]];
+                    let index = (local[0] + 8 * local[1] + 64 * local[2]) as usize;
+                    dense[index] = material;
+                }
+            }
+        }
+        if dense == previous {
+            return Ok(None);
+        }
+        let encoded = CompressedLeaf::encode(&dense);
+        return match encoded.uniform_material() {
+            Some(m) => Ok(Some(Node::Uniform(m))),
+            None => Ok(Some(Node::Leaf(ctx.store.intern(encoded)?))),
+        };
+    }
+    let child_edge = edge / 4;
+    let mut children = std::array::from_fn(|index| node.child(index));
+    let mut changed = false;
+    for (index, child) in children.iter_mut().enumerate() {
+        let p = child_origin(origin, index, child_edge);
+        if let Some(replacement) = fill_node(child, p, child_edge, overlap, ctx)? {
+            *child = replacement;
+            changed = true;
+        }
+    }
+    if changed {
+        Ok(Some(pack_branch(children, edge, ctx.budget)?))
+    } else {
+        Ok(None)
     }
 }
 
@@ -460,6 +532,54 @@ impl TreeWorld {
         }
         let next = self.revision.checked_add(1).ok_or(TreeError::RevisionOverflow)?;
         Arc::make_mut(&mut self.roots).insert(key, Node::Uniform(material));
+        self.revision = next;
+        Ok(next)
+    }
+
+    /// Atomically fill a half-open box within materialized regions.
+    /// Whole covered subtrees are replaced by uniform nodes without
+    /// enumerating cells. Work counts intersected nodes, with at most
+    /// 512 cell writes per partial leaf. Failure publishes no roots.
+    pub fn fill_box(
+        &mut self,
+        expected: u64,
+        bounds: CellBox,
+        material: u8,
+        work: usize,
+    ) -> Result<u64, TreeError> {
+        self.check_revision(expected)?;
+        let start = bounds.min.map(|v| v.div_euclid(REGION_EDGE_CM));
+        let end = bounds.max.map(|v| (v - 1).div_euclid(REGION_EDGE_CM));
+        let mut staged = Vec::new();
+        let mut ctx = FillContext {
+            material,
+            work,
+            store: &mut self.store,
+            budget: &self.branches,
+        };
+        for z in start[2]..=end[2] {
+            for y in start[1]..=end[1] {
+                for x in start[0]..=end[0] {
+                    if ctx.work == 0 {
+                        return Err(TreeError::WorkBudget);
+                    }
+                    let key = RegionKey::new([x, y, z]).expect("validated fill domain");
+                    let root = self.roots.get(&key).ok_or(TreeError::UnknownRegion(key))?;
+                    let origin = [x, y, z].map(|v| v * REGION_EDGE_CM);
+                    if let Some(node) = fill_node(root, origin, REGION_EDGE_CM, bounds, &mut ctx)? {
+                        staged.push((key, node));
+                    }
+                }
+            }
+        }
+        if staged.is_empty() {
+            return Ok(self.revision);
+        }
+        let next = self.revision.checked_add(1).ok_or(TreeError::RevisionOverflow)?;
+        let roots = Arc::make_mut(&mut self.roots);
+        for (key, replacement) in staged {
+            roots.insert(key, replacement);
+        }
         self.revision = next;
         Ok(next)
     }
@@ -685,5 +805,45 @@ mod tests {
             }}}
             assert_eq!(snap.present_count(CellBox::new(a,b).unwrap(), 4096), Query::Ready(expected));
         }
+    }
+
+    #[test]
+    fn hierarchical_fill_and_thin_wall() {
+        let mut w = world();
+        fill(&mut w, key(0,0,0), 0);
+        let cube = CellBox::new([0;3], [100;3]).unwrap();
+        let rev = w.fill_box(1, cube, 4, 100_000).unwrap();
+        assert_eq!(w.snapshot().present_count(cube, 100_000), Query::Ready(1_000_000));
+        let wall = CellBox::new([50,0,0], [51,100,100]).unwrap();
+        let old = w.snapshot();
+        let rev = w.fill_box(rev, wall, 0, 100_000).unwrap();
+        assert_eq!(old.present_count(cube, 100_000), Query::Ready(1_000_000));
+        assert_eq!(w.snapshot().present_count(cube, 100_000), Query::Ready(990_000));
+        assert_eq!(w.snapshot().present_count(wall, 100_000), Query::Ready(0));
+        assert_eq!(w.snapshot().voxel(point(49,99,99)), Query::Ready(4));
+        assert_eq!(w.snapshot().voxel(point(51,99,99)), Query::Ready(4));
+        assert_eq!(w.fill_box(rev, wall, 0, 100_000), Ok(rev));
+        drop(old);
+        w.fill_box(rev, CellBox::new([0;3], [512;3]).unwrap(), 0, 1).unwrap();
+        assert_eq!(w.live_branches(), 0);
+        assert_eq!(w.leaf_stats().charged_payload, 0);
+    }
+
+    #[test]
+    fn hierarchical_fill_across_seams_and_rollback() {
+        let mut w = world();
+        fill(&mut w, key(-1,0,0), 0);
+        fill(&mut w, key(0,0,0), 0);
+        let bounds = CellBox::new([-512,0,0], [512,512,512]).unwrap();
+        assert_eq!(w.fill_box(2, bounds, 9, 1), Err(TreeError::WorkBudget));
+        assert_eq!(w.snapshot().revision(), 2);
+        assert_eq!(w.snapshot().voxel(point(-1,0,0)), Query::Ready(0));
+        let unknown = CellBox::new([-512,0,0], [513,512,512]).unwrap();
+        assert_eq!(w.fill_box(2, unknown, 9, 4), Err(TreeError::UnknownRegion(key(1,0,0))));
+        assert_eq!(w.snapshot().revision(), 2);
+        assert_eq!(w.fill_box(2, bounds, 9, 2), Ok(3));
+        assert_eq!(w.snapshot().present_count(bounds, 2), Query::Ready(268435456));
+        assert_eq!(w.live_branches(), 0);
+        assert_eq!(w.leaf_stats().charged_payload, 0);
     }
 }
