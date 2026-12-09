@@ -1,6 +1,6 @@
 # R2 — CPU leaf sharing and budget accounting
 
-Status: additive experimental candidate, tests pending at initial commit. This is a CPU logical payload interner, not a physical arena, GPU allocator or complete world-memory limit. See [codec](1cm-leaf-codec.md) and [storage design](project-bible/architecture/03-storage.md).
+Status: additive experimental candidate; standalone test suite passed (28/28). Integrated validation remains a separate gate. This is a CPU logical payload interner, not a physical arena, GPU allocator or complete world-memory limit. See [codec](1cm-leaf-codec.md) and [storage design](project-bible/architecture/03-storage.md).
 
 ## Model
 
@@ -23,3 +23,13 @@ Validate all indices before any candidate is admitted. Decode once into fixed st
 Nine tests: sharing/release, payload rejection and recovery, index cap and churn reclamation, forced hash collision, immutable batched edits and undo reuse, failed edits and foreign store, classes/zero limits, cross-thread release and store lifetime, 512 seeded 32-edit batches against dense arrays. All are added to both the std-only and Cargo-integrated harness. Earlier R2 integrated run 48385525516 passed 19 core tests and one Naga validation.
 
 Next: compare logical classes against exact-sized alternatives and measure allocator metadata/peak bytes on representative generated content; add Tree64 branch/region representation, cached counts and sparse exact queries. Do not switch legacy world density or claim R2 acceptance until R0/R1 and remaining storage gates pass.
+
+## First standalone evidence
+
+[Actions run 48390068743](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48390068743), commit `995b6a22216a2ab82f906ae15d41f8bb965e58dc`: 28 standalone tests passed, zero failures (9 store tests plus previous 19 foundation tests); inspected job log. Cargo integration tracked separately.
+
+## Synthetic interner and size-class experiment
+
+Run `rustc --edition=2024 -O scripts/cm_store_bench.rs -o /tmp/cm_store_bench && /tmp/cm_store_bench`. Five deterministic distributions, 4,096 logical leaf references each: repeated uniform, repeated planar surfaces, sparse overrides, mixed synthetic and unique random noise. Compare unshared canonical payload with unique payload and three charging policies: current powers of two, candidate tight classes [32,64,80,144,288,528], and 16-byte alignment. Only current power-of-two classes are implemented in the store; other columns are counterfactual calculations from unique encoded sizes. No claims about actual allocator bins, cache locality or RSS.
+
+Benchmark intern_dense across all input leaves, then 1,024 independent 32-cell edit batches while retaining old handles; compare old+new charges with charges after snapshot release and after dropping all handles/pruning. Dense results and old snapshots checked, unique canonical byte count independently checked with a HashSet. Timing includes encoding, dedup hash/equality and shared allocation as applicable but excludes fixture construction and independent validation. The phase-end snapshot charge is a logical accounting observation; not measured physical peak process memory. Hosted single-run timings are preliminary, not acceptance thresholds. The benchmark is run in CPU CI.

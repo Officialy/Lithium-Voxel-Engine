@@ -10,6 +10,7 @@ on:
       - 'crates/lithium-core/src/units.rs'
       - 'scripts/cm_foundation.rs'
       - 'scripts/cm_leaf_bench.rs'
+      - 'scripts/cm_store_bench.rs'
       - 'crates/lithium-render/tests/cm_scale_wgsl.rs'
       - 'crates/lithium-core/src/lib.rs'
       - 'Cargo.toml'
@@ -37,6 +38,11 @@ jobs:
         run: |
           rustc --edition=2024 -O scripts/cm_leaf_bench.rs -o "${RUNNER_TEMP}/cm_leaf_bench"
           "${RUNNER_TEMP}/cm_leaf_bench"
+      - name: Synthetic leaf store and class comparison
+        shell: bash
+        run: |
+          rustc --edition=2024 -O scripts/cm_store_bench.rs -o "${RUNNER_TEMP}/cm_store_bench"
+          "${RUNNER_TEMP}/cm_store_bench"
   integrated:
     runs-on: ubuntu-latest
     timeout-minutes: 25
