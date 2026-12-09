@@ -7,6 +7,10 @@ on:
       - 'crates/lithium-core/src/cm_scale.rs'
       - 'crates/lithium-core/src/units.rs'
       - 'scripts/cm_foundation.rs'
+      - 'crates/lithium-render/tests/cm_scale_wgsl.rs'
+      - 'crates/lithium-core/src/lib.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/cm-foundation.yml'
   workflow_dispatch:
 permissions:
@@ -25,3 +29,21 @@ jobs:
           rustc --version
           rustc --edition=2024 --test scripts/cm_foundation.rs -o "${RUNNER_TEMP}/cm_foundation"
           "${RUNNER_TEMP}/cm_foundation"
+  integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: Test Cargo-integrated coordinate and unit modules
+        run: |
+          cargo test --locked -p lithium-core --lib centimetres::tests
+          cargo test --locked -p lithium-core --lib cm_scale::tests
+          cargo test --locked -p lithium-core --lib units::tests
+      - name: Validate generated WGSL without an adapter
+        run: cargo test --locked -p lithium-render --test cm_scale_wgsl

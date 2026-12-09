@@ -1,6 +1,6 @@
 # R1 coordinate foundation — isolated candidate
 
-Status: implemented as an additive core module, **not yet compiled or accepted**. Legacy engine scale, GPU ABI, simulation, persistence and content remain unchanged. This prototype is independent of the baseline and does not authorize starting the broad migration before R0. See [the coordinate contract](project-bible/architecture/02-units-and-geometry.md) and [R0 preparation](1cm-fork-preparation.md).
+Status: implemented as an additive core module, **compiled and tested in the standalone Rust harness; not yet accepted as an integrated stage**. Legacy engine scale, GPU ABI, simulation, persistence and content remain unchanged. This prototype is independent of the baseline and does not authorize starting the broad migration before R0. See [the coordinate contract](project-bible/architecture/02-units-and-geometry.md) and [R0 preparation](1cm-fork-preparation.md).
 
 ## R0 source reconciliation
 
@@ -34,7 +34,7 @@ Rebase by subtracting i64 world positions first, then narrow only if the differe
 ## Validation and remaining gates
 
 - Python transcription of the exact-floor algorithm compared with Python Fraction(float) × 100 using 100,006 inputs: 25,000 seeded uniform points, 25,000 seeded centimetre-boundary candidates and their adjacent floats, plus edge/subnormal/signed-zero examples. All comparisons passed. Seed 100; this does **not** execute Rust.
-- Six Rust unit tests cover exact represented-float floors, adjacent binary-exact boundary floats, invalid inputs/overflow, negative region seams and partial edge regions, 8,192 split/child/leaf reconstruction cases, and large-world integer rebasing. They have not been run; Rust/Cargo/rustfmt were unavailable in the execution environment.
+- Six Rust unit tests cover exact represented-float floors, adjacent binary-exact boundary floats, invalid inputs/overflow, negative region seams and partial edge regions, 8,192 split/child/leaf reconstruction cases, and large-world integer rebasing. All six passed in the standalone GitHub Actions harness (see [run 48379592444](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48379592444)); full workspace integration and formatting still need validation.
 - On the full checkout run `cargo test --locked -p lithium-core centimetres::tests`, `cargo fmt --all -- --check`, then existing workspace tests and clippy. If compiler/lint issues arise, repair the additive module before acceptance. No existing API consumers should change until R0 is captured.
 - R0: record actual build, toolchain, adapter and GPU measurements, separately from this candidate. Run only on an exclusive GPU session. Preserve the legacy baseline and its results.
 - Next: run the combined foundation validation, review content and simulation units, then plan adapters and switch individual dependent paths only after R0 and accepted unit tests.
