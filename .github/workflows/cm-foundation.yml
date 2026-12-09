@@ -1,0 +1,27 @@
+name: Centimetre foundation (CPU)
+on:
+  push:
+    branches: [hard-fork/1cm-foundation]
+    paths:
+      - 'crates/lithium-core/src/centimetres.rs'
+      - 'crates/lithium-core/src/cm_scale.rs'
+      - 'crates/lithium-core/src/units.rs'
+      - 'scripts/cm_foundation.rs'
+      - '.github/workflows/cm-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test isolated Rust foundation
+        shell: bash
+        run: |
+          rustc --version
+          rustc --edition=2024 --test scripts/cm_foundation.rs -o "${RUNNER_TEMP}/cm_foundation"
+          "${RUNNER_TEMP}/cm_foundation"
