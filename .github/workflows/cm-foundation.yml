@@ -8,6 +8,7 @@ on:
       - 'crates/lithium-core/src/cm_leaf.rs'
       - 'crates/lithium-core/src/units.rs'
       - 'scripts/cm_foundation.rs'
+      - 'scripts/cm_leaf_bench.rs'
       - 'crates/lithium-render/tests/cm_scale_wgsl.rs'
       - 'crates/lithium-core/src/lib.rs'
       - 'Cargo.toml'
@@ -30,6 +31,11 @@ jobs:
           rustc --version
           rustc --edition=2024 --test scripts/cm_foundation.rs -o "${RUNNER_TEMP}/cm_foundation"
           "${RUNNER_TEMP}/cm_foundation"
+      - name: Synthetic leaf codec microbenchmark
+        shell: bash
+        run: |
+          rustc --edition=2024 -O scripts/cm_leaf_bench.rs -o "${RUNNER_TEMP}/cm_leaf_bench"
+          "${RUNNER_TEMP}/cm_leaf_bench"
   integrated:
     runs-on: ubuntu-latest
     timeout-minutes: 25
