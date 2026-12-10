@@ -5,6 +5,11 @@ This review starts from `b05f47ff8c4750c0d777db19a976aaea08d2cb66` on
 `d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394`. The branch is an experimental
 CPU backend; active engine density remains 16 cells per metre.
 
+Implementation commit:
+[`d8e044e20eb1cbe7b016df1e277824eece67e5a8`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d8e044e20eb1cbe7b016df1e277824eece67e5a8).
+Expanded hosted validation:
+[run 48589419212](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48589419212).
+
 ## Review of the previous work
 
 The previously outstanding integrated job in
@@ -69,7 +74,9 @@ checkout. ALSA development metadata points to the host's existing ALSA
 | Full workspace formatting | PASS |
 | Standalone/benchmark script formatting | PASS |
 | Full workspace/all-target Clippy with warnings denied | PASS |
-| Full workspace tests and default pack load | Pending final compact-build run |
+| Full workspace tests | PASS: 1,664 passed, 0 failed, 78 ignored |
+| Separate default pack load | PASS: 1 passed (a repeat of a workspace test) |
+| Expanded hosted CI | Standalone passed; integrated workspace job in progress |
 
 Foundation breakdown: coordinates 6, scale 2, units 5, codecs 6, interner 9,
 tree 12 and ray 14. The ray's two differential tests contain the 6,832
@@ -88,7 +95,8 @@ The initial full test build filled the 20 GiB scratch volume with generated
 debug/incremental files before test execution. Removing generated build
 output and omitting debug symbols/incremental caches addresses that
 environment limit; test selection, optimization and assertions are
-unchanged. The compact build is the required final run. The expanded
+unchanged. The compact build completed `scripts/check.sh` with exit code 0
+and its `all passed` marker. The expanded
 `cm-foundation.yml` uses the same settings and executes the full repository
 check script, including the headless WGSL integration test, instead of
 only selected module filters. Nested ray/tree test files trigger CI.
@@ -106,3 +114,7 @@ only selected module filters. Nested ray/tree test files trigger CI.
 
 The broader R1–R4 stage gates remain open. No external VoxelFluids source,
 existing save format, content pack or active world consumer is changed.
+
+The [next GPU slice audit](1cm-gpu-next-slice.md) identifies concrete export,
+layout, shader-composition and parity-test dependencies in the existing
+source. It is a proposed implementation sequence, not completed GPU work.
