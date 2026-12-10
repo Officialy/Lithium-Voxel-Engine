@@ -76,11 +76,18 @@ checkout. ALSA development metadata points to the host's existing ALSA
 | Full workspace/all-target Clippy with warnings denied | PASS |
 | Full workspace tests | PASS: 1,664 passed, 0 failed, 78 ignored |
 | Separate default pack load | PASS: 1 passed (a repeat of a workspace test) |
-| Expanded hosted CI | Standalone passed; integrated workspace job in progress |
+| Expanded hosted CI | PASS: both standalone and full-workspace jobs |
 
 Foundation breakdown: coordinates 6, scale 2, units 5, codecs 6, interner 9,
 tree 12 and ray 14. The ray's two differential tests contain the 6,832
 individual segment cases; those are not 6,832 separate Rust test functions.
+
+The completed hosted log independently confirms the same 1,664 workspace
+passes, 78 ignored tests, separate pack-load pass and `check.sh: all passed`
+marker on implementation commit `d8e044e20eb1cbe7b016df1e277824eece67e5a8`.
+Its standalone job passed all 54 tests and both existing benchmark steps.
+No Rust/compiler warnings were emitted. Subsequent commits recording this
+evidence and the next GPU plan change documentation only.
 
 Reproduction from the repository root:
 
