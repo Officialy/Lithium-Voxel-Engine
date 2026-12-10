@@ -111,7 +111,10 @@ impl WorldVoxel {
 
     /// Validate integer cell minima without any floating-point conversion.
     pub fn new(cm: [i64; 3]) -> Result<Self, CoordError> {
-        if cm.iter().any(|v| !(-WORLD_LIMIT_CM..=WORLD_LIMIT_CM).contains(v)) {
+        if cm
+            .iter()
+            .any(|v| !(-WORLD_LIMIT_CM..=WORLD_LIMIT_CM).contains(v))
+        {
             return Err(CoordError::OutsideWorld);
         }
         Ok(Self(cm))
@@ -126,7 +129,9 @@ impl WorldVoxel {
     pub fn checked_offset(self, delta: [i64; 3]) -> Result<Self, CoordError> {
         let mut result = [0; 3];
         for (i, value) in result.iter_mut().enumerate() {
-            *value = self.0[i].checked_add(delta[i]).ok_or(CoordError::Overflow)?;
+            *value = self.0[i]
+                .checked_add(delta[i])
+                .ok_or(CoordError::Overflow)?;
         }
         Self::new(result)
     }
@@ -156,7 +161,9 @@ impl WorldVoxel {
     pub fn relative_to(self, anchor: Self) -> Result<RebasedVoxel, CoordError> {
         let mut result = [0; 3];
         for (i, value) in result.iter_mut().enumerate() {
-            let delta = self.0[i].checked_sub(anchor.0[i]).ok_or(CoordError::Overflow)?;
+            let delta = self.0[i]
+                .checked_sub(anchor.0[i])
+                .ok_or(CoordError::Overflow)?;
             *value = i32::try_from(delta).map_err(|_| CoordError::RebaseTooFar)?;
         }
         Ok(RebasedVoxel(result))
@@ -244,9 +251,11 @@ impl RebasedVoxel {
     /// Convert to f32 cell units only within the guaranteed exact integer
     /// range. This is not a bound on fractional traversal error.
     pub fn exact_f32(self) -> Result<[f32; 3], CoordError> {
-        if self.0.iter().any(|v| {
-            !(-MAX_EXACT_F32_OFFSET_CM..=MAX_EXACT_F32_OFFSET_CM).contains(v)
-        }) {
+        if self
+            .0
+            .iter()
+            .any(|v| !(-MAX_EXACT_F32_OFFSET_CM..=MAX_EXACT_F32_OFFSET_CM).contains(v))
+        {
             return Err(CoordError::InexactGpuOffset);
         }
         Ok(self.0.map(|v| v as f32))
@@ -277,7 +286,10 @@ mod tests {
             (WORLD_LIMIT_M, WORLD_LIMIT_CM),
             (-WORLD_LIMIT_M, -WORLD_LIMIT_CM),
         ] {
-            assert_eq!(WorldPoint::new([value; 3]).unwrap().voxel().cm(), [expected; 3]);
+            assert_eq!(
+                WorldPoint::new([value; 3]).unwrap().voxel().cm(),
+                [expected; 3]
+            );
         }
     }
 
@@ -285,10 +297,19 @@ mod tests {
     fn adjacent_floats_at_exact_cell_planes() {
         let p = 0.25_f64.to_bits();
         let n = (-0.25_f64).to_bits();
-        for (bits, expected) in [(p - 1, 24), (p, 25), (p + 1, 25),
-            (n - 1, -25), (n, -25), (n + 1, -26)] {
+        for (bits, expected) in [
+            (p - 1, 24),
+            (p, 25),
+            (p + 1, 25),
+            (n - 1, -25),
+            (n, -25),
+            (n + 1, -26),
+        ] {
             assert_eq!(
-                WorldPoint::new([f64::from_bits(bits); 3]).unwrap().voxel().cm(),
+                WorldPoint::new([f64::from_bits(bits); 3])
+                    .unwrap()
+                    .voxel()
+                    .cm(),
                 [expected; 3]
             );
         }
@@ -297,15 +318,27 @@ mod tests {
     #[test]
     fn invalid_inputs_and_overflow() {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(WorldPoint::new([value, 0.0, 0.0]), Err(CoordError::NonFinite));
+            assert_eq!(
+                WorldPoint::new([value, 0.0, 0.0]),
+                Err(CoordError::NonFinite)
+            );
         }
         for value in [WORLD_LIMIT_M + 1.0, -WORLD_LIMIT_M - 1.0] {
             assert_eq!(WorldPoint::new([value; 3]), Err(CoordError::OutsideWorld));
         }
-        assert_eq!(WorldVoxel::new([i64::MIN; 3]), Err(CoordError::OutsideWorld));
+        assert_eq!(
+            WorldVoxel::new([i64::MIN; 3]),
+            Err(CoordError::OutsideWorld)
+        );
         let edge = WorldVoxel::new([WORLD_LIMIT_CM; 3]).unwrap();
-        assert_eq!(edge.checked_offset([1, 0, 0]), Err(CoordError::OutsideWorld));
-        assert_eq!(edge.checked_offset([i64::MAX, 0, 0]), Err(CoordError::Overflow));
+        assert_eq!(
+            edge.checked_offset([1, 0, 0]),
+            Err(CoordError::OutsideWorld)
+        );
+        assert_eq!(
+            edge.checked_offset([i64::MAX, 0, 0]),
+            Err(CoordError::Overflow)
+        );
         assert_eq!(RegionLocal::new([512, 0, 0]), Err(CoordError::InvalidLocal));
         assert_eq!(RegionKey::new([i64::MAX; 3]), Err(CoordError::OutsideWorld));
     }
@@ -376,11 +409,17 @@ mod tests {
         let far = WorldVoxel::new([WORLD_LIMIT_CM; 3]).unwrap();
         assert_eq!(far.relative_to(near), Err(CoordError::RebaseTooFar));
         let limit = MAX_EXACT_F32_OFFSET_CM;
-        assert_eq!(RebasedVoxel::new([-limit, limit, 0]).exact_f32(),
-            Ok([-limit as f32, limit as f32, 0.0]));
-        assert_eq!(RebasedVoxel::new([limit + 1, 0, 0]).exact_f32(),
-            Err(CoordError::InexactGpuOffset));
-        assert_eq!(RebasedVoxel::new([i32::MIN, 0, 0]).exact_f32(),
-            Err(CoordError::InexactGpuOffset));
+        assert_eq!(
+            RebasedVoxel::new([-limit, limit, 0]).exact_f32(),
+            Ok([-limit as f32, limit as f32, 0.0])
+        );
+        assert_eq!(
+            RebasedVoxel::new([limit + 1, 0, 0]).exact_f32(),
+            Err(CoordError::InexactGpuOffset)
+        );
+        assert_eq!(
+            RebasedVoxel::new([i32::MIN, 0, 0]).exact_f32(),
+            Err(CoordError::InexactGpuOffset)
+        );
     }
 }

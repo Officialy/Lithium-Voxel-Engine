@@ -3,17 +3,12 @@ on:
   push:
     branches: [hard-fork/1cm-foundation]
     paths:
-      - 'crates/lithium-core/src/centimetres.rs'
-      - 'crates/lithium-core/src/cm_scale.rs'
-      - 'crates/lithium-core/src/cm_leaf.rs'
-      - 'crates/lithium-core/src/cm_store.rs'
-      - 'crates/lithium-core/src/cm_tree.rs'
-      - 'crates/lithium-core/src/units.rs'
+      - 'crates/**'
       - 'scripts/cm_foundation.rs'
       - 'scripts/cm_leaf_bench.rs'
       - 'scripts/cm_store_bench.rs'
-      - 'crates/lithium-render/tests/cm_scale_wgsl.rs'
-      - 'crates/lithium-core/src/lib.rs'
+      - 'scripts/check.sh'
+      - 'scripts/check_cm_foundation.sh'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/cm-foundation.yml'
@@ -46,7 +41,12 @@ jobs:
           "${RUNNER_TEMP}/cm_store_bench"
   integrated:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
+    env:
+      # Keep optimized tests/assertions; omit bulky debug and incremental data.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -55,13 +55,12 @@ jobs:
         run: |
           rustc --version
           cargo --version
-      - name: Test Cargo-integrated coordinate and unit modules
+      - name: Install Linux audio build prerequisites
         run: |
-          cargo test --locked -p lithium-core --lib centimetres::tests
-          cargo test --locked -p lithium-core --lib cm_scale::tests
-          cargo test --locked -p lithium-core --lib units::tests
-          cargo test --locked -p lithium-core --lib cm_leaf::tests
-          cargo test --locked -p lithium-core --lib cm_store::tests
-          cargo test --locked -p lithium-core --lib cm_tree::tests
-      - name: Validate generated WGSL without an adapter
-        run: cargo test --locked -p lithium-render --test cm_scale_wgsl
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - name: Validate workspace and standalone formatting
+        run: |
+          cargo metadata --locked --format-version 1 --no-deps > /dev/null
+          rustfmt --edition 2024 --check scripts/cm_foundation.rs scripts/cm_leaf_bench.rs scripts/cm_store_bench.rs
+          scripts/check.sh

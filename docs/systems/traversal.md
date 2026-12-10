@@ -10,6 +10,16 @@ Equations, pseudocode and
 proofs are on [traversal-math.md](traversal-math.md). The data being walked
 is described in [world-model.md](world-model.md).
 
+## Experimental centimetre query
+
+The independent `lithium-core/src/cm_ray.rs` query operates on experimental
+`cm_tree::TreeSnapshot`, with a split centimetre origin and half-open
+displacement segment. It skips known uniform air, returns explicit unknown
+and work-budget outcomes, and reports first non-air geometry. Its cell and
+entry-face choices use exact represented-value comparisons. It has no GPU
+or frame-loop consumer; the remainder of this page describes the active
+legacy tracer. See [its API, bounds and evidence](../1cm-ray-traversal.md).
+
 ## Contents
 
 1. [Where it sits](#1-where-it-sits)

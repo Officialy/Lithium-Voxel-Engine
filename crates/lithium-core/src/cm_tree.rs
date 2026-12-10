@@ -4,9 +4,15 @@
 //! known; omitted branch children inherit an explicit uniform material.
 //! This CPU layout is not a disk format or the future GPU node ABI.
 
+#[cfg(test)]
+#[path = "cm_tree/fill_tests.rs"]
+mod fill_tests;
+
 use crate::centimetres::{RegionKey, RegionLocal, WorldVoxel};
 use crate::cm_leaf::{CompressedLeaf, DenseLeaf};
-use crate::cm_scale::{LEAF_CELL_COUNT, LEAF_EDGE_CM, REGION_DEPTH, REGION_EDGE_CM, WORLD_LIMIT_CM};
+use crate::cm_scale::{
+    LEAF_CELL_COUNT, LEAF_EDGE_CM, REGION_DEPTH, REGION_EDGE_CM, WORLD_LIMIT_CM,
+};
 use crate::cm_store::{LeafHandle, LeafStore, RegistryKey, StoreError, StoreStats};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -37,7 +43,9 @@ pub struct CellBox {
 impl CellBox {
     /// Reject reversed/empty boxes and endpoints outside the address domain.
     pub fn new(min: [i64; 3], max: [i64; 3]) -> Result<Self, TreeError> {
-        if (0..3).any(|i| min[i] >= max[i] || min[i] < -WORLD_LIMIT_CM || max[i] > WORLD_LIMIT_CM + 1) {
+        if (0..3)
+            .any(|i| min[i] >= max[i] || min[i] < -WORLD_LIMIT_CM || max[i] > WORLD_LIMIT_CM + 1)
+        {
             return Err(TreeError::Bounds);
         }
         Ok(Self { min, max })
@@ -45,7 +53,9 @@ impl CellBox {
 
     /// Exact number of addressed cells (u128 avoids whole-world overflow).
     pub fn volume(self) -> u128 {
-        (0..3).map(|i| (self.max[i] - self.min[i]) as u128).product()
+        (0..3)
+            .map(|i| (self.max[i] - self.min[i]) as u128)
+            .product()
     }
 
     fn intersection(self, other: Self) -> Option<Self> {
@@ -189,7 +199,10 @@ impl Node {
     fn get(&self, local: RegionLocal, depth: u8) -> u8 {
         match self {
             Self::Uniform(m) => *m,
-            Self::Leaf(h) => h.leaf().get(local.leaf_index()).expect("valid region local"),
+            Self::Leaf(h) => h
+                .leaf()
+                .get(local.leaf_index())
+                .expect("valid region local"),
             Self::Branch(b) => {
                 let index = usize::from(local.child_index(depth).expect("internal depth"));
                 // Avoid cloning Arc handles on read paths.
@@ -345,7 +358,13 @@ fn count_node(
                         total += part.volume();
                     }
                 } else {
-                    total += count_node(&b.children[child_rank(b.mask, index)], p, child_edge, part, work)?;
+                    total += count_node(
+                        &b.children[child_rank(b.mask, index)],
+                        p,
+                        child_edge,
+                        part,
+                        work,
+                    )?;
                 }
             }
             Some(total)
@@ -433,7 +452,71 @@ pub struct TreeSnapshot {
     roots: Arc<Directory>,
 }
 
+/// A known uniform subtree, or one sampled cell of a mixed leaf.
+pub(crate) struct RayBlock {
+    pub(crate) origin: [i64; 3],
+    pub(crate) edge: i64,
+    pub(crate) material: u8,
+}
+
 impl TreeSnapshot {
+    pub(crate) fn ray_block(&self, point: WorldVoxel, work: &mut usize) -> Query<RayBlock> {
+        let (key, local) = point.split();
+        if *work == 0 {
+            return Query::BudgetExceeded;
+        }
+        let Some(mut node) = self.roots.get(&key) else {
+            *work -= 1;
+            return Query::Pending(key);
+        };
+        let mut origin = key.components().map(|v| v * REGION_EDGE_CM);
+        let mut edge = REGION_EDGE_CM;
+        let mut depth = 0;
+        loop {
+            let Some(remaining) = work.checked_sub(1) else {
+                return Query::BudgetExceeded;
+            };
+            *work = remaining;
+            match node {
+                Node::Uniform(material) => {
+                    return Query::Ready(RayBlock {
+                        origin,
+                        edge,
+                        material: *material,
+                    });
+                }
+                Node::Leaf(handle) => {
+                    return Query::Ready(RayBlock {
+                        origin: point.cm(),
+                        edge: 1,
+                        material: handle
+                            .leaf()
+                            .get(local.leaf_index())
+                            .expect("valid region local"),
+                    });
+                }
+                Node::Branch(branch) => {
+                    let index = usize::from(local.child_index(depth).expect("internal tree depth"));
+                    edge /= 4;
+                    origin = child_origin(origin, index, edge);
+                    depth += 1;
+                    if branch.mask & (1_u64 << index) == 0 {
+                        let Some(remaining) = work.checked_sub(1) else {
+                            return Query::BudgetExceeded;
+                        };
+                        *work = remaining;
+                        return Query::Ready(RayBlock {
+                            origin,
+                            edge,
+                            material: branch.default,
+                        });
+                    }
+                    node = &branch.children[child_rank(branch.mask, index)];
+                }
+            }
+        }
+    }
+
     /// Revision of this view.
     pub fn revision(&self) -> u64 {
         self.revision
@@ -466,7 +549,8 @@ impl TreeSnapshot {
                         return Query::Pending(key);
                     };
                     let origin = [x, y, z].map(|v| v * REGION_EDGE_CM);
-                    let Some(part) = count_node(node, origin, REGION_EDGE_CM, bounds, &mut work) else {
+                    let Some(part) = count_node(node, origin, REGION_EDGE_CM, bounds, &mut work)
+                    else {
                         return Query::BudgetExceeded;
                     };
                     count += part;
@@ -531,7 +615,12 @@ impl TreeWorld {
 
     /// Explicitly materialize or replace a region with a uniform material.
     /// This is a destructive region fill, not eviction or procedural loading.
-    pub fn fill_region(&mut self, expected: u64, key: RegionKey, material: u8) -> Result<u64, TreeError> {
+    pub fn fill_region(
+        &mut self,
+        expected: u64,
+        key: RegionKey,
+        material: u8,
+    ) -> Result<u64, TreeError> {
         self.check_revision(expected)?;
         if matches!(self.roots.get(&key), Some(Node::Uniform(m)) if *m == material) {
             return Ok(self.revision);
@@ -539,7 +628,10 @@ impl TreeWorld {
         if !self.roots.contains_key(&key) && self.roots.len() >= self.limits.regions {
             return Err(TreeError::RegionBudget);
         }
-        let next = self.revision.checked_add(1).ok_or(TreeError::RevisionOverflow)?;
+        let next = self
+            .revision
+            .checked_add(1)
+            .ok_or(TreeError::RevisionOverflow)?;
         Arc::make_mut(&mut self.roots).insert(key, Node::Uniform(material));
         self.revision = next;
         Ok(next)
@@ -584,7 +676,10 @@ impl TreeWorld {
         if staged.is_empty() {
             return Ok(self.revision);
         }
-        let next = self.revision.checked_add(1).ok_or(TreeError::RevisionOverflow)?;
+        let next = self
+            .revision
+            .checked_add(1)
+            .ok_or(TreeError::RevisionOverflow)?;
         let roots = Arc::make_mut(&mut self.roots);
         for (key, replacement) in staged {
             roots.insert(key, replacement);
@@ -594,7 +689,11 @@ impl TreeWorld {
     }
 
     fn check_revision(&self, expected: u64) -> Result<(), TreeError> {
-        if expected == self.revision { Ok(()) } else { Err(TreeError::Conflict) }
+        if expected == self.revision {
+            Ok(())
+        } else {
+            Err(TreeError::Conflict)
+        }
     }
 
     /// Atomically apply a bounded set of cell edits across known regions.
@@ -621,13 +720,23 @@ impl TreeWorld {
         if groups.is_empty() {
             return Ok(self.revision);
         }
-        let next = self.revision.checked_add(1).ok_or(TreeError::RevisionOverflow)?;
+        let next = self
+            .revision
+            .checked_add(1)
+            .ok_or(TreeError::RevisionOverflow)?;
         // Old roots remain held until every replacement has been admitted.
         // Any error drops staged nodes and their charges before returning.
         let mut staged = Vec::with_capacity(groups.len());
         for (key, group) in groups {
             let root = self.roots.get(&key).expect("prevalidated region");
-            let replacement = rewrite(root, 0, REGION_EDGE_CM, &group, &mut self.store, &self.branches)?;
+            let replacement = rewrite(
+                root,
+                0,
+                REGION_EDGE_CM,
+                &group,
+                &mut self.store,
+                &self.branches,
+            )?;
             staged.push((key, replacement));
         }
         let roots = Arc::make_mut(&mut self.roots);
@@ -644,9 +753,16 @@ mod tests {
     use super::*;
 
     fn world() -> TreeWorld {
-        TreeWorld::new(RegistryKey([1; 32]), TreeLimits {
-            leaf_bytes: 4 << 20, leaf_entries: 8192, branches: 16384, regions: 64, edits: 20000,
-        })
+        TreeWorld::new(
+            RegistryKey([1; 32]),
+            TreeLimits {
+                leaf_bytes: 4 << 20,
+                leaf_entries: 8192,
+                branches: 16384,
+                regions: 64,
+                edits: 20000,
+            },
+        )
     }
 
     fn point(x: i64, y: i64, z: i64) -> WorldVoxel {
@@ -669,7 +785,10 @@ mod tests {
         assert_eq!(w.snapshot().voxel(WorldVoxel::ZERO), Query::Pending(k));
         assert_eq!(w.snapshot().present_count(bounds, 1), Query::Pending(k));
         fill(&mut w, k, 7);
-        assert_eq!(w.snapshot().present_count(bounds, 1), Query::Ready(134217728));
+        assert_eq!(
+            w.snapshot().present_count(bounds, 1),
+            Query::Ready(134217728)
+        );
         assert_eq!(w.live_branches(), 0);
         assert_eq!(w.leaf_stats().charged_payload, 0);
         fill(&mut w, k, 0);
@@ -688,7 +807,11 @@ mod tests {
         assert_eq!(w.leaf_stats().live_entries, 1);
         assert_eq!(w.snapshot().voxel(p), Query::Ready(0));
         assert_eq!(w.snapshot().voxel(point(510, 511, 511)), Query::Ready(7));
-        assert_eq!(w.snapshot().present_count(CellBox::new([0; 3], [512; 3]).unwrap(), 1), Query::Ready(134217727));
+        assert_eq!(
+            w.snapshot()
+                .present_count(CellBox::new([0; 3], [512; 3]).unwrap(), 1),
+            Query::Ready(134217727)
+        );
         w.edit(rev, &[(p, 7)]).unwrap();
         assert_eq!(w.snapshot().region_uniform(k), Query::Ready(Some(7)));
         assert_eq!(w.live_branches(), 0);
@@ -709,9 +832,15 @@ mod tests {
             assert_eq!(old.voxel(p), Query::Ready(0));
             assert_eq!(w.snapshot().voxel(p), Query::Ready(8));
         }
-        assert_eq!(w.snapshot().present_count(CellBox::new([-1, 0, 0], [513, 1, 1]).unwrap(), 100), Query::Ready(4));
+        assert_eq!(
+            w.snapshot()
+                .present_count(CellBox::new([-1, 0, 0], [513, 1, 1]).unwrap(), 100),
+            Query::Ready(4)
+        );
         let held = w.snapshot();
-        for x in -1..=1 { fill(&mut w, key(x, 0, 0), 0); }
+        for x in -1..=1 {
+            fill(&mut w, key(x, 0, 0), 0);
+        }
         assert!(w.live_branches() > 0);
         assert_eq!(held.voxel(point(-1, 0, 0)), Query::Ready(8));
         drop(held);
@@ -725,15 +854,27 @@ mod tests {
         fill(&mut w, key(0, 0, 0), 0);
         let p = point(1, 0, 0);
         let missing = point(512, 0, 0);
-        assert_eq!(w.edit(1, &[(p, 7), (missing, 9)]), Err(TreeError::UnknownRegion(key(1, 0, 0))));
+        assert_eq!(
+            w.edit(1, &[(p, 7), (missing, 9)]),
+            Err(TreeError::UnknownRegion(key(1, 0, 0)))
+        );
         assert_eq!(w.snapshot().voxel(p), Query::Ready(0));
         assert_eq!(w.edit(0, &[(p, 1)]), Err(TreeError::Conflict));
         assert_eq!(w.edit(1, &[(p, 9), (p, 0)]), Ok(1));
         fill(&mut w, key(1, 0, 0), 0);
-        let mut limited = TreeWorld::new(RegistryKey([1;32]), TreeLimits { branches: 3, ..w.limits });
+        let mut limited = TreeWorld::new(
+            RegistryKey([1; 32]),
+            TreeLimits {
+                branches: 3,
+                ..w.limits
+            },
+        );
         fill(&mut limited, key(0, 0, 0), 0);
         fill(&mut limited, key(1, 0, 0), 0);
-        assert_eq!(limited.edit(2, &[(p, 7), (missing, 9)]), Err(TreeError::BranchBudget));
+        assert_eq!(
+            limited.edit(2, &[(p, 7), (missing, 9)]),
+            Err(TreeError::BranchBudget)
+        );
         assert_eq!(limited.snapshot().revision(), 2);
         assert_eq!(limited.snapshot().voxel(p), Query::Ready(0));
         assert_eq!(limited.snapshot().voxel(missing), Query::Ready(0));
@@ -743,31 +884,65 @@ mod tests {
 
     #[test]
     fn leaf_budget_rollback_and_region_cap() {
-        let mut w = TreeWorld::new(RegistryKey([1;32]), TreeLimits {
-            leaf_bytes: 32, leaf_entries: 4, branches: 16, regions: 2, edits: 4,
-        });
+        let mut w = TreeWorld::new(
+            RegistryKey([1; 32]),
+            TreeLimits {
+                leaf_bytes: 32,
+                leaf_entries: 4,
+                branches: 16,
+                regions: 2,
+                edits: 4,
+            },
+        );
         fill(&mut w, key(0, 0, 0), 0);
         fill(&mut w, key(1, 0, 0), 0);
-        assert_eq!(w.fill_region(2, key(2, 0, 0), 0), Err(TreeError::RegionBudget));
-        assert!(matches!(w.edit(2, &[(point(0,0,0), 7), (point(512,0,0), 8)]), Err(TreeError::Leaf(StoreError::PayloadBudget { .. }))));
+        assert_eq!(
+            w.fill_region(2, key(2, 0, 0), 0),
+            Err(TreeError::RegionBudget)
+        );
+        assert!(matches!(
+            w.edit(2, &[(point(0, 0, 0), 7), (point(512, 0, 0), 8)]),
+            Err(TreeError::Leaf(StoreError::PayloadBudget { .. }))
+        ));
         assert_eq!(w.snapshot().revision(), 2);
-        assert_eq!(w.snapshot().voxel(point(0,0,0)), Query::Ready(0));
+        assert_eq!(w.snapshot().voxel(point(0, 0, 0)), Query::Ready(0));
         assert_eq!(w.live_branches(), 0);
         assert_eq!(w.leaf_stats().charged_payload, 0);
-        assert_eq!(w.edit(2, &[(WorldVoxel::ZERO, 1); 5]), Err(TreeError::EditBudget));
+        assert_eq!(
+            w.edit(2, &[(WorldVoxel::ZERO, 1); 5]),
+            Err(TreeError::EditBudget)
+        );
     }
 
     #[test]
     fn exact_bounds_and_work_limit() {
         let mut w = world();
-        fill(&mut w, key(0,0,0), 4);
-        assert_eq!(w.snapshot().present_count(CellBox::new([1;3], [9;3]).unwrap(), 1), Query::Ready(512));
-        assert_eq!(w.snapshot().present_count(CellBox::new([0;3], [513,1,1]).unwrap(), 1), Query::BudgetExceeded);
-        assert_eq!(w.snapshot().present_count(CellBox::new([0;3], [513,1,1]).unwrap(), 2), Query::Pending(key(1,0,0)));
-        assert_eq!(CellBox::new([0;3], [0;3]), Err(TreeError::Bounds));
+        fill(&mut w, key(0, 0, 0), 4);
+        assert_eq!(
+            w.snapshot()
+                .present_count(CellBox::new([1; 3], [9; 3]).unwrap(), 1),
+            Query::Ready(512)
+        );
+        assert_eq!(
+            w.snapshot()
+                .present_count(CellBox::new([0; 3], [513, 1, 1]).unwrap(), 1),
+            Query::BudgetExceeded
+        );
+        assert_eq!(
+            w.snapshot()
+                .present_count(CellBox::new([0; 3], [513, 1, 1]).unwrap(), 2),
+            Query::Pending(key(1, 0, 0))
+        );
+        assert_eq!(CellBox::new([0; 3], [0; 3]), Err(TreeError::Bounds));
         let p = point(WORLD_LIMIT_CM, WORLD_LIMIT_CM, WORLD_LIMIT_CM);
         fill(&mut w, p.split().0, 2);
-        assert_eq!(w.snapshot().present_count(CellBox::new([WORLD_LIMIT_CM;3], [WORLD_LIMIT_CM+1;3]).unwrap(), 1), Query::Ready(1));
+        assert_eq!(
+            w.snapshot().present_count(
+                CellBox::new([WORLD_LIMIT_CM; 3], [WORLD_LIMIT_CM + 1; 3]).unwrap(),
+                1
+            ),
+            Query::Ready(1)
+        );
     }
 
     #[test]
@@ -787,53 +962,92 @@ mod tests {
     #[test]
     fn ten_thousand_edits_and_box_counts_against_dense() {
         let mut w = world();
-        for z in -1..=0 { for y in -1..=0 { for x in -1..=0 {
-            fill(&mut w, key(x,y,z), 0);
-        }}}
+        for z in -1..=0 {
+            for y in -1..=0 {
+                for x in -1..=0 {
+                    fill(&mut w, key(x, y, z), 0);
+                }
+            }
+        }
         let mut dense = [0_u8; 4096];
         let mut seed = 0x9876_5432_u32;
-        let mut random = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; seed };
+        let mut random = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed
+        };
         for _ in 0..100 {
             let mut edits = Vec::new();
             for _ in 0..100 {
                 let i = random() as usize % 4096;
                 let m = (random() % 8) as u8;
                 dense[i] = m;
-                edits.push((point((i%16) as i64-8, ((i/16)%16) as i64-8, (i/256) as i64-8),m));
+                edits.push((
+                    point(
+                        (i % 16) as i64 - 8,
+                        ((i / 16) % 16) as i64 - 8,
+                        (i / 256) as i64 - 8,
+                    ),
+                    m,
+                ));
             }
             w.edit(w.snapshot().revision(), &edits).unwrap();
             let snap = w.snapshot();
             for (i, &m) in dense.iter().enumerate() {
-                assert_eq!(snap.voxel(point((i%16) as i64-8, ((i/16)%16) as i64-8, (i/256) as i64-8)), Query::Ready(m));
+                assert_eq!(
+                    snap.voxel(point(
+                        (i % 16) as i64 - 8,
+                        ((i / 16) % 16) as i64 - 8,
+                        (i / 256) as i64 - 8
+                    )),
+                    Query::Ready(m)
+                );
             }
-            let a = std::array::from_fn(|_| (random()%16) as i64-8);
-            let b = std::array::from_fn(|i| a[i]+1+(random() % (8-a[i]) as u32) as i64);
+            let a = std::array::from_fn(|_| (random() % 16) as i64 - 8);
+            let b = std::array::from_fn(|i| a[i] + 1 + (random() % (8 - a[i]) as u32) as i64);
             let mut expected = 0;
-            for z in a[2]..b[2] { for y in a[1]..b[1] { for x in a[0]..b[0] {
-                expected += u128::from(dense[((x+8)+16*(y+8)+256*(z+8)) as usize]!=0);
-            }}}
-            assert_eq!(snap.present_count(CellBox::new(a,b).unwrap(), 4096), Query::Ready(expected));
+            for z in a[2]..b[2] {
+                for y in a[1]..b[1] {
+                    for x in a[0]..b[0] {
+                        expected += u128::from(
+                            dense[((x + 8) + 16 * (y + 8) + 256 * (z + 8)) as usize] != 0,
+                        );
+                    }
+                }
+            }
+            assert_eq!(
+                snap.present_count(CellBox::new(a, b).unwrap(), 4096),
+                Query::Ready(expected)
+            );
         }
     }
 
     #[test]
     fn hierarchical_fill_and_thin_wall() {
         let mut w = world();
-        fill(&mut w, key(0,0,0), 0);
-        let cube = CellBox::new([0;3], [100;3]).unwrap();
+        fill(&mut w, key(0, 0, 0), 0);
+        let cube = CellBox::new([0; 3], [100; 3]).unwrap();
         let rev = w.fill_box(1, cube, 4, 100_000).unwrap();
-        assert_eq!(w.snapshot().present_count(cube, 100_000), Query::Ready(1_000_000));
-        let wall = CellBox::new([50,0,0], [51,100,100]).unwrap();
+        assert_eq!(
+            w.snapshot().present_count(cube, 100_000),
+            Query::Ready(1_000_000)
+        );
+        let wall = CellBox::new([50, 0, 0], [51, 100, 100]).unwrap();
         let old = w.snapshot();
         let rev = w.fill_box(rev, wall, 0, 100_000).unwrap();
         assert_eq!(old.present_count(cube, 100_000), Query::Ready(1_000_000));
-        assert_eq!(w.snapshot().present_count(cube, 100_000), Query::Ready(990_000));
+        assert_eq!(
+            w.snapshot().present_count(cube, 100_000),
+            Query::Ready(990_000)
+        );
         assert_eq!(w.snapshot().present_count(wall, 100_000), Query::Ready(0));
-        assert_eq!(w.snapshot().voxel(point(49,99,99)), Query::Ready(4));
-        assert_eq!(w.snapshot().voxel(point(51,99,99)), Query::Ready(4));
+        assert_eq!(w.snapshot().voxel(point(49, 99, 99)), Query::Ready(4));
+        assert_eq!(w.snapshot().voxel(point(51, 99, 99)), Query::Ready(4));
         assert_eq!(w.fill_box(rev, wall, 0, 100_000), Ok(rev));
         drop(old);
-        w.fill_box(rev, CellBox::new([0;3], [512;3]).unwrap(), 0, 1).unwrap();
+        w.fill_box(rev, CellBox::new([0; 3], [512; 3]).unwrap(), 0, 1)
+            .unwrap();
         assert_eq!(w.live_branches(), 0);
         assert_eq!(w.leaf_stats().charged_payload, 0);
     }
@@ -841,17 +1055,23 @@ mod tests {
     #[test]
     fn hierarchical_fill_across_seams_and_rollback() {
         let mut w = world();
-        fill(&mut w, key(-1,0,0), 0);
-        fill(&mut w, key(0,0,0), 0);
-        let bounds = CellBox::new([-512,0,0], [512,512,512]).unwrap();
+        fill(&mut w, key(-1, 0, 0), 0);
+        fill(&mut w, key(0, 0, 0), 0);
+        let bounds = CellBox::new([-512, 0, 0], [512, 512, 512]).unwrap();
         assert_eq!(w.fill_box(2, bounds, 9, 1), Err(TreeError::WorkBudget));
         assert_eq!(w.snapshot().revision(), 2);
-        assert_eq!(w.snapshot().voxel(point(-1,0,0)), Query::Ready(0));
-        let unknown = CellBox::new([-512,0,0], [513,512,512]).unwrap();
-        assert_eq!(w.fill_box(2, unknown, 9, 4), Err(TreeError::UnknownRegion(key(1,0,0))));
+        assert_eq!(w.snapshot().voxel(point(-1, 0, 0)), Query::Ready(0));
+        let unknown = CellBox::new([-512, 0, 0], [513, 512, 512]).unwrap();
+        assert_eq!(
+            w.fill_box(2, unknown, 9, 4),
+            Err(TreeError::UnknownRegion(key(1, 0, 0)))
+        );
         assert_eq!(w.snapshot().revision(), 2);
         assert_eq!(w.fill_box(2, bounds, 9, 2), Ok(3));
-        assert_eq!(w.snapshot().present_count(bounds, 2), Query::Ready(268435456));
+        assert_eq!(
+            w.snapshot().present_count(bounds, 2),
+            Query::Ready(268435456)
+        );
         assert_eq!(w.live_branches(), 0);
         assert_eq!(w.leaf_stats().charged_payload, 0);
     }

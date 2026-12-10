@@ -60,18 +60,30 @@ macro_rules! magnitude {
     };
 }
 
-magnitude!(/// Length in metres.
-    LengthM);
-magnitude!(/// Area in square metres.
-    AreaM2);
-magnitude!(/// Volume in cubic metres.
-    VolumeM3);
-magnitude!(/// Duration in seconds.
-    Seconds);
-magnitude!(/// Mass in kilograms.
-    MassKg);
-magnitude!(/// Mass density in kilograms per cubic metre.
-    DensityKgM3);
+magnitude!(
+    /// Length in metres.
+    LengthM
+);
+magnitude!(
+    /// Area in square metres.
+    AreaM2
+);
+magnitude!(
+    /// Volume in cubic metres.
+    VolumeM3
+);
+magnitude!(
+    /// Duration in seconds.
+    Seconds
+);
+magnitude!(
+    /// Mass in kilograms.
+    MassKg
+);
+magnitude!(
+    /// Mass density in kilograms per cubic metre.
+    DensityKgM3
+);
 
 /// Signed scalar velocity component in metres per second.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
@@ -146,7 +158,10 @@ impl VoxelCount {
 
     /// Add lengths in the finest lattice, rejecting overflow.
     pub fn checked_add(self, other: Self) -> Result<Self, UnitError> {
-        self.0.checked_add(other.0).map(Self).ok_or(UnitError::Overflow)
+        self.0
+            .checked_add(other.0)
+            .map(Self)
+            .ok_or(UnitError::Overflow)
     }
 
     /// Compute the exact number of finest-grid face squares.
@@ -160,7 +175,7 @@ impl VoxelCount {
     /// policy has been explicitly selected.
     pub fn from_legacy_exact(cells: u64) -> Result<Self, UnitError> {
         let numerator = u128::from(cells) * CM_PER_METER as u128;
-        if numerator % 16 != 0 {
+        if !numerator.is_multiple_of(16) {
             return Err(UnitError::NotCellAligned);
         }
         let cm = u64::try_from(numerator / 16).map_err(|_| UnitError::Overflow)?;
@@ -185,7 +200,7 @@ impl VoxelArea {
 
     /// Convert to approximate square metres.
     pub fn area_m2(self) -> AreaM2 {
-        AreaM2(self.0 as f64 / (CM_PER_METER as f64).powi(2))
+        AreaM2(self.0 as f64 / (CM_PER_METER * CM_PER_METER) as f64)
     }
 
     /// Exact volume of a rectangular extrusion; checked for u128 overflow.
@@ -214,12 +229,15 @@ impl VoxelVolume {
 
     /// Convert to approximate cubic metres.
     pub fn volume_m3(self) -> VolumeM3 {
-        VolumeM3(self.0 as f64 / (CM_PER_METER as f64).powi(3))
+        VolumeM3(self.0 as f64 / (CM_PER_METER * CM_PER_METER * CM_PER_METER) as f64)
     }
 
     /// Add exact volumes without saturation.
     pub fn checked_add(self, other: Self) -> Result<Self, UnitError> {
-        self.0.checked_add(other.0).map(Self).ok_or(UnitError::Overflow)
+        self.0
+            .checked_add(other.0)
+            .map(Self)
+            .ok_or(UnitError::Overflow)
     }
 }
 
@@ -268,25 +286,37 @@ mod tests {
         assert_eq!(VolumeM3::new(f64::INFINITY), Err(UnitError::NonFinite));
         assert_eq!(Seconds::new(-0.0).unwrap().get().to_bits(), 0);
         assert_eq!(VelocityMps::new(-2.0).unwrap().get(), -2.0);
-        assert_eq!(VelocityMps::new(f64::NEG_INFINITY), Err(UnitError::NonFinite));
+        assert_eq!(
+            VelocityMps::new(f64::NEG_INFINITY),
+            Err(UnitError::NonFinite)
+        );
     }
 
     #[test]
     fn checked_geometry_and_physical_overflow() {
         let max = VoxelCount::new(u64::MAX);
-        assert_eq!(max.checked_add(VoxelCount::new(1)), Err(UnitError::Overflow));
+        assert_eq!(
+            max.checked_add(VoxelCount::new(1)),
+            Err(UnitError::Overflow)
+        );
         assert_eq!(max.area(max).checked_volume(max), Err(UnitError::Overflow));
         assert_eq!(
             VoxelVolume::new(u128::MAX).checked_add(VoxelVolume::new(1)),
             Err(UnitError::Overflow)
         );
         assert_eq!(
-            LengthM::new(f64::MAX).unwrap().checked_area(LengthM::new(2.0).unwrap()),
+            LengthM::new(f64::MAX)
+                .unwrap()
+                .checked_area(LengthM::new(2.0).unwrap()),
             Err(UnitError::Overflow)
         );
         let world_edge = VoxelCount::new(26_800_000_001);
         assert_eq!(
-            world_edge.area(world_edge).checked_volume(world_edge).unwrap().get(),
+            world_edge
+                .area(world_edge)
+                .checked_volume(world_edge)
+                .unwrap()
+                .get(),
             26_800_000_001_u128.pow(3)
         );
     }
@@ -299,7 +329,10 @@ mod tests {
         assert_eq!(area.get(), 6.0);
         assert_eq!(volume.get(), 3.0);
         assert_eq!(
-            volume.checked_mass(DensityKgM3::new(2700.0).unwrap()).unwrap().get(),
+            volume
+                .checked_mass(DensityKgM3::new(2700.0).unwrap())
+                .unwrap()
+                .get(),
             8100.0
         );
     }

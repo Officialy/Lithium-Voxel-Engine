@@ -1,10 +1,10 @@
 //! Synthetic CPU interner experiment; not representative engine telemetry.
 //! rustc --edition=2024 -O scripts/cm_store_bench.rs -o /tmp/cm_store_bench
 
-#[path = "../crates/lithium-core/src/cm_scale.rs"]
-pub mod cm_scale;
 #[path = "../crates/lithium-core/src/cm_leaf.rs"]
 pub mod cm_leaf;
+#[path = "../crates/lithium-core/src/cm_scale.rs"]
+pub mod cm_scale;
 #[path = "../crates/lithium-core/src/cm_store.rs"]
 pub mod cm_store;
 
@@ -50,7 +50,9 @@ fn dense_fixture(kind: usize, index: usize, seed: &mut u32) -> DenseLeaf {
 }
 
 fn main() {
-    println!("fixture,logical_leaves,unique_leaves,unshared_serialized_bytes,shared_serialized_bytes,pow2_charge_bytes,tight_charge_bytes,aligned16_charge_bytes,intern_ns_per_leaf,edit32_ns_per_batch,snapshot_peak_charge,after_edit_release_charge,final_charge,final_index");
+    println!(
+        "fixture,logical_leaves,unique_leaves,unshared_serialized_bytes,shared_serialized_bytes,pow2_charge_bytes,tight_charge_bytes,aligned16_charge_bytes,intern_ns_per_leaf,edit32_ns_per_batch,snapshot_peak_charge,after_edit_release_charge,final_charge,final_index"
+    );
     for (kind, name) in [
         "uniform_repeated",
         "surface_repeated",

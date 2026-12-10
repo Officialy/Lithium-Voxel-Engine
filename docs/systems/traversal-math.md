@@ -9,6 +9,21 @@ Paths are relative to the repository root. `trace.wgsl` and `beam.wgsl`
 are in `crates/lithium-render/shaders/`, `raycast.rs` is
 `crates/lithium-core/src/raycast.rs`.
 
+## Experimental centimetre reference
+
+The separate `cm_ray` implementation uses a split integer cell and
+binary64 fractional centimetres, with a displacement segment parameter
+in `[0,1)`. For each moving axis it represents the distance to an integer
+plane as an exact dyadic numerator. Comparing two crossing times uses
+cross-products with the represented displacement significands and separate
+exponents. Exact equality advances every tied axis; no epsilon merges
+nearby crossings. Integer binary searches establish cell ownership after
+uniform-subtree skips. Only the reported Euclidean metre distance uses
+floating division and a norm. [The numerical contract and fixed-array
+bounds](../1cm-ray-traversal.md#traversal-and-numerical-decisions) describe
+this CPU reference. It is not the formula used by the active WGSL tracer
+documented below.
+
 ## Notation
 
 | Symbol | Meaning | Code |

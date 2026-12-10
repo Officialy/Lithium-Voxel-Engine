@@ -130,8 +130,14 @@ impl CompressedLeaf {
         let (mut codec, mut len) = match n {
             1 => (LeafCodec::Uniform, HEADER),
             2 => (LeafCodec::Binary, HEADER + 4 + MASK_BYTES),
-            3..=4 => (LeafCodec::Palette2, HEADER + aligned4(n) + LEAF_CELL_COUNT / 4),
-            5..=16 => (LeafCodec::Palette4, HEADER + aligned4(n) + LEAF_CELL_COUNT / 2),
+            3..=4 => (
+                LeafCodec::Palette2,
+                HEADER + aligned4(n) + LEAF_CELL_COUNT / 4,
+            ),
+            5..=16 => (
+                LeafCodec::Palette4,
+                HEADER + aligned4(n) + LEAF_CELL_COUNT / 2,
+            ),
             _ => (LeafCodec::Raw8, RAW_BYTES),
         };
         let sparse_len = 8 + 4 * exceptions;
@@ -272,7 +278,10 @@ impl CompressedLeaf {
 
     /// Non-air cell count. No collision or fluid-material interpretation.
     pub fn present_count(&self) -> u32 {
-        self.presence_mask().iter().map(|word| word.count_ones()).sum()
+        self.presence_mask()
+            .iter()
+            .map(|word| word.count_ones())
+            .sum()
     }
 
     /// Return the uniform material if the leaf is uniform (air included).
@@ -294,7 +303,7 @@ impl CompressedLeaf {
 }
 
 fn decode_checked(bytes: &[u8]) -> Result<DenseLeaf, LeafError> {
-    if !(HEADER..=RAW_BYTES).contains(&bytes.len()) || bytes.len() % 4 != 0 {
+    if !(HEADER..=RAW_BYTES).contains(&bytes.len()) || !bytes.len().is_multiple_of(4) {
         return Err(LeafError::Length);
     }
     if bytes[0] != VERSION {
@@ -331,7 +340,9 @@ fn decode_checked(bytes: &[u8]) -> Result<DenseLeaf, LeafError> {
             for (i, material) in dense.iter_mut().enumerate() {
                 let bit = i * bits;
                 let code = (bytes[start + bit / 8] >> (bit % 8)) & ((1 << bits) - 1);
-                *material = *palette.get(usize::from(code)).ok_or(LeafError::InvalidField)?;
+                *material = *palette
+                    .get(usize::from(code))
+                    .ok_or(LeafError::InvalidField)?;
             }
         }
         LeafCodec::Raw8 => {
@@ -386,14 +397,20 @@ mod tests {
     fn verify(dense: &DenseLeaf) {
         let leaf = CompressedLeaf::encode(dense);
         assert_eq!(leaf.decode(), *dense);
-        assert_eq!(CompressedLeaf::from_bytes(leaf.as_bytes()), Ok(leaf.clone()));
+        assert_eq!(
+            CompressedLeaf::from_bytes(leaf.as_bytes()),
+            Ok(leaf.clone())
+        );
         assert!(leaf.encoded_len() <= RAW_BYTES);
         let mask = leaf.presence_mask();
         for (i, &material) in dense.iter().enumerate() {
             assert_eq!(leaf.get(i), Some(material));
             assert_eq!((mask[i / 64] >> (i % 64)) & 1, u64::from(material != 0));
         }
-        assert_eq!(leaf.present_count(), dense.iter().filter(|&&m| m != 0).count() as u32);
+        assert_eq!(
+            leaf.present_count(),
+            dense.iter().filter(|&&m| m != 0).count() as u32
+        );
         assert_eq!(leaf.get(LEAF_CELL_COUNT), None);
     }
 
@@ -416,7 +433,10 @@ mod tests {
             verify(&dense);
         }
         let dense = std::array::from_fn(|i| (i % 2 + 5) as u8);
-        assert_eq!(CompressedLeaf::encode(&dense).presence_mask(), [u64::MAX; 8]);
+        assert_eq!(
+            CompressedLeaf::encode(&dense).presence_mask(),
+            [u64::MAX; 8]
+        );
         verify(&dense);
         for material in 0..=u8::MAX {
             let leaf = CompressedLeaf::encode(&[material; LEAF_CELL_COUNT]);
@@ -441,7 +461,14 @@ mod tests {
             let mut dense = [7; LEAF_CELL_COUNT];
             dense[..n].fill(0);
             let leaf = CompressedLeaf::encode(&dense);
-            assert_eq!(leaf.codec(), if n < 16 { LeafCodec::Sparse } else { LeafCodec::Binary });
+            assert_eq!(
+                leaf.codec(),
+                if n < 16 {
+                    LeafCodec::Sparse
+                } else {
+                    LeafCodec::Binary
+                }
+            );
             verify(&dense);
         }
         let binary = CompressedLeaf::encode(&patterned(2));
@@ -501,28 +528,52 @@ mod tests {
     #[test]
     fn malformed_and_noncanonical_records() {
         assert_eq!(CompressedLeaf::from_bytes(&[]), Err(LeafError::Length));
-        assert_eq!(CompressedLeaf::from_bytes(&[2, 0, 0, 0]), Err(LeafError::Version));
-        assert_eq!(CompressedLeaf::from_bytes(&[1, 255, 0, 0]), Err(LeafError::UnknownCodec));
-        assert_eq!(CompressedLeaf::from_bytes(&[1, 0, 0, 1]), Err(LeafError::InvalidField));
+        assert_eq!(
+            CompressedLeaf::from_bytes(&[2, 0, 0, 0]),
+            Err(LeafError::Version)
+        );
+        assert_eq!(
+            CompressedLeaf::from_bytes(&[1, 255, 0, 0]),
+            Err(LeafError::UnknownCodec)
+        );
+        assert_eq!(
+            CompressedLeaf::from_bytes(&[1, 0, 0, 1]),
+            Err(LeafError::InvalidField)
+        );
         let mut raw = header(LeafCodec::Raw8, 0, RAW_BYTES);
         raw[HEADER..].fill(7);
-        assert_eq!(CompressedLeaf::from_bytes(&raw), Err(LeafError::NonCanonical));
+        assert_eq!(
+            CompressedLeaf::from_bytes(&raw),
+            Err(LeafError::NonCanonical)
+        );
         let binary = CompressedLeaf::encode(&patterned(2));
         let mut bytes = binary.as_bytes().to_vec();
         bytes[6] = 1;
-        assert_eq!(CompressedLeaf::from_bytes(&bytes), Err(LeafError::InvalidField));
+        assert_eq!(
+            CompressedLeaf::from_bytes(&bytes),
+            Err(LeafError::InvalidField)
+        );
         let mut bytes = CompressedLeaf::encode(&patterned(3)).as_bytes().to_vec();
         bytes[8] |= 3;
-        assert_eq!(CompressedLeaf::from_bytes(&bytes), Err(LeafError::InvalidField));
+        assert_eq!(
+            CompressedLeaf::from_bytes(&bytes),
+            Err(LeafError::InvalidField)
+        );
         let mut dense = [7; LEAF_CELL_COUNT];
         dense[3] = 8;
         dense[9] = 0;
         let mut bytes = CompressedLeaf::encode(&dense).as_bytes().to_vec();
         bytes[12] = 3;
-        assert_eq!(CompressedLeaf::from_bytes(&bytes), Err(LeafError::InvalidField));
+        assert_eq!(
+            CompressedLeaf::from_bytes(&bytes),
+            Err(LeafError::InvalidField)
+        );
         bytes[12] = 0;
         bytes[13] = 2;
-        assert_eq!(CompressedLeaf::from_bytes(&bytes), Err(LeafError::InvalidField));
+        assert_eq!(
+            CompressedLeaf::from_bytes(&bytes),
+            Err(LeafError::InvalidField)
+        );
     }
 
     #[test]

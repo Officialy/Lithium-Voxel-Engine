@@ -53,7 +53,10 @@ impl fmt::Display for StoreError {
                 used,
                 requested,
                 limit,
-            } => write!(f, "leaf payload budget: {used} + {requested} exceeds {limit}"),
+            } => write!(
+                f,
+                "leaf payload budget: {used} + {requested} exceeds {limit}"
+            ),
             Self::IndexBudget => f.write_str("leaf index budget exhausted"),
             Self::ForeignHandle => f.write_str("leaf belongs to another store"),
             Self::InvalidIndex => f.write_str("leaf edit index out of bounds"),
@@ -83,12 +86,10 @@ impl Budget {
                     limit: self.limit,
                 });
             }
-            match self.used.compare_exchange_weak(
-                used,
-                next,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            ) {
+            match self
+                .used
+                .compare_exchange_weak(used, next, Ordering::Relaxed, Ordering::Relaxed)
+            {
                 Ok(_) => return Ok(()),
                 Err(current) => used = current,
             }
@@ -211,11 +212,7 @@ impl LeafStore {
         self.intern_hashed(leaf, hash)
     }
 
-    fn intern_hashed(
-        &mut self,
-        leaf: CompressedLeaf,
-        hash: u64,
-    ) -> Result<LeafHandle, StoreError> {
+    fn intern_hashed(&mut self, leaf: CompressedLeaf, hash: u64) -> Result<LeafHandle, StoreError> {
         let mut hit = None;
         if let Some(bucket) = self.index.get_mut(&hash) {
             let before = bucket.len();
@@ -383,7 +380,11 @@ mod tests {
             })
         ));
         assert_eq!(pool.stats(), before);
-        assert!(pool.intern_dense(&uniform(1)).unwrap().shares_allocation(&a));
+        assert!(
+            pool.intern_dense(&uniform(1))
+                .unwrap()
+                .shares_allocation(&a)
+        );
         drop(b);
         let c = pool.intern_dense(&uniform(3)).unwrap();
         assert_eq!(c.leaf().uniform_material(), Some(3));
@@ -395,7 +396,10 @@ mod tests {
         let mut pool = store(1024, 2);
         let a = pool.intern_dense(&uniform(1)).unwrap();
         let b = pool.intern_dense(&uniform(2)).unwrap();
-        assert!(matches!(pool.intern_dense(&uniform(3)), Err(StoreError::IndexBudget)));
+        assert!(matches!(
+            pool.intern_dense(&uniform(3)),
+            Err(StoreError::IndexBudget)
+        ));
         drop(b);
         let c = pool.intern_dense(&uniform(3)).unwrap();
         assert_eq!(pool.stats().indexed_entries, 2);
@@ -415,9 +419,15 @@ mod tests {
     #[test]
     fn forced_hash_collision_never_aliases_distinct_bytes() {
         let mut pool = store(128, 4);
-        let a = pool.intern_hashed(CompressedLeaf::encode(&uniform(1)), 0).unwrap();
-        let b = pool.intern_hashed(CompressedLeaf::encode(&uniform(2)), 0).unwrap();
-        let c = pool.intern_hashed(CompressedLeaf::encode(&uniform(1)), 0).unwrap();
+        let a = pool
+            .intern_hashed(CompressedLeaf::encode(&uniform(1)), 0)
+            .unwrap();
+        let b = pool
+            .intern_hashed(CompressedLeaf::encode(&uniform(2)), 0)
+            .unwrap();
+        let c = pool
+            .intern_hashed(CompressedLeaf::encode(&uniform(1)), 0)
+            .unwrap();
         assert!(!a.shares_allocation(&b));
         assert!(a.shares_allocation(&c));
         assert_eq!(pool.stats().live_entries, 2);
@@ -435,8 +445,16 @@ mod tests {
         assert_eq!(reader.leaf().decode(), uniform(7));
         assert_eq!(changed.leaf().get(1), Some(3));
         assert_eq!(changed.leaf().get(511), Some(255));
-        assert!(pool.edit_batch(&changed, &[]).unwrap().shares_allocation(&changed));
-        assert!(pool.edit_batch(&changed, &[(1, 4), (1, 3)]).unwrap().shares_allocation(&changed));
+        assert!(
+            pool.edit_batch(&changed, &[])
+                .unwrap()
+                .shares_allocation(&changed)
+        );
+        assert!(
+            pool.edit_batch(&changed, &[(1, 4), (1, 3)])
+                .unwrap()
+                .shares_allocation(&changed)
+        );
         let restored = pool.edit_batch(&changed, &[(1, 7), (511, 7)]).unwrap();
         assert!(restored.shares_allocation(&original));
     }
@@ -471,11 +489,20 @@ mod tests {
         let raw = pool.intern_dense(&noise).unwrap();
         assert_eq!(raw.leaf().encoded_len(), 516);
         assert_eq!(raw.charged_bytes(), 1024);
-        assert!(matches!(pool.intern_dense(&uniform(1)), Err(StoreError::PayloadBudget { .. })));
+        assert!(matches!(
+            pool.intern_dense(&uniform(1)),
+            Err(StoreError::PayloadBudget { .. })
+        ));
         let mut zero = store(0, 1);
-        assert!(matches!(zero.intern_dense(&uniform(0)), Err(StoreError::PayloadBudget { .. })));
+        assert!(matches!(
+            zero.intern_dense(&uniform(0)),
+            Err(StoreError::PayloadBudget { .. })
+        ));
         let mut no_index = store(1024, 0);
-        assert!(matches!(no_index.intern_dense(&uniform(0)), Err(StoreError::IndexBudget)));
+        assert!(matches!(
+            no_index.intern_dense(&uniform(0)),
+            Err(StoreError::IndexBudget)
+        ));
     }
 
     #[test]
@@ -487,7 +514,9 @@ mod tests {
         thread::spawn(move || {
             assert_eq!(worker.leaf().get(511), Some(17));
             drop(worker);
-        }).join().unwrap();
+        })
+        .join()
+        .unwrap();
         assert_eq!(pool.stats().charged_payload, 0);
         let later = pool.intern_dense(&uniform(5)).unwrap();
         drop(pool);

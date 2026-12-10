@@ -11,6 +11,8 @@ cargo test --locked -p lithium-core cm_scale::tests
 cargo test --locked -p lithium-core units::tests
 cargo test --locked -p lithium-core --lib cm_leaf::tests
 cargo test --locked -p lithium-core --lib cm_store::tests
-cargo test --locked -p lithium-core --lib cm_tree::tests
+cargo test --locked -p lithium-core --lib cm_tree::
+cargo test --locked -p lithium-core --lib cm_ray::
 cargo test --locked -p lithium-render --test cm_scale_wgsl
 cargo fmt --all -- --check
+rustfmt --edition 2024 --check scripts/cm_foundation.rs scripts/cm_leaf_bench.rs scripts/cm_store_bench.rs

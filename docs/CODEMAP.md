@@ -219,6 +219,19 @@ Paths are relative to the repo root. "Key items" are exact names.
 
 ### 2.1 lithium-core (`crates/lithium-core/src/`)
 
+Experimental centimetre modules are additive; the active engine retains
+its legacy world and renderer. Their implemented contracts are summarized
+in [the CPU review checkpoint](1cm-review-checkpoint.md).
+
+| Experimental file | Responsibility | Key items |
+|---|---|---|
+| `centimetres.rs`, `cm_scale.rs`, `units.rs` | Checked global/local coordinates, proposed scale constants and physical-unit types | `WorldVoxel`, `WorldPoint`, `RegionKey`, `RegionLocal`, `RebasedVoxel` |
+| `cm_leaf.rs` | Canonical lossless 8³ material codecs | `CompressedLeaf`, `LeafCodec`, `DenseLeaf` |
+| `cm_store.rs` | Registry-scoped immutable interning and logical admission limits | `LeafStore`, `LeafHandle`, `RegistryKey`, `StoreStats` |
+| `cm_tree.rs`, `cm_tree/fill_tests.rs` | Snapshot Tree64, atomic cell/box edits, non-air counts; mixed fill/edit/snapshot differential tests | `TreeWorld`, `TreeSnapshot`, `CellBox`, `Query`, private `ray_block` |
+| `cm_ray.rs`, `cm_ray/numeric.rs` | Half-open CPU segment traversal, hierarchical air skips and bounded exact dyadic event comparisons | `RayOrigin`, `ExactRay`, `RayHit`, `EntryFaces`, `TreeSnapshot::raycast` |
+| `cm_ray/tests.rs`, `cm_ray/differential_tests.rs` | Edge cases and independent dense integer-rational reference traversal | 4,096 seeded and 2,736 boundary/tie segments |
+
 | File | Responsibility | Key items |
 |---|---|---|
 | `lib.rs` | Module tree, re-exports, `prelude` | Re-exports `World`, `Brick`, `ChunkData`, `BrickRef`, `ChunkRef`, `Edit`, `EditHistory`, `Hit`, `Ray`, `PackedChunk`, `ChunkKind`, `ObjectId`, `ObjectSet`, `ObjectState`, `VoxelObject`, `SaveMeta`, `SaveStats`,...; `pub mod prelude` |

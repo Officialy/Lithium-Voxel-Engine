@@ -1,6 +1,6 @@
 # R2 — CPU leaf sharing and budget accounting
 
-Status: additive experimental candidate; standalone test suite passed (28/28). Integrated validation remains a separate gate. This is a CPU logical payload interner, not a physical arena, GPU allocator or complete world-memory limit. See [codec](1cm-leaf-codec.md) and [storage design](project-bible/architecture/03-storage.md).
+Status: additive experimental candidate; standalone and targeted Cargo tests passed, including the nine interner tests in [run 48431877296](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48431877296). See [current review evidence](1cm-review-checkpoint.md) for the expanded branch checks. This is a CPU logical payload interner, not a physical arena, GPU allocator or complete world-memory limit. See [codec](1cm-leaf-codec.md) and [storage design](project-bible/architecture/03-storage.md).
 
 ## Model
 
@@ -16,13 +16,13 @@ Budget admission checks before creating the new shared allocation. Encoding a ca
 
 ## Batched edits
 
-Validate all indices before any candidate is admitted. Decode once into fixed stack scratch, apply in input order (last write wins), compare to original, intern new canonical bytes only on change. Failed bounds, wrong-store handles and exhausted budgets leave the original immutable handle intact; no new handle published. No-op returns a cloned original handle. This is leaf-local transactional behavior only; multi-region journal, atomic publication and revision conflict handling remain R3+ tasks. Tree should inline uniform IDs instead of using a store allocation.
+Validate all indices before any candidate is admitted. Decode once into fixed stack scratch, apply in input order (last write wins), compare to original, intern new canonical bytes only on change. Failed bounds, wrong-store handles and exhausted budgets leave the original immutable handle intact; no new handle published. No-op returns a cloned original handle. This store provides leaf-local transactional behavior; the separate [CPU Tree64](1cm-tree.md) now provides multi-region atomic publication and revision conflict checks, while durable journaling remains future work. Tree64 inlines uniform IDs instead of allocating them through the store.
 
 ## Verification
 
 Nine tests: sharing/release, payload rejection and recovery, index cap and churn reclamation, forced hash collision, immutable batched edits and undo reuse, failed edits and foreign store, classes/zero limits, cross-thread release and store lifetime, 512 seeded 32-edit batches against dense arrays. All are added to both the std-only and Cargo-integrated harness. Earlier R2 integrated run 48385525516 passed 19 core tests and one Naga validation.
 
-Next: compare logical classes against exact-sized alternatives and measure allocator metadata/peak bytes on representative generated content; add Tree64 branch/region representation, cached counts and sparse exact queries. Do not switch legacy world density or claim R2 acceptance until R0/R1 and remaining storage gates pass.
+Next: compare logical classes against exact-sized alternatives and measure allocator metadata/peak bytes on representative generated content. The [CPU Tree64](1cm-tree.md) supplies branch/region representation, cached counts and sparse exact queries. Do not switch legacy world density or claim R2 acceptance until the target baseline, migration and remaining storage gates pass.
 
 ## First standalone evidence
 

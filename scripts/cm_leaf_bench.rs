@@ -1,10 +1,10 @@
 //! Deterministic synthetic leaf microbenchmark (not a game or GPU benchmark).
 //! rustc --edition=2024 -O scripts/cm_leaf_bench.rs -o /tmp/cm_leaf_bench
 
-#[path = "../crates/lithium-core/src/cm_scale.rs"]
-pub mod cm_scale;
 #[path = "../crates/lithium-core/src/cm_leaf.rs"]
 pub mod cm_leaf;
+#[path = "../crates/lithium-core/src/cm_scale.rs"]
+pub mod cm_scale;
 
 use cm_leaf::{CompressedLeaf, DenseLeaf};
 use std::hint::black_box;
@@ -30,7 +30,10 @@ fn main() {
     let cases: [(&str, DenseLeaf); 7] = [
         ("air", [0; 512]),
         ("stone", [7; 512]),
-        ("surface", std::array::from_fn(|i| if i / 64 < 4 { 7 } else { 0 })),
+        (
+            "surface",
+            std::array::from_fn(|i| if i / 64 < 4 { 7 } else { 0 }),
+        ),
         ("palette4_ids", std::array::from_fn(|i| (i % 4) as u8)),
         ("palette16_ids", std::array::from_fn(|i| (i % 16) as u8)),
         ("raw_noise", raw),
@@ -40,7 +43,9 @@ fn main() {
         .map(|_| next(&mut seed) as usize % 512)
         .collect();
 
-    println!("fixture,codec,serialized_bytes,encode_ns,decode_ns,compressed_get_ns,dense_get_ns,single_edit_ns,batch_32_edit_ns");
+    println!(
+        "fixture,codec,serialized_bytes,encode_ns,decode_ns,compressed_get_ns,dense_get_ns,single_edit_ns,batch_32_edit_ns"
+    );
     for (name, cells) in cases {
         let leaf = CompressedLeaf::encode(&cells);
         assert_eq!(leaf.decode(), cells);

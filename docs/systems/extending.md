@@ -2951,6 +2951,17 @@ A game that brings its own assets follows the same pattern: convert them once in
 
 From [ARCHITECTURE §1](../../ARCHITECTURE.md#1-goals-and-non-goals): **scripting and skeletal animation** are non-goals, along with a general rigid-body engine. The design does not preclude them: a game brings its own scripting layer calling the Rust API and its own character animation. Audio ([audio.md](audio.md)) and networking ([Multiplayer](#multiplayer), [networking.md](networking.md)) are built in, and a game that wants another audio library can replace `AudioBackend` or read `World`'s `Observer` directly.
 
+## Experimental centimetre geometry
+
+The additive `lithium_core::cm_tree::TreeWorld` has its own registry identity,
+logical admission limits, immutable snapshots and revision-checked writes.
+It is not yet an alternative `World` implementation for a game or content
+pack. `cm_ray::{RayOrigin, ExactRay}` adds CPU non-air segment queries on a
+snapshot, with explicit unknown and budget outcomes. A consumer must handle
+both before using a result for an authoritative action; material presence
+does not define solidity or opacity. Read [the API and numerical
+contract](../1cm-ray-traversal.md) before adapting metre-based inputs.
+
 ## Where to read next
 
 | If you want to | Read |

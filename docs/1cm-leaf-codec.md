@@ -1,6 +1,6 @@
 # R2 — canonical compressed leaf prototype
 
-Status: experimental additive backend; not used by the existing world or renderer. See [storage design](project-bible/architecture/03-storage.md). R0 full runtime baseline and R1 migration gates are still open. The prior R1 targeted integrated CI and Naga check passed; see [units evidence](1cm-units-and-scale.md).
+Status: experimental additive backend; used by the isolated CPU Tree64, not the active legacy world or renderer. See [storage design](project-bible/architecture/03-storage.md) and [current review evidence](1cm-review-checkpoint.md). The original hosted CPU baseline passed; target hardware validation and runtime migration gates remain open.
 
 ## V1 byte record
 
@@ -15,17 +15,17 @@ Every record starts with four bytes: version=1, codec tag, auxiliary u16 little-
 | Raw8 | 4 | 0 | 512 IDs | 516 |
 | Sparse | 5 | exception count k | default ID + 3 zeros; k entries (u16 index, u8 ID, zero) | 8+4k |
 
-Palette selector bit position = i * bit_width, least significant bits first in each byte. Binary is a selector, NOT necessarily occupancy. Presence is derived as material !=0 for every codec; collision-solid, transparency and fluid displacement are separate material predicates. Uniform representation here still allocates a boxed byte record (4 bytes plus host allocator and object overhead); future Tree64 uniform child references should inline the ID. No disk compatibility guarantee until schema review; registry identity and separate attributes must be included by future deduplication.
+Palette selector bit position = i * bit_width, least significant bits first in each byte. Binary is a selector, NOT necessarily occupancy. Presence is derived as material !=0 for every codec; collision-solid, transparency and fluid displacement are separate material predicates. A standalone uniform leaf record allocates boxed bytes (4 bytes plus host allocator and object overhead); the [CPU Tree64](1cm-tree.md) instead inlines uniform IDs. No disk compatibility guarantee until schema review; registry identity and separate attributes must be included by persistent content identity.
 
 Against the legacy 576-byte brick payload, a 72-byte binary record uses 8x less payload; 136-byte palette2 ~4.24x; 276-byte palette4 ~2.09x; raw8 516 bytes ~1.12x. These are exact serialized size calculations, not measured resident memory, timings or workload averages. Sparse wins over binary for k<16 and loses ties; for other material distributions the cutoff depends on best palette/raw record. No raw+occupancy codec yet; compare cached masks as part of later traversal measurements.
 
 ## APIs and tests
 
-CompressedLeaf owns immutable canonical boxed bytes. encode/decode, checked from_bytes, random cell get, mask/count, uniform query and immutable edit are implemented. Sparse random lookup uses binary search; edit decodes/re-encodes once. The separate [CPU leaf store](1cm-leaf-store.md) adds interning, logical byte budgets and batched copy-on-write; no COW tree, persistent file header, registry extension beyond u8 or GPU allocator yet. Repeated single edits are intentionally a correctness reference, not a claim of fast mutation. Hot edits should batch using dense scratch.
+CompressedLeaf owns immutable canonical boxed bytes. encode/decode, checked from_bytes, random cell get, mask/count, uniform query and immutable edit are implemented. Sparse random lookup uses binary search; edit decodes/re-encodes once. The separate [CPU leaf store](1cm-leaf-store.md) adds interning, logical byte budgets and batched copy-on-write; [Tree64](1cm-tree.md) adds shared snapshots and atomic world edits. Persistent file headers, registry extension beyond u8 and a GPU allocator remain unimplemented. Repeated single edits are intentionally a correctness reference, not a claim of fast mutation. Hot edits should batch using dense scratch.
 
 Six new Rust tests cover all six tags, all 256 uniform IDs, sorted bit order and golden bytes, sparse threshold, 2048 seeded randomized dense roundtrips with cell and occupancy comparisons, 4096 seeded edits plus collapse, malformed/noncanonical records and bounded parser/truncation checks. See workflow and test logs for actual results; do not mark R2 passed until measured allocation and codec tradeoffs, schema, material width, GPU ABI and earlier stage gates are addressed.
 
-Run `rustc --edition=2024 --test scripts/cm_foundation.rs -o /tmp/cm_foundation && /tmp/cm_foundation` or `cargo test --locked -p lithium-core --lib cm_leaf::tests`. The CI workflow runs both on the hard-fork branch. Next: byte-budget allocator and compact leaf interning, CPU microbenchmarks, explicit Tree64 child state and differential exact tree queries.
+Run `rustc --edition=2024 --test scripts/cm_foundation.rs -o /tmp/cm_foundation && /tmp/cm_foundation` or `cargo test --locked -p lithium-core --lib cm_leaf::tests`. The CI workflow includes both suites on the hard-fork branch. Next: measure physical allocation/page costs on representative content and define persistent/GPU formats against the implemented CPU codec, interner and tree.
 
 ## Initial standalone validation and benchmark
 

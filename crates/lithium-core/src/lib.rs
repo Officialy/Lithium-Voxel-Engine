@@ -38,6 +38,7 @@ pub mod chunk;
 pub mod clock;
 pub mod clouds;
 pub mod cm_leaf;
+pub mod cm_ray;
 pub mod cm_scale;
 pub mod cm_store;
 pub mod cm_tree;

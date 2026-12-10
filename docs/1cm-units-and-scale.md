@@ -1,6 +1,6 @@
 # R1 — physical units and generated scale contract
 
-Status: isolated candidate; standalone Rust tests PASS (13/13). Targeted Cargo-integrated tests and Naga validation passed (13 core + 1 Naga). No legacy runtime consumers changed. R0 runtime gates remain pending. This work builds on [coordinate foundation](1cm-coordinate-foundation.md), [geometry contract](project-bible/architecture/02-units-and-geometry.md) and [R1 roadmap](project-bible/planning/16-roadmap.md).
+Status: isolated candidate; the original 13 coordinate/scale/unit tests passed standalone and in targeted Cargo execution, and the headless Naga check passed separately. Current expanded branch checks are recorded in [the review checkpoint](1cm-review-checkpoint.md). The original hosted CPU baseline passed; target Windows/release/GPU gates remain pending. No legacy runtime consumers changed. This work builds on [coordinate foundation](1cm-coordinate-foundation.md), [geometry contract](project-bible/architecture/02-units-and-geometry.md) and [R1 roadmap](project-bible/planning/16-roadmap.md).
 
 ## Implementation
 
@@ -11,11 +11,11 @@ Status: isolated candidate; standalone Rust tests PASS (13/13). Targeted Cargo-i
 
 ## Verification
 
-The integrated [Actions run 48379821445](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48379821445) also passed: 6 coordinate, 2 scale, 5 unit tests in Cargo and 1 headless Naga validation test. Logs inspected. Full workspace and GPU baseline remain pending.
+The integrated [Actions run 48379821445](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48379821445) also passed: 6 coordinate, 2 scale, 5 unit tests in Cargo and 1 headless Naga validation test. Logs inspected. That run did not establish full workspace or GPU validation; see the current review checkpoint for subsequent CPU evidence.
 
 GitHub Actions [run 48379592444](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48379592444), commit `161aa60f6d06fee8a843372ab2887e4d8a83a2a0`: Rust 1.100.1, standalone harness compiled and executed **13 passed, 0 failed** (6 coordinate, 2 scale, 5 units). Job log independently inspected. Cargo workspace, Naga integration and GPU tests are separate gates, not established by this run.
 
-The Rust source contains 7 new core tests: 2 scale tests and 5 unit tests. Existing 6 coordinate tests remain intact. The new renderer integration test is headless and uses the existing Naga dev dependency; no new dependencies or Cargo lockfile changes. The standalone harness compiles only the three std-only modules, allowing the initial 13 core tests to run even when the full workspace dependencies are unavailable.
+The Rust source contains 7 scale/unit tests: 2 scale tests and 5 unit tests. Existing 6 coordinate tests remain intact. The renderer integration test is headless and uses the existing Naga dev dependency; no new dependencies or Cargo lockfile changes. The initial standalone harness compiled these three std-only modules; it now also covers leaves, interning, Tree64 and CPU rays without workspace dependencies.
 
 Run:
 
@@ -30,8 +30,8 @@ rustc --edition=2024 --test scripts/cm_foundation.rs -o /tmp/cm_foundation
 /tmp/cm_foundation
 ```
 
-A CPU-only GitHub Actions workflow runs the standalone harness and has a separate integrated job for Cargo and Naga. The generated preamble test is not a substitute for full shader ABI or GPU validation. COORD-010 is partially addressed by the 1 m cube count and SI mass test; rendering, collision, and content dimensions are still unverified. COORD-006/008 require actual queries/rendering across anchors, not just coordinate arithmetic. No test-catalog gate is marked passed prematurely.
+A CPU-only GitHub Actions workflow runs the standalone harness and has a separate integrated job for the full repository checks, including Naga. The generated preamble test is not a substitute for shader ABI or GPU validation. COORD-010 is partially addressed by the 1 m cube count and SI mass test; rendering, collision, and content dimensions are still unverified. The [CPU ray tests](1cm-ray-traversal.md) exercise translated queries, while the render/GPU portions of COORD-006/008 remain open. No test-catalog gate is marked passed prematurely.
 
 ## Next
 
-Standalone Rust, targeted Cargo tests and headless Naga validation passed; capture R0 full workspace build and baseline on target hardware. Then migrate physical-unit consumers one at a time (object mass/inertia, material lengths, gameplay brush geometry, generation). Keep legacy content and shader constants intact until a tested centimetre backend is ready. R2 compressed bricks can be prototyped independently after the foundational contracts, but cannot be accepted as a stage until earlier gates pass.
+Complete the target Windows release build and hardware baseline, then migrate physical-unit consumers one at a time (object mass/inertia, material lengths, gameplay brush geometry, generation). Keep legacy content and shader constants intact until a tested centimetre backend is ready. [R2 compressed leaves and sharing](1cm-leaf-store.md) and the [R3 CPU tree](1cm-tree.md) are implemented independently; their broader stage gates remain open.

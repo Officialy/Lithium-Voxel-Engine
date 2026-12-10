@@ -133,6 +133,32 @@ Coordinates:
   rays (from the inverse view-projection, never from a rasterized geometry
   pass) and motion vectors.
 
+### Experimental centimetre backend
+
+The additive `lithium-core::{centimetres, cm_scale, units, cm_leaf, cm_store,
+cm_tree, cm_ray}` modules implement a separate CPU geometry prototype with
+100 cells per metre. They do not change the active constants above, the
+legacy world, GPU layout, content, saves or command path. The project bible
+describes the target migration; an implemented prototype is not a passed
+runtime migration gate.
+
+The prototype has checked i64 cell addresses, 512³ region roots, three
+4³-way branch levels, canonical compressed 8³ leaves, immutable snapshots,
+revision-checked atomic edits/fills and bounded exact non-air counts.
+Missing regions are unknown. Branch mask bits denote exceptions from a
+default uniform material, not necessarily occupied children. Live leaf and
+branch admission budgets include retained snapshots but do not bound the
+entire process heap.
+
+`TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
+and a half-open displacement segment. Exact dyadic comparisons determine
+cell/face ownership, while uniform air cubes are skipped and reported metre
+distance is approximate. Unknown data and work exhaustion are explicit.
+This is the CPU reference for future GPU parity; it has no frame-loop
+consumer, persistence, collision-material policy or GPU representation yet.
+See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
+and [review evidence](docs/1cm-review-checkpoint.md).
+
 ### 3.1 Threads and the work pool
 
 **One engine work pool** (`lithium_core::work`). All off-frame CPU work in the

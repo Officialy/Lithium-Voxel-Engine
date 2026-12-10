@@ -19,3 +19,10 @@ This page lists the rest.
 ## Centimetre hard fork
 
 See [R0 preparation and import status](1cm-fork-preparation.md), the [design charter](project-bible/architecture/00-charter.md), and the [delivery roadmap](project-bible/planning/16-roadmap.md). The project bible describes proposed changes; the existing system documentation describes the current engine.
+
+Implemented CPU candidates: [coordinates](1cm-coordinate-foundation.md),
+[physical units](1cm-units-and-scale.md), [leaf codec](1cm-leaf-codec.md),
+[leaf sharing](1cm-leaf-store.md), [Tree64 geometry](1cm-tree.md) and
+[exact ray traversal](1cm-ray-traversal.md). The
+[review checkpoint](1cm-review-checkpoint.md) records current validation
+and the remaining runtime gates.

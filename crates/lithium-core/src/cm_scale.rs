@@ -14,15 +14,18 @@ pub const WORLD_LIMIT_M: f64 = WORLD_LIMIT_CM as f64 / CM_PER_METER as f64;
 /// Dense leaf edge in finest grid cells.
 pub const LEAF_EDGE_CM: u16 = 8;
 /// Number of cells in a dense leaf.
-pub const LEAF_CELL_COUNT: usize = LEAF_EDGE_CM as usize * LEAF_EDGE_CM as usize * LEAF_EDGE_CM as usize;
+pub const LEAF_CELL_COUNT: usize =
+    LEAF_EDGE_CM as usize * LEAF_EDGE_CM as usize * LEAF_EDGE_CM as usize;
 /// Subdivision factor along each axis.
 pub const TREE_FANOUT_AXIS: u16 = 4;
 /// Number of children of an internal node.
-pub const TREE_CHILD_COUNT: usize = TREE_FANOUT_AXIS as usize * TREE_FANOUT_AXIS as usize * TREE_FANOUT_AXIS as usize;
+pub const TREE_CHILD_COUNT: usize =
+    TREE_FANOUT_AXIS as usize * TREE_FANOUT_AXIS as usize * TREE_FANOUT_AXIS as usize;
 /// Internal node levels in one region (512 -> 128 -> 32 -> 8).
 pub const REGION_DEPTH: u8 = 3;
 /// Logical region edge in finest cells.
-pub const REGION_EDGE_CM: i64 = LEAF_EDGE_CM as i64 * (TREE_FANOUT_AXIS as i64).pow(REGION_DEPTH as u32);
+pub const REGION_EDGE_CM: i64 =
+    LEAF_EDGE_CM as i64 * (TREE_FANOUT_AXIS as i64).pow(REGION_DEPTH as u32);
 /// Inclusive exact-integer f32 offset limit (not a fractional ray budget).
 pub const MAX_EXACT_F32_OFFSET_CM: i32 = 1 << 24;
 /// Largest supported experimental render LOD, inclusive. This does not
