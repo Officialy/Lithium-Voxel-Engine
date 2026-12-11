@@ -27,6 +27,7 @@
 pub mod accel;
 pub mod blue_noise;
 pub mod camera;
+pub mod cm_camera;
 pub mod cm_gpu;
 pub mod context;
 pub mod flames;

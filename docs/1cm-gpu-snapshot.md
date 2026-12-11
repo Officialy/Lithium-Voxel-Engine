@@ -8,6 +8,8 @@ loop. This format is not a save format.
 
 See [the dated checkpoint](1cm-gpu-checkpoint.md) for exact implementation
 identity, executed query counts and validation evidence.
+The additional [perspective/Q12 contract](1cm-perspective.md) describes
+the finer ray format and explicit host-camera quantization.
 
 ## Export and ownership
 
@@ -102,8 +104,8 @@ It accepts only the following subset and returns an error otherwise:
   lie on the window boundary.
 
 The interval is `0 <= u < 1`, matching the CPU reference. No unsupported
-binary64 ray is rounded into this subset. Arbitrary perspective-camera
-inputs need a later numerical and ambiguity policy.
+binary64 ray is rounded into this subset. Perspective inputs use the
+separately named Q12 producer and tracer described below.
 
 For local integer cell `c`, quarter fraction `q`, integer displacement `d`
 and candidate integer plane `p`, a positive-direction crossing has
@@ -120,16 +122,32 @@ negative-side cell; a stationary axis retains ordinary half-open ownership.
 The exclusive endpoint is never sampled. Returned `t_num/t_den` is the
 exact segment parameter, not a metre distance.
 
+### Q12 perspective extension
+
+`CmRayQ12` uses exact 1/4096 cm fractions and displacement ticks, while
+retaining the same half-open contained-segment, cell, face and status
+semantics. `from_exact` rejects values outside that lattice. The explicit
+`cm_camera::PerspectiveQ12` producer rounds camera samples once and
+returns the matching CPU reference segment plus rounding differences.
+It does not silently clip rays to the window.
+
+The distinct `cm_trace_q12_main` entry uses two-u32 exact products for
+crossing terms up to `2^22` and products up to `2^44`. It shares the
+snapshot decoder and 48-byte result layout. The snapshot ABI stays V1;
+the two ray types have separate entry points and cannot be interchanged.
+See [the numerical proof, input policy and example](1cm-perspective.md).
+
 ## Query API and explicit outcomes
 
-`SnapshotGpu::new(device, &packed)` creates the upload and both pipelines on
+`SnapshotGpu::new(device, &packed)` creates the upload and three pipelines on
 an existing caller-owned device. It does not choose a graphics adapter.
 `lookup(device, queue, inputs)` returns materials, including known air;
-`trace(...)` finds first non-air geometry. Both calls require the same
+`trace(...)` and `trace_q12(...)` find first non-air geometry using their
+respective ray formats. All calls require the same
 device/queue association used for creation. `CmRay::lookup` makes a checked
 zero-displacement lookup input. Both shader entries validate input fields.
 
-The 48-byte `CmRay` and `CmHit` have `repr(C)`/`Pod` Rust definitions,
+The 48-byte `CmRay`, `CmRayQ12` and `CmHit` have `repr(C)`/`Pod` Rust definitions,
 compile-time size/offset checks, and an always-on Naga test comparing the
 actual WGSL member offsets. Bindings are snapshot words (read-only), rays
 (read-only) and hits (read/write), all in group zero.
@@ -165,7 +183,7 @@ Queries synchronously submit and read back. They are intended for validation
 and the small offscreen example. No per-frame timing or memory target is
 claimed, and this owner is not called by the interactive frame loop. A
 production integration needs reusable batch buffers, asynchronous retirement,
-camera-ray policy and measured target-device costs before replacing the
+frame camera/depth/status integration and measured target-device costs before replacing the
 legacy path.
 
 ## Validation and reproduction
@@ -173,7 +191,8 @@ legacy path.
 Always-on workspace tests cover export, packing, adapter rejection and
 composed WGSL validation without opening an adapter. The standalone core
 foundation includes the export regression tests. The Metal checker composes
-the same source from the actual Rust scale generator and both shader files.
+the same two modules from the actual Rust scale generator, shared snapshot
+decoder and their respective ray shaders.
 
 ```sh
 scripts/check.sh
@@ -200,7 +219,7 @@ The installed manifest's name may be `lvp_icd.json`; use the file actually
 provided by the system. Software execution validates compiled shader
 behavior on that backend. It does not establish target Windows/RTX
 performance or Apple compiler/runtime behavior. The full centimetre engine
-migration, persistence, procedural overlays and general camera-ray contract
+migration, persistence, procedural overlays and general frame camera integration
 remain separate work.
 
 ## Visible compute-query example

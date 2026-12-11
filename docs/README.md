@@ -30,3 +30,5 @@ validation. The next implemented slice adds
 runtime migration gates remain open. Its
 [GPU checkpoint](1cm-gpu-checkpoint.md) records the executed parity,
 malformed-input and visible-fixture evidence.
+The next implemented slice adds an explicitly quantized
+[perspective camera and exact Q12 GPU traversal](1cm-perspective.md).

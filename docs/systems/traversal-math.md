@@ -32,7 +32,18 @@ are at most 4,096 and cross-products at most 2^24. Integer comparisons,
 all-axis tie advancement and bounded plane binary searches determine
 ownership without an epsilon. The adapter rejects unsupported CPU rays.
 See [the full GPU contract](../1cm-gpu-snapshot.md#exact-restricted-ray-contract).
-This is separate from the active legacy WGSL tracer documented below.
+
+The Q12 shader uses `Q=4096`, fractional ticks `f` and displacement ticks
+`d`. The positive event is `(Q*(p-c)-f)/abs(d)`; negative travel uses
+`(Q*(c-p)+f)/abs(d)`. Terms are bounded by `2^22` and products by `2^44`.
+Two 16-bit limbs per u32 produce exact `(low32,high32)` products for
+lexicographic comparison. Its visit guard is
+`4 + sum(ceil(abs(d_axis)/Q)) <= 3076`. The host camera rounds once,
+nearest ties to even, then constructs the identical CPU dyadic segment.
+These operations refine ray coordinates, not cell size. See
+[the full proof and quantization bounds](../1cm-perspective.md).
+Both experimental modules are separate from the active legacy WGSL
+tracer documented below.
 
 ## Notation
 

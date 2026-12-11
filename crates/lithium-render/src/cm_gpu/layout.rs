@@ -18,7 +18,7 @@ pub enum CmStatus {
     Budget = 3,
     /// A header, reference, descriptor or addressed leaf record was invalid.
     InvalidSnapshot = 4,
-    /// Input violates the bounded integer-ray contract.
+    /// Input violates the selected bounded ray contract.
     InvalidRay = 5,
 }
 
@@ -114,7 +114,7 @@ impl CmRay {
     }
 }
 
-/// Storage ABI twin of `CmHit` in `cm_trace.wgsl` (48 bytes).
+/// Storage ABI twin of `CmHit` in `cm_trace.wgsl` and `cm_trace_q12.wgsl` (48 bytes).
 /// `t_num/t_den` is the exact segment parameter; it is not a metre distance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]

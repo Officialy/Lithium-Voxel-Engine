@@ -44,9 +44,13 @@ RQ_VARIANTS = ["lighting.wgsl", "fog.wgsl", "fog_emissive.wgsl", "emissive.wgsl"
 RQ_PRELUDE = "enable wgpu_ray_query;\n"
 RQ_ALIASES = {"trace_backend.wgsl": "trace_rq.wgsl"}
 
-# The centimetre pipeline is composed by cm_gpu from a generated Rust scale
-# prelude and these two files. Neither file is a standalone shader module.
-CM_PARTS = ("cm_snapshot.wgsl", "cm_trace.wgsl")
+# The centimetre modules use the generated Rust scale prelude and share the
+# snapshot decoder. Their distinct input bindings require separate modules.
+CM_MODULES = {
+    "cm": ("cm_snapshot.wgsl", "cm_trace.wgsl"),
+    "cm_q12": ("cm_snapshot.wgsl", "cm_trace_q12.wgsl"),
+}
+CM_PARTS = {name for parts in CM_MODULES.values() for name in parts}
 
 
 def compose(shaders, root, aliases=None):
@@ -68,7 +72,7 @@ def compose(shaders, root, aliases=None):
     return load(root)
 
 
-def centimetre_source(shaders, tmp):
+def centimetre_sources(shaders, tmp):
     """Use the actual Rust generator, without maintaining scale literals here."""
     rustc = shutil.which("rustc")
     if rustc is None:
@@ -88,13 +92,16 @@ fn main() { print!("{}", cm_scale::wgsl_constants()); }
     result = subprocess.run([executable], capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"running the centimetre scale emitter failed\n{result.stderr[-800:]}")
-    # Match cm_gpu::shader_source's literal concatenation exactly; this
-    # pipeline does not use the legacy #include expansion path.
-    source = result.stdout
-    for name in CM_PARTS:
-        with open(os.path.join(shaders, name)) as part:
-            source += part.read()
-    return source
+    # Match cm_gpu::shader_source and shader_source_q12 exactly; these
+    # modules do not use the legacy #include expansion path.
+    sources = {}
+    for variant, parts in CM_MODULES.items():
+        source = result.stdout
+        for name in parts:
+            with open(os.path.join(shaders, name)) as part:
+                source += part.read()
+        sources[variant] = source
+    return sources
 
 
 def main():
@@ -117,21 +124,21 @@ def main():
             if os.path.basename(p) not in CM_PARTS
             and (os.path.basename(p) not in included or not re.search(r"@(compute|vertex|fragment)", open(p).read()))
         ]
-        cm_source = None
+        cm_sources = {}
         if any(os.path.exists(os.path.join(shaders, name)) for name in CM_PARTS):
             try:
-                cm_source = centimetre_source(shaders, tmp)
+                cm_sources = centimetre_sources(shaders, tmp)
             except (OSError, RuntimeError) as error:
                 print(f"centimetre shader composition failed: {error}", file=sys.stderr)
                 return 2
-            jobs.append((CM_PARTS[-1], "cm"))
+            jobs += [(parts[-1], variant) for variant, parts in CM_MODULES.items()]
         jobs += [(n, "rq") for n in RQ_VARIANTS]
         for name, variant in jobs:
             if variant == "rq":
                 src = RQ_PRELUDE + compose(shaders, name, RQ_ALIASES)
                 label = f"{name} (rq)"
-            elif variant == "cm":
-                src = cm_source
+            elif variant in cm_sources:
+                src = cm_sources[variant]
                 label = f"{name} (cm_scale + cm_snapshot)"
             else:
                 src = compose(shaders, name)

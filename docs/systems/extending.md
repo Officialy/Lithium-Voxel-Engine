@@ -2970,6 +2970,14 @@ input subset. Immutable upload ownership preserves snapshot association;
 registry plus revision is not a globally unique cache key. See
 [the format and integration limits](../1cm-gpu-snapshot.md).
 
+For an offscreen perspective consumer, `cm_camera::PerspectiveQ12` takes a
+split centimetre origin, existing camera orientation/FOV, image size and
+finite range. Each sample exposes explicitly quantized `CmRayQ12` ticks,
+the matching CPU `ExactRay` and rounding differences. `trace_q12` executes
+those ticks on the same immutable upload. Handle failed containment and
+query statuses explicitly; there is no automatic clipping or fallback to
+air. See [the numerical camera contract](../1cm-perspective.md).
+
 ## Where to read next
 
 | If you want to | Read |

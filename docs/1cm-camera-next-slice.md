@@ -1,6 +1,9 @@
 # Next centimetre camera slice — source audit
 
-**Proposed work, not an implemented camera migration.** This follows the
+**Historical source audit, not an implemented camera migration.** The
+[bounded Q12 perspective implementation](1cm-perspective.md) now resolves
+the initial host-ray and wider-arithmetic decisions below. This audit
+records the options considered before that implementation. It follows the
 [executed bounded GPU checkpoint](1cm-gpu-checkpoint.md). The existing
 `cm_snapshot_preview` already renders the orthographic fixture through the
 exact GPU subset; repeating that fixture is not the next integration gate.

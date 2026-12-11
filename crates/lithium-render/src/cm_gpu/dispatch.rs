@@ -1,4 +1,4 @@
-use super::{CmGpuError, CmHit, CmRay, PackedSnapshot, shader_source};
+use super::{CmGpuError, CmHit, CmRay, CmRayQ12, PackedSnapshot, shader_source, shader_source_q12};
 use lithium_core::cm_store::RegistryKey;
 use lithium_core::cm_tree::ExportWindow;
 use wgpu::util::DeviceExt;
@@ -11,6 +11,7 @@ pub struct SnapshotGpu {
     layout: wgpu::BindGroupLayout,
     lookup: wgpu::ComputePipeline,
     trace: wgpu::ComputePipeline,
+    trace_q12: wgpu::ComputePipeline,
     window: ExportWindow,
     registry: RegistryKey,
     revision: u64,
@@ -36,45 +37,53 @@ impl SnapshotGpu {
             contents: bytemuck::cast_slice(words),
             usage: wgpu::BufferUsages::STORAGE,
         });
-        let (layout, lookup, trace) = crate::shader::validated(device, "cm snapshot", || {
-            let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("cm snapshot query"),
-                entries: &[
-                    crate::passes::storage_entry(0, true, 4),
-                    crate::passes::storage_entry(1, true, 48),
-                    crate::passes::storage_entry(2, false, 48),
-                ],
-            });
-            // Keep wgpu's checked runtime loop bounds enabled in this
-            // untrusted-input validation path.
-            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("cm snapshot query"),
-                source: wgpu::ShaderSource::Wgsl(shader_source().into()),
-            });
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("cm snapshot query"),
-                bind_group_layouts: &[Some(&layout)],
-                immediate_size: 0,
-            });
-            let pipeline = |entry| {
-                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                    label: Some(entry),
-                    layout: Some(&pipeline_layout),
-                    module: &module,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    cache: None,
-                })
-            };
-            let lookup = pipeline("cm_lookup_main");
-            let trace = pipeline("cm_trace_main");
-            (layout, lookup, trace)
-        })?;
+        let (layout, lookup, trace, trace_q12) =
+            crate::shader::validated(device, "cm snapshot", || {
+                let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some("cm snapshot query"),
+                    entries: &[
+                        crate::passes::storage_entry(0, true, 4),
+                        crate::passes::storage_entry(1, true, 48),
+                        crate::passes::storage_entry(2, false, 48),
+                    ],
+                });
+                // Keep wgpu's checked runtime loop bounds enabled in this
+                // untrusted-input validation path.
+                let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("cm snapshot query"),
+                    source: wgpu::ShaderSource::Wgsl(shader_source().into()),
+                });
+                let q12_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("cm snapshot Q12 trace"),
+                    source: wgpu::ShaderSource::Wgsl(shader_source_q12().into()),
+                });
+                let pipeline_layout =
+                    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: Some("cm snapshot query"),
+                        bind_group_layouts: &[Some(&layout)],
+                        immediate_size: 0,
+                    });
+                let pipeline = |module, entry| {
+                    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                        label: Some(entry),
+                        layout: Some(&pipeline_layout),
+                        module,
+                        entry_point: Some(entry),
+                        compilation_options: Default::default(),
+                        cache: None,
+                    })
+                };
+                let lookup = pipeline(&module, "cm_lookup_main");
+                let trace = pipeline(&module, "cm_trace_main");
+                let trace_q12 = pipeline(&q12_module, "cm_trace_q12_main");
+                (layout, lookup, trace, trace_q12)
+            })?;
         Ok(Self {
             buffer,
             layout,
             lookup,
             trace,
+            trace_q12,
             window: packed.window(),
             registry: packed.registry(),
             revision: packed.revision(),
@@ -103,6 +112,17 @@ impl SnapshotGpu {
         self.query(device, queue, input, &self.trace)
     }
 
+    /// Trace exact 1/4096 cm tick inputs. The returned rational parameter
+    /// describes the supplied quantized segment, not an unrounded camera ray.
+    pub fn trace_q12(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        input: &[CmRayQ12],
+    ) -> Result<Vec<CmHit>, CmGpuError> {
+        self.query(device, queue, input, &self.trace_q12)
+    }
+
     /// Window metadata belonging to these exact owned GPU buffers.
     pub fn window(&self) -> ExportWindow {
         self.window
@@ -118,13 +138,15 @@ impl SnapshotGpu {
         self.revision
     }
 
-    fn query(
+    fn query<T: bytemuck::Pod>(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        input: &[CmRay],
+        input: &[T],
         pipeline: &wgpu::ComputePipeline,
     ) -> Result<Vec<CmHit>, CmGpuError> {
+        // Both input types have separately asserted 48-byte wire layouts.
+        const { assert!(std::mem::size_of::<T>() == std::mem::size_of::<CmHit>()) };
         if input.is_empty() {
             return Ok(Vec::new());
         }

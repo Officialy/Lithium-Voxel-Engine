@@ -1,22 +1,26 @@
 //! Isolated centimetre snapshot upload and exact bounded compute queries.
 //!
 //! This prototype is separate from the active legacy renderer. Its integer
-//! tracer accepts quarter-centimetre origins and integer displacements in a
-//! window of at most two 512 cm regions per axis. It does not silently round
-//! arbitrary camera rays into that contract. CPU metadata stays attached to
+//! tracers accept either quarter-centimetre origins/integer displacements
+//! or 1/4096 cm ticks in a window of at most two 512 cm regions per axis.
+//! Checked adapters never silently round arbitrary rays. CPU metadata stays attached to
 //! each owned upload; registry plus revision is not a global cache identity.
 
 mod dispatch;
 mod layout;
+mod q12;
 mod snapshot;
 
 #[cfg(test)]
 mod gpu_tests;
 #[cfg(test)]
+mod q12_tests;
+#[cfg(test)]
 mod tests;
 
 pub use dispatch::SnapshotGpu;
 pub use layout::{CmHit, CmRay, CmStatus};
+pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
 pub use snapshot::PackedSnapshot;
 
 /// V1 buffer marker; twin of `CM_GPU_MAGIC` in `cm_snapshot.wgsl`.
@@ -46,6 +50,11 @@ pub enum CmGpuError {
         "ray requires a quarter-cell origin and a contained, nonzero integer displacement of at most 1024 cm per axis"
     )]
     Ray,
+    /// The exact CPU ray is not a contained nonzero Q12 segment.
+    #[error(
+        "ray requires exact 1/4096 cm ticks and a contained, nonzero displacement of at most 1024 cm per axis"
+    )]
+    RayQ12,
     /// A storage buffer or dispatch would exceed an actual device limit.
     #[error("centimetre GPU batch exceeds device limits: {0}")]
     DeviceLimit(&'static str),
@@ -63,5 +72,14 @@ pub fn shader_source() -> String {
     let mut source = lithium_core::cm_scale::wgsl_constants();
     source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
     source.push_str(include_str!("../shaders/cm_trace.wgsl"));
+    source
+}
+
+/// The Q12 query module, composed separately because its input binding has
+/// a distinct ray type. It shares the V1 snapshot decoder and `CmHit` ABI.
+pub fn shader_source_q12() -> String {
+    let mut source = lithium_core::cm_scale::wgsl_constants();
+    source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
+    source.push_str(include_str!("../shaders/cm_trace_q12.wgsl"));
     source
 }

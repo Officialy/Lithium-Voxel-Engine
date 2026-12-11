@@ -159,13 +159,18 @@ makes a deterministic, capped, owned region window, preserving unknown
 roots, branch defaults, canonical leaf bytes and pinned registry metadata.
 The independent `lithium-render::cm_gpu` consumer packs and uploads an
 immutable V1 representation, decodes all leaf codecs and performs exact
-quarter-origin/integer-displacement segment queries in at most two roots
-per axis. Unsupported arbitrary binary64 rays are rejected. It has no
-frame-loop consumer, persistence or collision-material policy. Synchronous
-query buffers are for validation and the offscreen example; production
-camera, upload scheduling and target performance remain separate gates.
+quarter-origin/integer-displacement or Q12 tick segment queries in at most
+two roots per axis. Lossless adapters reject off-lattice binary64 rays.
+`lithium-render::cm_camera::PerspectiveQ12` explicitly quantizes host
+pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
+Its separate shader uses exact two-u32 crossing products without optional
+64-bit features. It has no frame-loop consumer, persistence or
+collision-material policy. Synchronous query buffers serve validation and
+offscreen examples; frame integration, upload scheduling and target
+performance remain separate gates.
 See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
-and [GPU snapshot contract](docs/1cm-gpu-snapshot.md).
+and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
+[perspective numerical contract](docs/1cm-perspective.md).
 
 ### 3.1 Threads and the work pool
 

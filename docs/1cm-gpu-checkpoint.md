@@ -10,6 +10,9 @@ a bounded snapshot exporter, an independent GPU format, exact restricted
 compute queries and a visible centimetre fixture. The active application's
 legacy renderer remains at 16 cells per metre.
 
+Subsequent work adds [explicit perspective/Q12 rays](1cm-perspective.md).
+The results below remain pinned to this earlier implementation commit.
+
 ## What the slice establishes
 
 The CPU tree exports immutable, budgeted region windows with pinned

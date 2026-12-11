@@ -85,6 +85,11 @@ jobs:
           printf 'Software Vulkan ICD: %s\n' "$VK_DRIVER_FILES"
           # The test also restricts the instance to Vulkan and requires DeviceType::Cpu.
           cargo test --locked -p lithium-render cm_gpu::gpu_tests -- --ignored --nocapture --test-threads=1
+          # All-pixel CPU parity for two perspective views, then preserve
+          # the established orthographic fixture byte for byte.
+          cargo run --locked -p lithium-render --example cm_perspective_preview -- "${RUNNER_TEMP}/cm-perspective.png"
+          cargo run --locked -p lithium-render --example cm_snapshot_preview -- "${RUNNER_TEMP}/cm-orthographic.png"
+          printf '%s  %s\n' '9e294412dc439dcee14e8922d0775ad92d4817132f56900479465942eb7ae5f7' "${RUNNER_TEMP}/cm-orthographic.png" | sha256sum --check
       - name: Check Metal shader translation
         shell: bash
         run: |

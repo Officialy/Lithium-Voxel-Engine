@@ -26,6 +26,14 @@ remain explicit outcomes. General camera inputs are not rounded into this
 subset. See [the CPU contract](../1cm-ray-traversal.md) and
 [GPU API, bounds and validation](../1cm-gpu-snapshot.md).
 
+The separate `cm_trace_q12.wgsl` module accepts exact 1/4096 cm ray ticks
+over the same cells and window. `cm_camera::PerspectiveQ12` supplies
+perspective inputs with explicit nearest-even quantization; its samples
+include the identical reconstructed CPU ray and rounding differences.
+Neither strict GPU adapter silently rounds. Two-word integer products
+preserve exact crossing order without optional 64-bit shader features.
+See [the camera and Q12 contract](../1cm-perspective.md).
+
 The prototype has no frame-loop consumer or measured per-frame cost.
 Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
 child references, leaves and canonical payload bytes. Each synchronous
