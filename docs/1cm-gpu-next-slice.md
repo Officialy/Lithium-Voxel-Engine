@@ -1,6 +1,10 @@
 # Next centimetre GPU slice — source audit and proposed scope
 
-**Planned, not implemented or GPU-validated.** This follows the
+**Historical design plan.** The bounded export, GPU ABI and restricted
+compute-query implementation are now described in
+[the implementation contract](1cm-gpu-snapshot.md). The findings and
+proposed sequence below record the design before implementation and should
+not be used as current validation evidence. This plan follows the
 [CPU review checkpoint](1cm-review-checkpoint.md). The smallest useful next
 deliverable is a bounded immutable snapshot, GPU material lookup and a
 dedicated strict ray comparison test. The active legacy renderer can stay

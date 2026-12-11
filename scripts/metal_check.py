@@ -8,7 +8,8 @@ naga unpacks the member for ordinary arithmetic but not for `bitcast` or
 shifts, so WGSL must bind such a member to a `let` first (see cache.wgsl
 and lighting.wgsl). This script catches the generated pattern without a
 Mac. Requires `cargo install naga-cli --version 30.0.1 --locked`
-(the naga version in Cargo.lock).
+(the naga version in Cargo.lock). Centimetre shaders also require rustc:
+their scale prelude is emitted directly from the Rust source of truth.
 
 Usage: scripts/metal_check.py [shaders_dir]   (exit 1 if any site is found)
 """
@@ -43,6 +44,10 @@ RQ_VARIANTS = ["lighting.wgsl", "fog.wgsl", "fog_emissive.wgsl", "emissive.wgsl"
 RQ_PRELUDE = "enable wgpu_ray_query;\n"
 RQ_ALIASES = {"trace_backend.wgsl": "trace_rq.wgsl"}
 
+# The centimetre pipeline is composed by cm_gpu from a generated Rust scale
+# prelude and these two files. Neither file is a standalone shader module.
+CM_PARTS = ("cm_snapshot.wgsl", "cm_trace.wgsl")
+
 
 def compose(shaders, root, aliases=None):
     seen = set()
@@ -63,6 +68,35 @@ def compose(shaders, root, aliases=None):
     return load(root)
 
 
+def centimetre_source(shaders, tmp):
+    """Use the actual Rust generator, without maintaining scale literals here."""
+    rustc = shutil.which("rustc")
+    if rustc is None:
+        raise RuntimeError("rustc is required to generate the centimetre WGSL prelude")
+    repo = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    executable = os.path.join(tmp, "cm_scale_constants" + (".exe" if os.name == "nt" else ""))
+    emitter = '''#[path = "crates/lithium-core/src/cm_scale.rs"]
+pub mod cm_scale;
+fn main() { print!("{}", cm_scale::wgsl_constants()); }
+'''
+    result = subprocess.run(
+        [rustc, "--edition=2024", "--crate-name", "cm_scale_constants", "-", "-o", executable],
+        cwd=repo, input=emitter, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"compiling the centimetre scale emitter failed\n{result.stderr[-800:]}")
+    result = subprocess.run([executable], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"running the centimetre scale emitter failed\n{result.stderr[-800:]}")
+    # Match cm_gpu::shader_source's literal concatenation exactly; this
+    # pipeline does not use the legacy #include expansion path.
+    source = result.stdout
+    for name in CM_PARTS:
+        with open(os.path.join(shaders, name)) as part:
+            source += part.read()
+    return source
+
+
 def main():
     shaders = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "crates", "lithium-render", "shaders")
     if not os.path.exists(NAGA):
@@ -77,18 +111,34 @@ def main():
         for p in paths:
             with open(p) as f:
                 included.update(re.findall(r'^\s*#include\s+"([^"]+)"', f.read(), re.M))
-        jobs = [(os.path.basename(p), None) for p in paths if os.path.basename(p) not in included or not re.search(r"@(compute|vertex|fragment)", open(p).read())]
+        jobs = [
+            (os.path.basename(p), None)
+            for p in paths
+            if os.path.basename(p) not in CM_PARTS
+            and (os.path.basename(p) not in included or not re.search(r"@(compute|vertex|fragment)", open(p).read()))
+        ]
+        cm_source = None
+        if any(os.path.exists(os.path.join(shaders, name)) for name in CM_PARTS):
+            try:
+                cm_source = centimetre_source(shaders, tmp)
+            except (OSError, RuntimeError) as error:
+                print(f"centimetre shader composition failed: {error}", file=sys.stderr)
+                return 2
+            jobs.append((CM_PARTS[-1], "cm"))
         jobs += [(n, "rq") for n in RQ_VARIANTS]
         for name, variant in jobs:
             if variant == "rq":
                 src = RQ_PRELUDE + compose(shaders, name, RQ_ALIASES)
                 label = f"{name} (rq)"
+            elif variant == "cm":
+                src = cm_source
+                label = f"{name} (cm_scale + cm_snapshot)"
             else:
                 src = compose(shaders, name)
                 label = name
             if not re.search(r"@(compute|vertex|fragment)", src):
                 continue
-            wgsl = os.path.join(tmp, name if variant is None else f"rq_{name}")
+            wgsl = os.path.join(tmp, name if variant is None else f"{variant}_{name}")
             msl = wgsl + ".metal"
             with open(wgsl, "w") as f:
                 f.write(src)

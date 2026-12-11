@@ -24,5 +24,7 @@ Implemented CPU candidates: [coordinates](1cm-coordinate-foundation.md),
 [physical units](1cm-units-and-scale.md), [leaf codec](1cm-leaf-codec.md),
 [leaf sharing](1cm-leaf-store.md), [Tree64 geometry](1cm-tree.md) and
 [exact ray traversal](1cm-ray-traversal.md). The
-[review checkpoint](1cm-review-checkpoint.md) records current validation
-and the remaining runtime gates.
+[CPU review checkpoint](1cm-review-checkpoint.md) records that stage's
+validation. The next implemented slice adds
+[bounded snapshot export and GPU queries](1cm-gpu-snapshot.md); the active
+runtime migration gates remain open.

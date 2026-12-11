@@ -2962,6 +2962,14 @@ both before using a result for an authoritative action; material presence
 does not define solidity or opacity. Read [the API and numerical
 contract](../1cm-ray-traversal.md) before adapting metre-based inputs.
 
+`TreeSnapshot::export` and `lithium_render::cm_gpu::{PackedSnapshot,
+SnapshotGpu}` let an experimental consumer choose explicit export budgets,
+an integer region window, a caller-owned device and per-query work limits.
+The GPU adapter rejects arbitrary camera rays outside its exact restricted
+input subset. Immutable upload ownership preserves snapshot association;
+registry plus revision is not a globally unique cache key. See
+[the format and integration limits](../1cm-gpu-snapshot.md).
+
 ## Where to read next
 
 | If you want to | Read |

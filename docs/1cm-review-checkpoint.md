@@ -1,5 +1,9 @@
 # Centimetre CPU review checkpoint — 10 December 2026
 
+This is the CPU-stage checkpoint. The following day's
+[bounded GPU snapshot slice](1cm-gpu-snapshot.md) documents the subsequent
+export, compute-query implementation and its separate validation limits.
+
 This review starts from `b05f47ff8c4750c0d777db19a976aaea08d2cb66` on
 `hard-fork/1cm-foundation`. The preserved legacy baseline remains
 `d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394`. The branch is an experimental

@@ -2,7 +2,8 @@
 //! camera and screenshots (ARCHITECTURE §6, §7).
 //!
 //! Everything is compute except the final fullscreen composite. The only
-//! shader that knows the world structure is `trace.wgsl`.
+//! shader that knows the active legacy world structure is `trace.wgsl`.
+//! The isolated [`cm_gpu`] prototype has its own snapshot/query shaders.
 //!
 //! - [`GpuContext`]: instance, adapter, device and queue (headless or for a
 //!   window surface).
@@ -26,6 +27,7 @@
 pub mod accel;
 pub mod blue_noise;
 pub mod camera;
+pub mod cm_gpu;
 pub mod context;
 pub mod flames;
 pub mod gbuffer;

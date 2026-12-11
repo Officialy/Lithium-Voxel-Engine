@@ -2,11 +2,17 @@
 //!
 //! Missing regions are unknown. In a materialized region every cell is
 //! known; omitted branch children inherit an explicit uniform material.
-//! This CPU layout is not a disk format or the future GPU node ABI.
+//! This CPU layout is neither a disk format nor the GPU node ABI.
 
 #[cfg(test)]
 #[path = "cm_tree/fill_tests.rs"]
 mod fill_tests;
+
+#[path = "cm_tree/export.rs"]
+mod export;
+pub use export::{
+    ExportBranch, ExportError, ExportLimits, ExportRef, ExportWindow, SnapshotExport,
+};
 
 use crate::centimetres::{RegionKey, RegionLocal, WorldVoxel};
 use crate::cm_leaf::{CompressedLeaf, DenseLeaf};
@@ -449,6 +455,7 @@ type Directory = BTreeMap<RegionKey, Node>;
 #[derive(Clone)]
 pub struct TreeSnapshot {
     revision: u64,
+    registry: RegistryKey,
     roots: Arc<Directory>,
 }
 
@@ -520,6 +527,12 @@ impl TreeSnapshot {
     /// Revision of this view.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Material semantics pinned by this snapshot, including after its
+    /// originating world is dropped. This is not a unique world identity.
+    pub fn registry(&self) -> RegistryKey {
+        self.registry
     }
 
     /// Exact material query (zero means known air).
@@ -599,6 +612,7 @@ impl TreeWorld {
     pub fn snapshot(&self) -> TreeSnapshot {
         TreeSnapshot {
             revision: self.revision,
+            registry: self.store.registry(),
             roots: Arc::clone(&self.roots),
         }
     }

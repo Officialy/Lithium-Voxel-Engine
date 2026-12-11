@@ -16,9 +16,23 @@ The independent `lithium-core/src/cm_ray.rs` query operates on experimental
 `cm_tree::TreeSnapshot`, with a split centimetre origin and half-open
 displacement segment. It skips known uniform air, returns explicit unknown
 and work-budget outcomes, and reports first non-air geometry. Its cell and
-entry-face choices use exact represented-value comparisons. It has no GPU
-or frame-loop consumer; the remainder of this page describes the active
-legacy tracer. See [its API, bounds and evidence](../1cm-ray-traversal.md).
+entry-face choices use exact represented-value comparisons.
+
+The separate `lithium-render/src/cm_gpu` owner uploads a bounded immutable
+export and queries `cm_snapshot.wgsl` / `cm_trace.wgsl`. Its strict input
+subset uses quarter-cell origins, integer displacements and at most two
+512 cm roots per axis. Unknown data, exhausted work and malformed inputs
+remain explicit outcomes. General camera inputs are not rounded into this
+subset. See [the CPU contract](../1cm-ray-traversal.md) and
+[GPU API, bounds and validation](../1cm-gpu-snapshot.md).
+
+The prototype has no frame-loop consumer or measured per-frame cost.
+Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
+child references, leaves and canonical payload bytes. Each synchronous
+N-query batch uses three 48N-byte GPU buffers plus its host result vector;
+caller export/packing limits and actual device buffer limits are checked.
+Reusable frame buffers and target-device timings remain integration work.
+The remainder of this page describes the active legacy tracer.
 
 ## Contents
 

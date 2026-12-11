@@ -136,7 +136,7 @@ Coordinates:
 ### Experimental centimetre backend
 
 The additive `lithium-core::{centimetres, cm_scale, units, cm_leaf, cm_store,
-cm_tree, cm_ray}` modules implement a separate CPU geometry prototype with
+cm_tree, cm_ray}` modules implement a separate geometry prototype with
 100 cells per metre. They do not change the active constants above, the
 legacy world, GPU layout, content, saves or command path. The project bible
 describes the target migration; an implemented prototype is not a passed
@@ -154,10 +154,18 @@ entire process heap.
 and a half-open displacement segment. Exact dyadic comparisons determine
 cell/face ownership, while uniform air cubes are skipped and reported metre
 distance is approximate. Unknown data and work exhaustion are explicit.
-This is the CPU reference for future GPU parity; it has no frame-loop
-consumer, persistence, collision-material policy or GPU representation yet.
+This is the CPU reference for bounded GPU parity. `TreeSnapshot::export`
+makes a deterministic, capped, owned region window, preserving unknown
+roots, branch defaults, canonical leaf bytes and pinned registry metadata.
+The independent `lithium-render::cm_gpu` consumer packs and uploads an
+immutable V1 representation, decodes all leaf codecs and performs exact
+quarter-origin/integer-displacement segment queries in at most two roots
+per axis. Unsupported arbitrary binary64 rays are rejected. It has no
+frame-loop consumer, persistence or collision-material policy. Synchronous
+query buffers are for validation and the offscreen example; production
+camera, upload scheduling and target performance remain separate gates.
 See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
-and [review evidence](docs/1cm-review-checkpoint.md).
+and [GPU snapshot contract](docs/1cm-gpu-snapshot.md).
 
 ### 3.1 Threads and the work pool
 

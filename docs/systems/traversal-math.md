@@ -21,8 +21,18 @@ nearby crossings. Integer binary searches establish cell ownership after
 uniform-subtree skips. Only the reported Euclidean metre distance uses
 floating division and a norm. [The numerical contract and fixed-array
 bounds](../1cm-ray-traversal.md#traversal-and-numerical-decisions) describe
-this CPU reference. It is not the formula used by the active WGSL tracer
-documented below.
+this CPU reference.
+
+The isolated centimetre WGSL tracer accepts integer displacement `d` and
+quarter origin fraction `q`. A positive crossing at integer plane `p` from
+cell `c` has time `(4*(p-c)-q)/(4*abs(d))`; the negative direction uses
+`(4*(c-p)+q)/(4*abs(d))`. All planes and segments are confined to a
+region-aligned window at most 1,024 cm wide, so numerator and denominator
+are at most 4,096 and cross-products at most 2^24. Integer comparisons,
+all-axis tie advancement and bounded plane binary searches determine
+ownership without an epsilon. The adapter rejects unsupported CPU rays.
+See [the full GPU contract](../1cm-gpu-snapshot.md#exact-restricted-ray-contract).
+This is separate from the active legacy WGSL tracer documented below.
 
 ## Notation
 
