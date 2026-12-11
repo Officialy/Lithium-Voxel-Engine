@@ -32,3 +32,6 @@ runtime migration gates remain open. Its
 malformed-input and visible-fixture evidence.
 The next implemented slice adds an explicitly quantized
 [perspective camera and exact Q12 GPU traversal](1cm-perspective.md).
+Its [executed checkpoint](1cm-perspective-checkpoint.md) records local and
+hosted validation. The [next frame audit](1cm-frame-next-slice.md) is a
+proposal for reusable GPU output, not implemented frame integration.

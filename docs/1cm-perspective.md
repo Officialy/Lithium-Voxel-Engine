@@ -6,6 +6,9 @@ The producer explicitly rounds its rays to 1/4096 cm ticks. CPU and GPU
 then trace those same represented segments exactly. The world still has
 one-centimetre cells; finer ray ticks do not create smaller voxels.
 
+See [the executed checkpoint](1cm-perspective-checkpoint.md) for pinned
+implementation identity, query counts, image checksums and validation.
+
 This is an offscreen query path using the existing immutable V1 snapshot.
 It does not replace the application's legacy primary pass. The earlier
 quarter-origin/integer-displacement API and orthographic fixture remain
@@ -166,3 +169,5 @@ not automatically a unit shading normal. Infinite rays, jitter, metre
 camera positions, wider export windows and world streaming need separately
 defined adapters. Target Windows/RTX execution and Apple runtime checks
 remain distinct from software Vulkan and Naga's Metal translation.
+The [next frame source audit](1cm-frame-next-slice.md) identifies concrete
+recording, texture and queue-ordering seams for that work.
