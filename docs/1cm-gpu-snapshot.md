@@ -6,6 +6,9 @@ an independent GPU format, upload it and query it with compute shaders.
 It is separate from the application's active legacy `GpuWorld` and frame
 loop. This format is not a save format.
 
+See [the dated checkpoint](1cm-gpu-checkpoint.md) for exact implementation
+identity, executed query counts and validation evidence.
+
 ## Export and ownership
 
 `TreeSnapshot::export(ExportWindow, ExportLimits)` makes a complete owned

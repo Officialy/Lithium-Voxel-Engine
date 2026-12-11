@@ -27,4 +27,6 @@ Implemented CPU candidates: [coordinates](1cm-coordinate-foundation.md),
 [CPU review checkpoint](1cm-review-checkpoint.md) records that stage's
 validation. The next implemented slice adds
 [bounded snapshot export and GPU queries](1cm-gpu-snapshot.md); the active
-runtime migration gates remain open.
+runtime migration gates remain open. Its
+[GPU checkpoint](1cm-gpu-checkpoint.md) records the executed parity,
+malformed-input and visible-fixture evidence.
