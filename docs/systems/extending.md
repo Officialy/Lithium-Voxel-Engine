@@ -2951,6 +2951,66 @@ A game that brings its own assets follows the same pattern: convert them once in
 
 From [ARCHITECTURE §1](../../ARCHITECTURE.md#1-goals-and-non-goals): **scripting and skeletal animation** are non-goals, along with a general rigid-body engine. The design does not preclude them: a game brings its own scripting layer calling the Rust API and its own character animation. Audio ([audio.md](audio.md)) and networking ([Multiplayer](#multiplayer), [networking.md](networking.md)) are built in, and a game that wants another audio library can replace `AudioBackend` or read `World`'s `Observer` directly.
 
+## Experimental centimetre geometry
+
+The additive `lithium_core::cm_tree::TreeWorld` has its own registry identity,
+logical admission limits, immutable snapshots and revision-checked writes.
+It is not yet an alternative `World` implementation for a game or content
+pack. `cm_ray::{RayOrigin, ExactRay}` adds CPU non-air segment queries on a
+snapshot, with explicit unknown and budget outcomes. A consumer must handle
+both before using a result for an authoritative action; material presence
+does not define solidity or opacity. Read [the API and numerical
+contract](../1cm-ray-traversal.md) before adapting metre-based inputs.
+
+`TreeSnapshot::export` and `lithium_render::cm_gpu::{PackedSnapshot,
+SnapshotGpu}` let an experimental consumer choose explicit export budgets,
+an integer region window, a caller-owned device and per-query work limits.
+The GPU adapter rejects arbitrary camera rays outside its exact restricted
+input subset. Immutable upload ownership preserves snapshot association;
+registry plus revision is not a globally unique cache key. See
+[the format and integration limits](../1cm-gpu-snapshot.md).
+
+For an offscreen perspective consumer, `cm_camera::PerspectiveQ12` takes a
+split centimetre origin, existing camera orientation/FOV, image size and
+finite range. Each sample exposes explicitly quantized `CmRayQ12` ticks,
+the matching CPU `ExactRay` and rounding differences. `trace_q12` executes
+those ticks on the same immutable upload. Handle failed containment and
+query statuses explicitly; there is no automatic clipping or fallback to
+air. See [the numerical camera contract](../1cm-perspective.md).
+
+For reusable GPU output, `cm_gpu::Q12Batch::new` binds an exact immutable
+`SnapshotGpu` upload and reserves two `48 * capacity` byte buffers. An
+explicit active count controls both binding ranges. `write_and_record`
+uploads that many `CmRayQ12` records and appends traversal to the caller's
+encoder; `record_uploaded` reuses an already supplied prefix, for example
+after a same-window geometry update. `Q12TraceReceipt` retains the upload
+identity and metadata, but is not a GPU completion signal.
+
+`CmDiagnostic::new` binds the hit buffer, dimensions, an explicit
+`DiagnosticPalette` and a logical pixel allowance. Its `record` method
+converts a complete active image into RGBA8 and R32Uint status/face
+textures, consuming eight logical bytes per pixel plus a 1,024-byte
+palette. `diagnostic_pixel` is the host reference for that integer display
+mapping. Initial/multi-face hits and pending/budget/invalid results retain
+distinct diagnostics; display shading does not redefine geometry normals.
+
+Record tracing before conversion, then submit before uploading another
+view into the same batch. Independent batches support multiple views in
+one submission. Ordinary recording performs no application-owned
+allocation, readback or completion wait. Callers invalidate ray packets,
+tracing and image conversion when their inputs change. `set_count` changes
+the active ranges, while explicit `grow` replaces query storage and
+requires `CmDiagnostic::rebind_hits` plus fresh ray packets. A changed
+snapshot window also invalidates those packets. Diagnostic `resize` and
+`update_palette` replace resources explicitly, preserving resources held
+by already-recorded commands.
+
+This public surface is an isolated frame building block. It does not select
+an adapter, enter the application's render loop, translate the material
+registry into legacy lighting, or establish target-device performance.
+See [the GPU frame API and ownership contract](../1cm-gpu-frame.md) and
+[the current session handoff](../1cm-next-steps.md).
+
 ## Where to read next
 
 | If you want to | Read |

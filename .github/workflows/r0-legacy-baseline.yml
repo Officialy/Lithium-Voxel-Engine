@@ -1,0 +1,42 @@
+name: R0 legacy CPU baseline
+on:
+  push:
+    branches: [hard-fork/1cm-foundation]
+    paths:
+      - '.github/workflows/r0-legacy-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394
+          persist-credentials: false
+      - name: Verify immutable baseline and toolchain
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = d7be93226c0ab41b2a8d9d14a1e7b06d7b3b1394
+          git rev-parse HEAD
+          uname -a
+          rustc --version
+          cargo --version
+      - name: Install Linux audio build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - name: Original formatting baseline
+        if: ${{ !cancelled() }}
+        run: cargo fmt --all -- --check
+      - name: Original workspace tests (headless)
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked
+      - name: Original workspace clippy baseline
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Original default pack load
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p lithium-content the_builtin_pack_is_the_default_directory

@@ -133,6 +133,60 @@ Coordinates:
   rays (from the inverse view-projection, never from a rasterized geometry
   pass) and motion vectors.
 
+### Experimental centimetre backend
+
+The additive `lithium-core::{centimetres, cm_scale, units, cm_leaf, cm_store,
+cm_tree, cm_ray}` modules implement a separate geometry prototype with
+100 cells per metre. They do not change the active constants above, the
+legacy world, GPU layout, content, saves or command path. The project bible
+describes the target migration; an implemented prototype is not a passed
+runtime migration gate.
+
+The prototype has checked i64 cell addresses, 512³ region roots, three
+4³-way branch levels, canonical compressed 8³ leaves, immutable snapshots,
+revision-checked atomic edits/fills and bounded exact non-air counts.
+Missing regions are unknown. Branch mask bits denote exceptions from a
+default uniform material, not necessarily occupied children. Live leaf and
+branch admission budgets include retained snapshots but do not bound the
+entire process heap.
+
+`TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
+and a half-open displacement segment. Exact dyadic comparisons determine
+cell/face ownership, while uniform air cubes are skipped and reported metre
+distance is approximate. Unknown data and work exhaustion are explicit.
+This is the CPU reference for bounded GPU parity. `TreeSnapshot::export`
+makes a deterministic, capped, owned region window, preserving unknown
+roots, branch defaults, canonical leaf bytes and pinned registry metadata.
+The independent `lithium-render::cm_gpu` consumer packs and uploads an
+immutable V1 representation, decodes all leaf codecs and performs exact
+quarter-origin/integer-displacement or Q12 tick segment queries in at most
+two roots per axis. Lossless adapters reject off-lattice binary64 rays.
+`lithium-render::cm_camera::PerspectiveQ12` explicitly quantizes host
+pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
+Its separate shader uses exact two-u32 crossing products without optional
+64-bit features. Synchronous queries remain available for validation.
+`Q12Batch` records the same traversal into a caller-owned encoder using two
+`48 * capacity` byte buffers. Exact active binding ranges exclude unused
+capacity, and receipts retain the actual immutable upload association.
+The caller submits before another upload reuses that batch; independent
+batches can be recorded together. Explicit growth replaces the buffers,
+requiring downstream hit consumers to rebind.
+
+The separate diagnostic image pass keeps hits on the GPU and writes color
+and status/face textures at eight bytes per pixel, with an explicit
+1,024-byte RGBA palette. It preserves initial/multi-face and unavailable
+outcomes without inventing a geometry normal. Fixed-size recording has no
+application-owned allocation, readback or completion wait; palette and
+texture replacement are explicit. Callers track camera, snapshot and
+palette invalidation. This remains separate from the application's frame
+loop, persistence and collision-material policy. Target-device performance
+and a shared surface-position contract for legacy lighting remain later
+integration gates.
+See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
+and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
+[perspective numerical contract](docs/1cm-perspective.md) and
+[reusable GPU frame contract](docs/1cm-gpu-frame.md).
+
 ### 3.1 Threads and the work pool
 
 **One engine work pool** (`lithium_core::work`). All off-frame CPU work in the

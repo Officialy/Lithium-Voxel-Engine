@@ -1,0 +1,99 @@
+name: Centimetre foundation and software Vulkan
+on:
+  push:
+    branches: [hard-fork/1cm-foundation]
+    paths:
+      - 'crates/**'
+      - 'scripts/cm_foundation.rs'
+      - 'scripts/cm_leaf_bench.rs'
+      - 'scripts/cm_store_bench.rs'
+      - 'scripts/check.sh'
+      - 'scripts/check_cm_foundation.sh'
+      - 'scripts/metal_check.py'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/cm-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test isolated Rust foundation
+        shell: bash
+        run: |
+          rustc --version
+          rustc --edition=2024 --test scripts/cm_foundation.rs -o "${RUNNER_TEMP}/cm_foundation"
+          "${RUNNER_TEMP}/cm_foundation"
+      - name: Synthetic leaf codec microbenchmark
+        shell: bash
+        run: |
+          rustc --edition=2024 -O scripts/cm_leaf_bench.rs -o "${RUNNER_TEMP}/cm_leaf_bench"
+          "${RUNNER_TEMP}/cm_leaf_bench"
+      - name: Synthetic leaf store and class comparison
+        shell: bash
+        run: |
+          rustc --edition=2024 -O scripts/cm_store_bench.rs -o "${RUNNER_TEMP}/cm_store_bench"
+          "${RUNNER_TEMP}/cm_store_bench"
+  integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Keep optimized tests/assertions; omit bulky debug and incremental data.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: Install Linux audio and software Vulkan prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - name: Run full CPU workspace checks
+        run: |
+          cargo metadata --locked --format-version 1 --no-deps > /dev/null
+          rustfmt --edition 2024 --check scripts/cm_foundation.rs scripts/cm_leaf_bench.rs scripts/cm_store_bench.rs
+          scripts/check.sh
+      - name: Test centimetre shaders on CPU software Vulkan
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cm_software_icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          if [ "${#cm_software_icds[@]}" -ne 1 ]; then
+            printf 'Expected one lavapipe ICD, found %s\n' "${#cm_software_icds[@]}" >&2
+            exit 1
+          fi
+          export VK_DRIVER_FILES="${cm_software_icds[0]}"
+          export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+          export WGPU_BACKEND=vulkan
+          export XDG_RUNTIME_DIR="${RUNNER_TEMP}/cm-software-vulkan"
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          unset DISPLAY WAYLAND_DISPLAY
+          printf 'Software Vulkan ICD: %s\n' "$VK_DRIVER_FILES"
+          # The test also restricts the instance to Vulkan and requires DeviceType::Cpu.
+          cargo test --locked -p lithium-render cm_gpu::gpu_tests -- --ignored --nocapture --test-threads=1
+          # Reused trace -> GPU image -> GPU composition, with every final
+          # hit/color/status checked. Keep both previous capture regressions.
+          cargo run --locked -p lithium-render --example cm_frame_preview -- "${RUNNER_TEMP}/cm-frame.png"
+          cargo run --locked -p lithium-render --example cm_perspective_preview -- "${RUNNER_TEMP}/cm-perspective.png"
+          cargo run --locked -p lithium-render --example cm_snapshot_preview -- "${RUNNER_TEMP}/cm-orthographic.png"
+          sha256sum "${RUNNER_TEMP}/cm-frame.png" "${RUNNER_TEMP}/cm-perspective.png"
+          printf '%s  %s\n' '9e294412dc439dcee14e8922d0775ad92d4817132f56900479465942eb7ae5f7' "${RUNNER_TEMP}/cm-orthographic.png" | sha256sum --check
+      - name: Check Metal shader translation
+        shell: bash
+        run: |
+          CARGO_BUILD_JOBS=2 cargo install naga-cli --version 30.0.1 --locked --root "${RUNNER_TEMP}/cm-tools" --target-dir "${RUNNER_TEMP}/naga-target"
+          PATH="${RUNNER_TEMP}/cm-tools/bin:$PATH" python3 scripts/metal_check.py

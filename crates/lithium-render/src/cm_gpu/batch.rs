@@ -1,0 +1,348 @@
+use super::{CmGpuError, CmRayQ12, SnapshotGpu};
+use lithium_core::cm_store::RegistryKey;
+use lithium_core::cm_tree::ExportWindow;
+use std::num::NonZeroU64;
+
+/// A recorded trace's exact immutable upload association and active count.
+///
+/// This is recording metadata, not a completion signal. Pair it with the
+/// caller's submission index for an explicit capture. Keeping a receipt
+/// retains the snapshot buffer; registry plus revision alone is not identity.
+#[derive(Clone, Debug)]
+pub struct Q12TraceReceipt {
+    snapshot: wgpu::Buffer,
+    window: ExportWindow,
+    registry: RegistryKey,
+    revision: u64,
+    count: usize,
+}
+
+impl Q12TraceReceipt {
+    /// Integer window that interprets this trace's local cells and packets.
+    pub fn window(&self) -> ExportWindow {
+        self.window
+    }
+
+    /// Registry belonging to the retained immutable upload.
+    pub fn registry(&self) -> RegistryKey {
+        self.registry
+    }
+
+    /// Revision belonging to the retained immutable upload.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Number of active 48-byte records written by this trace.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Compare actual upload ownership, including independently uploaded
+    /// snapshots with identical registry, revision, and window metadata.
+    pub fn same_snapshot(&self, other: &Self) -> bool {
+        self.snapshot == other.snapshot
+    }
+
+    /// Whether this receipt refers to this exact caller-visible upload.
+    pub fn belongs_to(&self, snapshot: &SnapshotGpu) -> bool {
+        self.snapshot == snapshot.buffer
+    }
+}
+
+/// Reusable input/hit buffers bound to one exact immutable snapshot upload.
+///
+/// Creation and explicit growth allocate two `48 * capacity` byte buffers.
+/// Changing the active count only rebinds exact active byte ranges, so the
+/// unchanged Q12 shader's `arrayLength` excludes stale capacity-tail records.
+/// Recording has no application-owned allocation, readback, or completion
+/// wait. The queue may allocate internal upload staging storage.
+///
+/// # Submission ordering
+///
+/// Upload and record at most once per batch, then **submit that encoder
+/// before updating or reusing the batch**. `Queue::write_buffer` uploads run
+/// before the next submission, not at the position where a pass was recorded.
+/// Two different views in one submission therefore need distinct batches.
+/// This caller-owned-encoder API does not enforce or infer submission order.
+/// GPU completion need not be awaited before the next correctly ordered use.
+pub struct Q12Batch {
+    snapshot: wgpu::Buffer,
+    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::ComputePipeline,
+    rays: wgpu::Buffer,
+    hits: wgpu::Buffer,
+    bindings: wgpu::BindGroup,
+    window: ExportWindow,
+    registry: RegistryKey,
+    revision: u64,
+    capacity: usize,
+    active_count: usize,
+    uploaded_count: usize,
+}
+
+impl Q12Batch {
+    /// Reserve bounded reusable storage. Both counts must be nonzero, with
+    /// `active_count <= capacity`; device byte and dispatch limits also apply.
+    /// No adapter is created and no GPU work is submitted here.
+    pub fn new(
+        device: &wgpu::Device,
+        snapshot: &SnapshotGpu,
+        capacity: usize,
+        active_count: usize,
+    ) -> Result<Self, CmGpuError> {
+        let bytes = check_batch(&device.limits(), capacity, active_count)?;
+        let (rays, hits) = buffers(device, bytes);
+        let bindings = bind(
+            device,
+            &snapshot.layout,
+            &snapshot.buffer,
+            &rays,
+            &hits,
+            active_count,
+        );
+        Ok(Self {
+            snapshot: snapshot.buffer.clone(),
+            layout: snapshot.layout.clone(),
+            pipeline: snapshot.trace_q12.clone(),
+            rays,
+            hits,
+            bindings,
+            window: snapshot.window(),
+            registry: snapshot.registry(),
+            revision: snapshot.revision(),
+            capacity,
+            active_count,
+            uploaded_count: 0,
+        })
+    }
+
+    /// Reserved records per buffer; each record consumes 48 bytes.
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Exact currently bound record count, independent of reserved capacity.
+    pub fn active_count(&self) -> usize {
+        self.active_count
+    }
+
+    /// GPU results for downstream storage reads or an explicit capture copy.
+    /// A recorded trace writes the active prefix in queue order; before that
+    /// it can contain unwritten or earlier-snapshot results. Growth replaces
+    /// this buffer, so downstream owners must explicitly rebind afterwards.
+    pub fn hits_buffer(&self) -> &wgpu::Buffer {
+        &self.hits
+    }
+
+    /// Change the exact binding range without replacing either buffer.
+    /// The same count is a no-op; rejection leaves the previous state intact.
+    /// A smaller range can reuse the prefix of the last uploaded packets.
+    pub fn set_count(&mut self, device: &wgpu::Device, count: usize) -> Result<(), CmGpuError> {
+        check_batch(&device.limits(), self.capacity, count)?;
+        if count != self.active_count {
+            self.bindings = bind(
+                device,
+                &self.layout,
+                &self.snapshot,
+                &self.rays,
+                &self.hits,
+                count,
+            );
+            self.active_count = count;
+        }
+        Ok(())
+    }
+
+    /// Explicitly grow both buffers, retaining the active count. Nonzero
+    /// requests at or below current capacity are no-ops. Growth invalidates
+    /// uploaded packets and downstream hit bindings; it does not copy data.
+    /// Admission failure leaves all existing resources and packets usable.
+    pub fn grow(&mut self, device: &wgpu::Device, capacity: usize) -> Result<(), CmGpuError> {
+        if capacity == 0 {
+            return Err(CmGpuError::BatchCount);
+        }
+        if capacity <= self.capacity {
+            return Ok(());
+        }
+        let bytes = check_batch(&device.limits(), capacity, self.active_count)?;
+        let (rays, hits) = buffers(device, bytes);
+        let bindings = bind(
+            device,
+            &self.layout,
+            &self.snapshot,
+            &rays,
+            &hits,
+            self.active_count,
+        );
+        self.rays = rays;
+        self.hits = hits;
+        self.bindings = bindings;
+        self.capacity = capacity;
+        self.uploaded_count = 0;
+        Ok(())
+    }
+
+    /// Bind a new immutable upload without replacing query buffers. An
+    /// unchanged window retains uploaded packets; a changed window requires
+    /// a fresh upload because its integer anchor interprets those packets.
+    /// Already submitted commands and receipts retain their old association.
+    pub fn rebind_snapshot(
+        &mut self,
+        device: &wgpu::Device,
+        snapshot: &SnapshotGpu,
+    ) -> Result<(), CmGpuError> {
+        check_batch(&device.limits(), self.capacity, self.active_count)?;
+        if self.snapshot == snapshot.buffer {
+            return Ok(());
+        }
+        let bindings = bind(
+            device,
+            &snapshot.layout,
+            &snapshot.buffer,
+            &self.rays,
+            &self.hits,
+            self.active_count,
+        );
+        if self.window != snapshot.window() {
+            self.uploaded_count = 0;
+        }
+        self.snapshot = snapshot.buffer.clone();
+        self.layout = snapshot.layout.clone();
+        self.pipeline = snapshot.trace_q12.clone();
+        self.window = snapshot.window();
+        self.registry = snapshot.registry();
+        self.revision = snapshot.revision();
+        self.bindings = bindings;
+        Ok(())
+    }
+
+    /// Upload exactly the active packets and record their trace. Raw packets
+    /// intentionally reach the shader's validation and status handling.
+    /// Length rejection happens before either the upload or encoder changes.
+    /// Submit this encoder before writing/reusing this batch again; see the
+    /// type-level submission-order contract. This method never waits.
+    pub fn write_and_record(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &[CmRayQ12],
+    ) -> Result<Q12TraceReceipt, CmGpuError> {
+        if input.len() != self.active_count {
+            return Err(CmGpuError::BatchCount);
+        }
+        queue.write_buffer(&self.rays, 0, bytemuck::cast_slice(input));
+        self.uploaded_count = input.len();
+        self.record_uploaded(encoder)
+    }
+
+    /// Trace the already uploaded active prefix, for example after rebinding
+    /// a geometry-only update with the same integer window. No upload occurs.
+    /// Skip both tracing and conversion when the caller's inputs are unchanged;
+    /// the previous diagnostic textures can remain available on the GPU.
+    pub fn record_uploaded(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<Q12TraceReceipt, CmGpuError> {
+        if self.uploaded_count < self.active_count {
+            return Err(CmGpuError::BatchUninitialized);
+        }
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("cm reusable Q12 trace"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.bindings, &[]);
+            pass.dispatch_workgroups(self.active_count.div_ceil(64) as u32, 1, 1);
+        }
+        Ok(Q12TraceReceipt {
+            snapshot: self.snapshot.clone(),
+            window: self.window,
+            registry: self.registry,
+            revision: self.revision,
+            count: self.active_count,
+        })
+    }
+}
+
+pub(super) fn check_batch(
+    limits: &wgpu::Limits,
+    capacity: usize,
+    active_count: usize,
+) -> Result<u64, CmGpuError> {
+    if active_count == 0 || active_count > capacity {
+        return Err(CmGpuError::BatchCount);
+    }
+    u32::try_from(capacity).map_err(|_| CmGpuError::Overflow)?;
+    let bytes = capacity.checked_mul(48).ok_or(CmGpuError::Overflow)?;
+    let bytes = u64::try_from(bytes).map_err(|_| CmGpuError::Overflow)?;
+    if bytes > limits.max_buffer_size || bytes > limits.max_storage_buffer_binding_size {
+        return Err(CmGpuError::DeviceLimit("storage buffer bytes"));
+    }
+    if active_count.div_ceil(64) > limits.max_compute_workgroups_per_dimension as usize
+        || limits.max_compute_workgroup_size_x < 64
+        || limits.max_compute_invocations_per_workgroup < 64
+    {
+        return Err(CmGpuError::DeviceLimit("compute workgroup count or size"));
+    }
+    Ok(bytes)
+}
+
+fn buffers(device: &wgpu::Device, bytes: u64) -> (wgpu::Buffer, wgpu::Buffer) {
+    let create = |label, usage| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: bytes,
+            usage,
+            mapped_at_creation: false,
+        })
+    };
+    (
+        create(
+            "cm reusable Q12 input",
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        ),
+        create(
+            "cm reusable Q12 hits",
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        ),
+    )
+}
+
+fn bind(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    snapshot: &wgpu::Buffer,
+    rays: &wgpu::Buffer,
+    hits: &wgpu::Buffer,
+    count: usize,
+) -> wgpu::BindGroup {
+    // Every caller has checked nonzero count and the capacity byte product.
+    let size = NonZeroU64::new(count as u64 * 48);
+    let record_binding = |buffer| {
+        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+            buffer,
+            offset: 0,
+            size,
+        })
+    };
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("cm exact active Q12 range"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: snapshot.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: record_binding(rays),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: record_binding(hits),
+            },
+        ],
+    })
+}

@@ -1,0 +1,152 @@
+test_id,gate,requirements_or_hypotheses,title,fixture,procedure,expected_oracle,status
+COORD-001,R1,"G-01,G-02",Origin,integer cells -2..2,roundtrip region and local address,identity,NOT RUN
+COORD-002,R1,"G-01,G-02",Negative seam,"v=-513,-512,-1,0,511,512",div_euclid/rem_euclid split,"local in [0,511]; reconstruct exactly",NOT RUN
+COORD-003,R1,"G-01,G-02",Metre floor,"points -0.001,0,0.009,0.01 m",convert f64 metres,matches floor of represented scaled input,NOT RUN
+COORD-004,R1,"G-01,G-02",Boundary nextafter,adjacent f64 values around ±1cm,convert without epsilon,matches documented numerical contract,NOT RUN
+COORD-005,R1,"G-01,G-02",Invalid float,"NaN,inf,-inf",convert point,explicit rejection,NOT RUN
+COORD-006,R1,"G-01,G-02",Far world,±134M m integer cm,translate fixture and query,same relative hit/material as origin,NOT RUN
+COORD-007,R1,"G-01,G-02",Overflow,i64 extrema and huge AABB,checked operations,reject before allocation,NOT RUN
+COORD-008,R1,"G-01,G-02",Local rebase,camera crosses region at x=512cm,render identical static scene,no one-cell shift or seam,NOT RUN
+COORD-009,R1,"G-01,G-02",Axis permutation,asymmetric fixture,permute axes of queries,permuted results exactly,NOT RUN
+COORD-010,R1,"G-01,G-02",Physical object size,1m cube,count cells and extents,100 per axis; 1M volume,NOT RUN
+CODEC-001,R2,"G-03,G-09,H02",Empty leaf,512 zeros,encode/decode,canonical empty,NOT RUN
+CODEC-002,R2,"G-03,G-09,H02",Uniform leaf,all material 7,encode/decode,inline uniform 7,NOT RUN
+CODEC-003,R2,"G-03,G-09,H02",Binary air solid,checkerboard 0/7,encode/decode,all 512 exact; mask correct,NOT RUN
+CODEC-004,R2,"G-03,G-09,H02",Binary nonair,alternating 7/9,encode and occupancy query,all occupied; both material IDs correct,NOT RUN
+CODEC-005,R2,"G-03,G-09,H02",Palette 4,four IDs,encode/decode,canonical deterministic ordering,NOT RUN
+CODEC-006,R2,"G-03,G-09,H02",Palette 5,five IDs,encode,valid promoted format; exact roundtrip,NOT RUN
+CODEC-007,R2,"G-03,G-09,H02",Palette 16,sixteen IDs,encode,exact roundtrip,NOT RUN
+CODEC-008,R2,"G-03,G-09,H02",Palette 17,seventeen IDs,encode,raw or wider format; exact,NOT RUN
+CODEC-009,R2,"G-03,G-09,H02",All IDs,256 IDs repeated twice,encode/decode,no truncation,NOT RUN
+CODEC-010,R2,"G-03,G-09,H02",Wider IDs,ID 256+,encode with negotiated schema,reject unsupported or wider IDs roundtrip,NOT RUN
+CODEC-011,R2,"G-03,G-09,H02",Sparse override,one cell differs from default,encode/edit revert,exact and uniform collapse,NOT RUN
+CODEC-012,R2,"G-03,G-09,H02",Random roundtrip,10000 seeded 512-cell leaves,all codecs selected automatically,decode==input,NOT RUN
+CODEC-013,R2,"G-03,G-09,H02",Bit order,"single voxel at indices 0,31,32,63,64,511",encode mask,exact set bit,NOT RUN
+CODEC-014,R2,"G-03,G-09,H02",Corrupt payload,truncate header or invalid index,decode,explicit bounded error,NOT RUN
+CODEC-015,R2,"G-03,G-09,H02",Padding canonical,same content different allocation history,encode and hash,identical canonical bytes,NOT RUN
+CODEC-016,R2,"G-03,G-09,H02",Dedup collision,inject same hash for unequal leaves,intern,distinct payloads via byte equality,NOT RUN
+CODEC-017,R2,"G-03,G-09,H02",COW,two roots share leaf,edit one root,other unchanged,NOT RUN
+CODEC-018,R2,"G-03,G-09,H02",Allocator cap,small hard cap with active old snapshots,allocate,fail safely; no leaked or overwritten payload,NOT RUN
+TREE-001,R3,"G-03,G-04,S-01,H01",Uniform region,512³ stone root,count and query,"134217728 solid cells, no mixed leaf allocation",NOT RUN
+TREE-002,R3,"G-03,G-04,S-01,H01",Empty region,root air,ray and count,zero occupancy and no hit,NOT RUN
+TREE-003,R3,"G-03,G-04,S-01,H01",Single cell,one solid at far corner,query all siblings,only exact cell occupied,NOT RUN
+TREE-004,R3,"G-03,G-04,S-01,H01",Child rank,"random masks, all 64 indices",compare split-u32 rank vs integer oracle,equal for every index,NOT RUN
+TREE-005,R3,"G-03,G-04,S-01,H01",Unknown child,unmaterialised subtree in front of known hit,exact ray,"pending, never farther hit",NOT RUN
+TREE-006,R3,"G-03,G-04,S-01,H01",Tombstone,procedural stone region,set air and evict/reload,air remains,NOT RUN
+TREE-007,R3,"G-03,G-04,S-01,H01",Region seam,fill crossing x=-1/0 and x=511/512,compare dense fixture,exact no missing or double voxels,NOT RUN
+TREE-008,R3,"G-03,G-04,S-01,H01",Bulk fill,uniform fill whole root,edit and collapse,canonical uniform tag,NOT RUN
+TREE-009,R3,"G-03,G-04,S-01,H01",Random edit trace,small dense reference,10000 set/fill/delete operations,same cells and canonical final hash,NOT RUN
+TREE-010,R3,"G-03,G-04,S-01,H01",Commutative edits,disjoint boxes,shuffle commands,same final logical hash,NOT RUN
+TREE-011,R3,"G-03,G-04,S-01,H01",Conflict,two prepared edits same revision,commit both,defined conflict/retry; no lost update,NOT RUN
+TREE-012,R3,"G-03,G-04,S-01,H01",Transaction OOM,multi-region edit with constrained allocator,prepare and commit,no partial commit,NOT RUN
+TREE-013,R3,"G-03,G-04,S-01,H01",Snapshot isolation,read old root during edit,read before/after,each view revision consistent,NOT RUN
+TREE-014,R3,"G-03,G-04,S-01,H01",Count intersection,mixed tree and arbitrary integer box,solid_count vs dense,integer equality,NOT RUN
+TREE-015,R3,"G-03,G-04,S-01,H01",Attribute dedup,same material different attribute,intern and query,attribute semantics preserved,NOT RUN
+RAY-001,R4,"R-01,G-07",Axis ray,single solid cell at x=3,trace +X,cell and t exact within tolerance,NOT RUN
+RAY-002,R4,"R-01,G-07",Negative ray,"start on boundary, direction -X",trace adjacent cell,correct negative-side interval,NOT RUN
+RAY-003,R4,"R-01,G-07",Parallel ray,"zero x,z components",trace +Y,no NaN; correct result,NOT RUN
+RAY-004,R4,"R-01,G-07",Zero direction,all zero,trace,invalid input,NOT RUN
+RAY-005,R4,"R-01,G-07",Inside solid,origin in stone,trace entry mode,Inside t=0; no invented normal,NOT RUN
+RAY-006,R4,"R-01,G-07",Corner tie,ray through integer diagonal corner,trace,advance all tied axes; no grazing false hit,NOT RUN
+RAY-007,R4,"R-01,G-07",Edge tie,two-axis simultaneous crossing,trace,documented tie semantics,NOT RUN
+RAY-008,R4,"R-01,G-07",Thin wall,1cm solid plane,trace from far local origin,no tunneling,NOT RUN
+RAY-009,R4,"R-01,G-07",Random rays,seeded 64³ fixture,CPU dense vs sparse,same cells/material/t within gate,NOT RUN
+RAY-010,R4,"R-01,G-07",GPU parity,same resident scene and rays,read back GPU hits,same cells/material with recorded boundary exceptions,NOT RUN
+RAY-011,R4,"R-01,G-07",Mixed transparency,glass adjacent equal glass,trace medium transitions,no spurious internal interface,NOT RUN
+RAY-012,R4,"R-01,G-07",Region boundary,two adjacent roots,trace through seam,no gaps/double hits,NOT RUN
+RAY-013,R4,"R-01,G-07",Max steps,artificially low guard,trace,diagnostic not exact miss,NOT RUN
+RAY-014,R4,"R-01,G-07",Object transform,quarter-turned object,world vs local trace,same t and transformed normal,NOT RUN
+RAY-015,R4,"R-01,G-07",ABI,known node/leaf bytes,host serialize and shader decode,identical fields,NOT RUN
+PAGE-001,R5,"R-02,R-04,H06",Publication order,"child page absent, parent prepared",publish root,root waits or fallback; no invalid child read,NOT RUN
+PAGE-002,R5,"R-02,R-04,H06",In-flight reuse,old frame references page,evict and request new page,no reuse until completion,NOT RUN
+PAGE-003,R5,"R-02,R-04,H06",Stale generation,recycled handle,resolve old handle,invalid/fallback,NOT RUN
+PAGE-004,R5,"R-02,R-04,H06",Edit removes wall,old GPU snapshot resident,commit edit and render next policy frame,no stale removed wall beyond explicit policy,NOT RUN
+PAGE-005,R5,"R-02,R-04,H06",Edit adds wall,old AS/parent cached,commit and request,new hit via safe fallback/current version within policy,NOT RUN
+PAGE-006,R5,"R-02,R-04,H06",Queue overflow,capacity 16; 100 unique requests,feedback,bounded queue; overflow reported; fallback intact,NOT RUN
+PAGE-007,R5,"R-02,R-04,H06",Dedup,100 rays request same page,feedback,one logical in-flight request,NOT RUN
+PAGE-008,R5,"R-02,R-04,H06",Teleport,queued old epoch requests,jump 10km,old work cancelled/deprioritized; coarse first,NOT RUN
+PAGE-009,R5,"R-02,R-04,H06",Device loss,inject during upload,rebuild GPU cache,CPU truth intact,NOT RUN
+PAGE-010,R5,"R-02,R-04,H06",Memory cap,working set >cap,evict repeatedly,bounded peak incl retired/staging; no lost edits,NOT RUN
+PAGE-011,R5,"R-02,R-04,H06",Pinned CPU query,render pressure,request exact tool region,priority not starved,NOT RUN
+PAGE-012,R5,"R-02,R-04,H06",Multiple anchors,two competing clients,stream for fixed trace,bounded oldest request age per quota,NOT RUN
+LOD-001,R6,"R-03,H07,H08,H09",Pixel footprint,1080p 60deg at 9.353m,compute 1cm projection,~1px,NOT RUN
+LOD-002,R6,"R-03,H07,H08,H09",LOD hysteresis,camera oscillates around boundary,record desired LOD,no oscillation beyond specified hysteresis,NOT RUN
+LOD-003,R6,"R-03,H07,H08,H09",Fine fallback,missing child with current parent,render,coarse result tagged; exact query pending,NOT RUN
+LOD-004,R6,"R-03,H07,H08,H09",Thin fence,1cm pickets,render at each LOD,quantified coverage/silhouette; conservative skip intact,NOT RUN
+LOD-005,R6,"R-03,H07,H08,H09",LOD seam,camera crosses ring,compare frames,no spatial gaps or duplicate geometry,NOT RUN
+LOD-006,R6,"R-03,H07,H08,H09",Secondary rays,rough diffuse scene,cone detail variant,same declared quality; error measured,NOT RUN
+LOD-007,R6,"R-03,H07,H08,H09",Kilometre horizon,2km terrain,fly path,nominal reach and bounded bytes,NOT RUN
+LOD-008,R6,"R-03,H07,H08,H09",Feedback vs prefetch,same camera path,compare variants,"quality, request latency and GPU time recorded",NOT RUN
+GEN-001,R7,"G-05,G-08,H12",Enclosed cave,sphere entirely inside region,classify parent,Mixed; no uniform false positive,NOT RUN
+GEN-002,R7,"G-05,G-08,H12",Empty sky,bounds above conservative terrain max,classify,Empty,NOT RUN
+GEN-003,R7,"G-05,G-08,H12",Material stratum,solid with internal ore boundary,classify,Mixed unless exact material evaluator retained,NOT RUN
+GEN-004,R7,"G-05,G-08,H12",Seam ownership,structure crosses two region roots,generate in opposite orders,same exact voxels and no duplicate feature,NOT RUN
+GEN-005,R7,"G-05,G-08,H12",Thread determinism,same seed 1/2/12 workers,generate selected regions,canonical hashes equal,NOT RUN
+GEN-006,R7,"G-05,G-08,H12",Generator revision,save references older revision,load without old generator,explicit incompatibility; no silent regen,NOT RUN
+GEN-007,R7,"G-05,G-08,H12",Air edit,carved procedural rock,regenerate base and merge,air tombstone preserved,NOT RUN
+GEN-008,R7,"G-05,G-08,H12",Physical asset scale,old 4-voxel beam,migrate dimensions,25cm exact physical width,NOT RUN
+GEN-009,R7,"G-05,G-08,H12",GPU cache parity,same procedural fixture,compare CPU/GPU,report exact hash or visual-only restriction,NOT RUN
+PHYS-001,R8,"S-02,S-03,H14,H15",Cube mass,1m cube rho1000,aggregate uniform nodes,1000kg and inertia166.6667 each axis,NOT RUN
+PHYS-002,R8,"S-02,S-03,H14,H15",Composite COM,two unequal cuboids,aggregate and compare analytic,within numeric gate,NOT RUN
+PHYS-003,R8,"S-02,S-03,H14,H15",Translation inertia,translate object 1km,mass properties in local frame,same local inertia,NOT RUN
+PHYS-004,R8,"S-02,S-03,H14,H15",High-speed sweep,1cm wall and fast capsule,continuous collision,no tunneling,NOT RUN
+PHYS-005,R8,"S-02,S-03,H14,H15",Unknown collision,unmaterialised region ahead,sweep,pending/blocked not free motion,NOT RUN
+PHYS-006,R8,"S-02,S-03,H14,H15",Object cut,select across region seam,cut then stamp aligned,exact geometry and mass roundtrip,NOT RUN
+PHYS-007,R8,"S-02,S-03,H14,H15",Rotated stamp,non-grid angle,preview and commit,explicit resampling policy and mass delta,NOT RUN
+PHYS-008,R8,"S-02,S-03,H14,H15",Split momentum,rigid cluster splits,compute component velocities,linear/angular momentum tolerance,NOT RUN
+PHYS-009,R8,"S-02,S-03,H14,H15",Bridge sever,single 1cm support removed,update graph,remote disconnected component identified,NOT RUN
+PHYS-010,R8,"S-02,S-03,H14,H15",Disconnected subnode,two solid islands in coarse node,graph build,not falsely joined,NOT RUN
+PHYS-011,R8,"S-02,S-03,H14,H15",Heat insulated,closed tiles initial temperature gradient,step and refine/coarsen,total energy conserved within tolerance,NOT RUN
+PHYS-012,R8,"S-02,S-03,H14,H15",Heat constant,uniform temperature,step,unchanged,NOT RUN
+FLUID-001,F1-F7,"W-01,W-02,W-03,W-04",Exact volume,4cm cube with 1cm solid slice,count open volume,48cm³ open of64,NOT RUN
+FLUID-002,F1-F7,"W-01,W-02,W-03,W-04",Exact face,8cm face with blocked patches both sides,pairwise aperture,open iff both adjacent cells open,NOT RUN
+FLUID-003,F1-F7,"W-01,W-02,W-03,W-04",Coarse fine face,one 8cm face adjacent four 4cm faces,aggregate aperture and flux,sum fine equals coarse,NOT RUN
+FLUID-004,F1-F7,"W-01,W-02,W-03,W-04",Thin interior wall,16cm cell with 1cm wall at x=7,portal graph,two disconnected open components,NOT RUN
+FLUID-005,F1-F7,"W-01,W-02,W-03,W-04",Sealed leakage,same wall under pressure difference,step 1000 ticks,zero cross-wall flux,NOT RUN
+FLUID-006,F1-F7,"W-01,W-02,W-03,W-04",One cm aperture,wall with 1cm hole,refine and flow,"connected only at hole, reference convergence",NOT RUN
+FLUID-007,F1-F7,"W-01,W-02,W-03,W-04",Diagonal cavities,open voxels touch corner only,build graph,no face connection,NOT RUN
+FLUID-008,F1-F7,"W-01,W-02,W-03,W-04",Tiny sliver,alpha=1/4096 and open face,CFL and stabilization,"stable dt/positivity, no topology leak",NOT RUN
+FLUID-009,F1-F7,"W-01,W-02,W-03,W-04",Closed cell,solid count equals volume,build pressure graph,excluded no divide by zero,NOT RUN
+FLUID-010,F1-F7,"W-01,W-02,W-03,W-04",Pressure two cell,"one shared face, initial flux",project,equal opposite flux and residual gate,NOT RUN
+FLUID-011,F1-F7,"W-01,W-02,W-03,W-04",Disconnected pressure,two sealed pools,solve,"separate gauges, compatible RHS",NOT RUN
+FLUID-012,F1-F7,"W-01,W-02,W-03,W-04",Hydrostatic rest,tank 1m deep,simulate10s,"pressure gradient, max speed gate, mass exact",NOT RUN
+FLUID-013,F1-F7,"W-01,W-02,W-03,W-04",Dam break,fixed small/medium reference,simulate same physical time,interface and velocity error vs fine reference,NOT RUN
+FLUID-014,F1-F7,"W-01,W-02,W-03,W-04",Transport capacity,nearly full receiver,apply fluxes,no negative amount or capacity overflow,NOT RUN
+FLUID-015,F1-F7,"W-01,W-02,W-03,W-04",Refine split,one leaf with 1234567nL,split into8,sum exact and bounds respected,NOT RUN
+FLUID-016,F1-F7,"W-01,W-02,W-03,W-04",Repeated merge,10000 refine/coarsen cycles,compare ledger,zero integer discrepancy,NOT RUN
+FLUID-017,F1-F7,"W-01,W-02,W-03,W-04",PLIC plane,half-filled empty leaf,reconstruct interface,target volume within solver tolerance,NOT RUN
+FLUID-018,F1-F7,"W-01,W-02,W-03,W-04",PLIC cut geometry,leaf partially blocked,reconstruct plane,volume over open region matches target,NOT RUN
+FLUID-019,F1-F7,"W-01,W-02,W-03,W-04",Source,rate1L/s for10s,step with variable dt,10L accounted within rounding policy,NOT RUN
+FLUID-020,F1-F7,"W-01,W-02,W-03,W-04",Drain,finite tank and high drain rate,drain until empty,no negative mass; correct sink,NOT RUN
+FLUID-021,F1-F7,"W-01,W-02,W-03,W-04",Place submerged solid,1cm cube placed in open pool,prepare/commit,1mL displaced to connected capacity,NOT RUN
+FLUID-022,F1-F7,"W-01,W-02,W-03,W-04",Sealed placement,full sealed cavity no free capacity,prepare solid placement,reject atomically; no lost water,NOT RUN
+FLUID-023,F1-F7,"W-01,W-02,W-03,W-04",Remove solid,remove wall from filled region,wake and step,no spontaneous volume creation,NOT RUN
+FLUID-024,F1-F7,"W-01,W-02,W-03,W-04",Piston,moving solid reduces chamber volume,swept coupling,displaced volume equals outflow or explicit pressure policy,NOT RUN
+FLUID-025,F1-F7,"W-01,W-02,W-03,W-04",Floating cube,known submerged volume,force evaluation,rho g V within tolerance,NOT RUN
+FLUID-026,F1-F7,"W-01,W-02,W-03,W-04",Dormant wake,lake body with local perturbation,activate patch,single owner and mass conserved,NOT RUN
+FLUID-027,F1-F7,"W-01,W-02,W-03,W-04",Dormant sleep,settled pool,return to body,exact mass and disconnected bodies separate,NOT RUN
+FLUID-028,F1-F7,"W-01,W-02,W-03,W-04",Park restore,fluid moves past loaded boundary,park then restore,no duplication/loss; boundary flux explicit,NOT RUN
+FLUID-029,F1-F7,"W-01,W-02,W-03,W-04",Solver convergence,manufactured pressure field,mesh and dt sweeps,residual and error trend reported,NOT RUN
+FLUID-030,F1-F7,"W-01,W-02,W-03,W-04",GPU adaptation,moving free surface,refine/coarsen on GPU,"balance and conservative transfers, CPU comparison",NOT RUN
+FLUID-031,F1-F7,"W-01,W-02,W-03,W-04",GPU performance,reported 1600 and77k faces,exclusive benchmark complete steps,actual wall/GPU times and simulated throughput reported,NOT RUN
+FLUID-032,F1-F7,"W-01,W-02,W-03,W-04",Combined load,B13 scene,render and fluid,frame p99 and real-time throughput target evaluated,NOT RUN
+FLUID-033,F1-F7,"W-01,W-02,W-03,W-04",Pipe regime,laminar tube known rho mu dp,subgrid solve,Q analytic within agreed tolerance,NOT RUN
+SAVE-001,R9,"P-01,N-01,G-03",Roundtrip,edited procedural region and object,save load,canonical geometry hash exact,NOT RUN
+SAVE-002,R9,"P-01,N-01,G-03",Journal crash,interrupt before manifest commit,recover,last valid complete transaction,NOT RUN
+SAVE-003,R9,"P-01,N-01,G-03",Truncation,partial record,load,bounded error and previous checkpoint retained,NOT RUN
+SAVE-004,R9,"P-01,N-01,G-03",Corrupt checksum,flip payload byte,load,reject record,NOT RUN
+SAVE-005,R9,"P-01,N-01,G-03",Decompression bomb,declared huge expansion,parse,reject before alloc,NOT RUN
+SAVE-006,R9,"P-01,N-01,G-03",Generator mismatch,unknown generator hash,load,explicit incompatibility,NOT RUN
+SAVE-007,R9,"P-01,N-01,G-03",Canonical order,different allocation/order same content,save/hash,logical hash equal,NOT RUN
+SAVE-008,R9,"P-01,N-01,G-03",Duplicate command,same client txn twice,server apply,exactly once,NOT RUN
+SAVE-009,R9,"P-01,N-01,G-03",Reordered delta,revision3 arrives before2,client apply,buffer/resync; no incorrect state,NOT RUN
+SAVE-010,R9,"P-01,N-01,G-03",Malicious edit,huge bounds or invalid material,server validate,reject before expensive work,NOT RUN
+SAVE-011,R9,"P-01,N-01,G-03",Reconnect,client missing multiple revisions,resync,authoritative hash equal,NOT RUN
+SAVE-012,R9,"P-01,N-01,G-03",GPU fluid replay,different GPU implementations,load checkpoints,"geometry exact, fluid checkpoint defined tolerance",NOT RUN
+PERF-001,R10/R11,"E-01,R-05",Flat plane,B01,5 warm runs,frame distribution and allocated bytes recorded,NOT RUN
+PERF-002,R10/R11,"E-01,R-05",Forest,B03,same ray workload across backends,quality and performance Pareto comparison,NOT RUN
+PERF-003,R10/R11,"E-01,R-05",Checkerboard,B05,memory pressure,no OOM corruption and explicit fallback,NOT RUN
+PERF-004,R10/R11,"E-01,R-05",Flight,B02/B08,fixed timeline cold/warm,page latency and fallback rate,NOT RUN
+PERF-005,R10/R11,"E-01,R-05",Churn,B06 ten-minute loop,edit repeatedly,bounded memory and p99 latency,NOT RUN
+PERF-006,R10/R11,"E-01,R-05",Optional hardware,unsupported ray query adapter,start renderer,software fallback works,NOT RUN
+PERF-007,R10/R11,"E-01,R-05",Combined preset,B13 1080p,run defined quality,"16.67ms p95 target assessed, no fabricated pass",NOT RUN

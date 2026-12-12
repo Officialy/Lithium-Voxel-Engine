@@ -10,6 +10,55 @@ Equations, pseudocode and
 proofs are on [traversal-math.md](traversal-math.md). The data being walked
 is described in [world-model.md](world-model.md).
 
+## Experimental centimetre query
+
+The independent `lithium-core/src/cm_ray.rs` query operates on experimental
+`cm_tree::TreeSnapshot`, with a split centimetre origin and half-open
+displacement segment. It skips known uniform air, returns explicit unknown
+and work-budget outcomes, and reports first non-air geometry. Its cell and
+entry-face choices use exact represented-value comparisons.
+
+The separate `lithium-render/src/cm_gpu` owner uploads a bounded immutable
+export and queries `cm_snapshot.wgsl` / `cm_trace.wgsl`. Its strict input
+subset uses quarter-cell origins, integer displacements and at most two
+512 cm roots per axis. Unknown data, exhausted work and malformed inputs
+remain explicit outcomes. General camera inputs are not rounded into this
+subset. See [the CPU contract](../1cm-ray-traversal.md) and
+[GPU API, bounds and validation](../1cm-gpu-snapshot.md).
+
+The separate `cm_trace_q12.wgsl` module accepts exact 1/4096 cm ray ticks
+over the same cells and window. `cm_camera::PerspectiveQ12` supplies
+perspective inputs with explicit nearest-even quantization; its samples
+include the identical reconstructed CPU ray and rounding differences.
+Neither strict GPU adapter silently rounds. Two-word integer products
+preserve exact crossing order without optional 64-bit shader features.
+See [the camera and Q12 contract](../1cm-perspective.md).
+
+Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
+child references, leaves and canonical payload bytes. Each synchronous
+N-query batch uses three 48N-byte GPU buffers plus its host result vector;
+caller export/packing limits and actual device buffer limits are checked.
+`Q12Batch` instead owns two `48 * capacity` byte buffers and records into a
+caller-owned encoder. Its exact active binding ranges keep unused capacity
+outside the shader's `arrayLength`; changing count rebinds, while explicit
+growth replaces storage. Retained receipts identify the actual immutable
+snapshot buffer, not only its registry/revision values.
+
+A separate diagnostic conversion consumes those hits directly on the GPU,
+writing RGBA8 color and R32Uint status/face textures at eight bytes per
+pixel, plus a 1,024-byte palette. All active pixels receive a result,
+including initial and multi-face hits, pending data, exhausted budgets and
+invalid inputs. Fixed-size recording performs no application-owned
+allocation, readback or completion wait. Submit before reusing a batch's
+upload; use independent batches for multiple views in one submission.
+Callers explicitly invalidate packets, tracing and display conversion when
+their respective inputs change, and rebind diagnostics after batch growth.
+See [the reusable GPU frame contract](../1cm-gpu-frame.md).
+
+The prototype remains separate from the application's frame loop. No
+target-device per-frame cost follows from these APIs or software execution.
+The remainder of this page describes the active legacy tracer.
+
 ## Contents
 
 1. [Where it sits](#1-where-it-sits)

@@ -1,0 +1,106 @@
+//! Isolated centimetre snapshot upload and exact bounded compute queries.
+//!
+//! This prototype is separate from the active legacy renderer. Its integer
+//! tracers accept either quarter-centimetre origins/integer displacements
+//! or 1/4096 cm ticks in a window of at most two 512 cm regions per axis.
+//! Checked adapters never silently round arbitrary rays. CPU metadata stays attached to
+//! each owned upload; registry plus revision is not a global cache identity.
+
+mod batch;
+mod diagnostic;
+mod dispatch;
+mod layout;
+mod q12;
+mod snapshot;
+
+#[cfg(test)]
+mod batch_tests;
+#[cfg(test)]
+mod frame_tests;
+#[cfg(test)]
+mod gpu_tests;
+#[cfg(test)]
+mod q12_tests;
+#[cfg(test)]
+mod tests;
+
+pub use batch::{Q12Batch, Q12TraceReceipt};
+pub use diagnostic::{
+    CmDiagnostic, DIAGNOSTIC_COLOR_FORMAT, DIAGNOSTIC_FACE_MASK, DIAGNOSTIC_FACE_SHIFT,
+    DIAGNOSTIC_INITIAL, DIAGNOSTIC_MALFORMED, DIAGNOSTIC_MULTI, DIAGNOSTIC_STATUS_FORMAT,
+    DIAGNOSTIC_STATUS_MASK, DIAGNOSTIC_UNKNOWN_STATUS, DiagnosticError, DiagnosticPalette,
+    DiagnosticPixel, diagnostic_pixel, diagnostic_shader_source,
+};
+pub use dispatch::SnapshotGpu;
+pub use layout::{CmHit, CmRay, CmStatus};
+pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
+pub use snapshot::PackedSnapshot;
+
+/// V1 buffer marker; twin of `CM_GPU_MAGIC` in `cm_snapshot.wgsl`.
+pub const SNAPSHOT_MAGIC: u32 = 0x434d_3634;
+/// Independent GPU wire version, not the compressed-leaf codec version.
+pub const SNAPSHOT_VERSION: u32 = 1;
+/// Number of u32 header words before the x-fast root table.
+pub const HEADER_WORDS: usize = 16;
+
+/// Failures during admission, recording, or explicit query readback.
+#[derive(Debug, thiserror::Error)]
+pub enum CmGpuError {
+    /// The bounded integer tracer needs one or two complete roots per axis.
+    #[error("centimetre GPU windows require one or two roots per axis")]
+    Window,
+    /// The caller's word allowance would be exceeded.
+    #[error("centimetre snapshot word budget exhausted")]
+    WordBudget,
+    /// An index, byte size or count does not fit its wire representation.
+    #[error("centimetre GPU index or size overflow")]
+    Overflow,
+    /// A fallible host-vector reservation failed.
+    #[error("centimetre GPU host allocation failed")]
+    Allocation,
+    /// The exact CPU ray is outside this deliberately restricted GPU input.
+    #[error(
+        "ray requires a quarter-cell origin and a contained, nonzero integer displacement of at most 1024 cm per axis"
+    )]
+    Ray,
+    /// The exact CPU ray is not a contained nonzero Q12 segment.
+    #[error(
+        "ray requires exact 1/4096 cm ticks and a contained, nonzero displacement of at most 1024 cm per axis"
+    )]
+    RayQ12,
+    /// Active queries must be nonzero and fit the explicitly reserved capacity.
+    #[error(
+        "centimetre GPU active count must be nonzero, fit capacity, and match supplied packets"
+    )]
+    BatchCount,
+    /// A new buffer, larger active range, or changed window needs fresh packets.
+    #[error("centimetre GPU batch has no uploaded packets for its active range and window")]
+    BatchUninitialized,
+    /// A storage buffer or dispatch would exceed an actual device limit.
+    #[error("centimetre GPU batch exceeds device limits: {0}")]
+    DeviceLimit(&'static str),
+    /// WGSL/pipeline validation or driver compilation failed.
+    #[error(transparent)]
+    Shader(#[from] crate::ShaderError),
+    /// Polling or mapping query results failed.
+    #[error("centimetre GPU readback failed: {0}")]
+    Readback(String),
+}
+
+/// The exact source used for both headless validation and GPU pipelines.
+/// Scale literals come from the core authority, without legacy includes.
+pub fn shader_source() -> String {
+    let mut source = lithium_core::cm_scale::wgsl_constants();
+    source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
+    source.push_str(include_str!("../shaders/cm_trace.wgsl"));
+    source
+}
+
+/// The Q12 query module, composed separately because its input binding has
+/// a distinct ray type. It shares the V1 snapshot decoder and `CmHit` ABI.
+pub fn shader_source_q12() -> String {
+    let mut source = lithium_core::cm_scale::wgsl_constants();
+    source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
+    source.push_str(include_str!("../shaders/cm_trace_q12.wgsl"));
+    source
+}

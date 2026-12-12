@@ -9,6 +9,54 @@ Paths are relative to the repository root. `trace.wgsl` and `beam.wgsl`
 are in `crates/lithium-render/shaders/`, `raycast.rs` is
 `crates/lithium-core/src/raycast.rs`.
 
+## Experimental centimetre reference
+
+The separate `cm_ray` implementation uses a split integer cell and
+binary64 fractional centimetres, with a displacement segment parameter
+in `[0,1)`. For each moving axis it represents the distance to an integer
+plane as an exact dyadic numerator. Comparing two crossing times uses
+cross-products with the represented displacement significands and separate
+exponents. Exact equality advances every tied axis; no epsilon merges
+nearby crossings. Integer binary searches establish cell ownership after
+uniform-subtree skips. Only the reported Euclidean metre distance uses
+floating division and a norm. [The numerical contract and fixed-array
+bounds](../1cm-ray-traversal.md#traversal-and-numerical-decisions) describe
+this CPU reference.
+
+The isolated centimetre WGSL tracer accepts integer displacement `d` and
+quarter origin fraction `q`. A positive crossing at integer plane `p` from
+cell `c` has time `(4*(p-c)-q)/(4*abs(d))`; the negative direction uses
+`(4*(c-p)+q)/(4*abs(d))`. All planes and segments are confined to a
+region-aligned window at most 1,024 cm wide, so numerator and denominator
+are at most 4,096 and cross-products at most 2^24. Integer comparisons,
+all-axis tie advancement and bounded plane binary searches determine
+ownership without an epsilon. The adapter rejects unsupported CPU rays.
+See [the full GPU contract](../1cm-gpu-snapshot.md#exact-restricted-ray-contract).
+
+The Q12 shader uses `Q=4096`, fractional ticks `f` and displacement ticks
+`d`. The positive event is `(Q*(p-c)-f)/abs(d)`; negative travel uses
+`(Q*(c-p)+f)/abs(d)`. Terms are bounded by `2^22` and products by `2^44`.
+Two 16-bit limbs per u32 produce exact `(low32,high32)` products for
+lexicographic comparison. Its visit guard is
+`4 + sum(ceil(abs(d_axis)/Q)) <= 3076`. The host camera rounds once,
+nearest ties to even, then constructs the identical CPU dyadic segment.
+These operations refine ray coordinates, not cell size. See
+[the full proof and quantization bounds](../1cm-perspective.md).
+
+Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
+input/hit buffer, so rounded-up 64-lane dispatches retain the same active
+array bounds as synchronous queries. It does not change ray arithmetic.
+Diagnostic conversion uses integer palette factors and preserves signed
+entry-face flags in a separate status texture. Zero faces mark an initial
+hit; multiple faces retain their edge/corner classification. Neither case
+is silently converted into a unique unit geometry normal. The display
+mapping is independent of exact cell ownership and rational time; see
+[the GPU frame contract](../1cm-gpu-frame.md).
+
+These experimental modules remain separate from the active legacy WGSL
+tracer documented below. Its inverse-projection direction reconstruction
+is not the authoritative direction of a host-quantized Q12 packet.
+
 ## Notation
 
 | Symbol | Meaning | Code |

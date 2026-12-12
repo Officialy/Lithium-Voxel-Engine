@@ -1,0 +1,63 @@
+model,assumptions,value,unit
+dense_volume,h=0.0625m cube=1m,4096,bytes at 1 B/voxel
+dense_volume,h=0.0625m cube=4m,262144,bytes at 1 B/voxel
+dense_volume,h=0.0625m cube=10m,4096000,bytes at 1 B/voxel
+dense_volume,h=0.0625m cube=100m,4096000000,bytes at 1 B/voxel
+dense_volume,h=0.0625m cube=192m,28991029248,bytes at 1 B/voxel
+clipmap_reach,h=0.0625m lod=0 N=31,60.0,m
+clipmap_reach,h=0.0625m lod=1 N=31,120.0,m
+clipmap_reach,h=0.0625m lod=2 N=31,240.0,m
+clipmap_reach,h=0.0625m lod=3 N=31,480.0,m
+clipmap_reach,h=0.0625m lod=4 N=31,960.0,m
+clipmap_reach,h=0.0625m lod=5 N=31,1920.0,m
+clipmap_reach,h=0.0625m lod=6 N=31,3840.0,m
+clipmap_reach,h=0.0625m lod=7 N=31,7680.0,m
+clipmap_reach,h=0.0625m lod=8 N=31,15360.0,m
+clipmap_reach,h=0.0625m lod=9 N=31,30720.0,m
+clipmap_reach,h=0.0625m lod=10 N=31,61440.0,m
+clipmap_reach,h=0.0625m lod=11 N=31,122880.0,m
+one_pixel_distance,h=0.0625m H=1080 FOVy=60,58.45671475544961,m
+one_pixel_distance,h=0.0625m H=1440 FOVy=60,77.94228634059948,m
+one_pixel_distance,h=0.0625m H=2160 FOVy=60,116.91342951089922,m
+dense_volume,h=0.01m cube=1m,1000000,bytes at 1 B/voxel
+dense_volume,h=0.01m cube=4m,64000000,bytes at 1 B/voxel
+dense_volume,h=0.01m cube=10m,1000000000,bytes at 1 B/voxel
+dense_volume,h=0.01m cube=100m,1000000000000,bytes at 1 B/voxel
+dense_volume,h=0.01m cube=192m,7077888000000,bytes at 1 B/voxel
+clipmap_reach,h=0.01m lod=0 N=31,9.6,m
+clipmap_reach,h=0.01m lod=1 N=31,19.2,m
+clipmap_reach,h=0.01m lod=2 N=31,38.4,m
+clipmap_reach,h=0.01m lod=3 N=31,76.8,m
+clipmap_reach,h=0.01m lod=4 N=31,153.6,m
+clipmap_reach,h=0.01m lod=5 N=31,307.2,m
+clipmap_reach,h=0.01m lod=6 N=31,614.4,m
+clipmap_reach,h=0.01m lod=7 N=31,1228.8,m
+clipmap_reach,h=0.01m lod=8 N=31,2457.6,m
+clipmap_reach,h=0.01m lod=9 N=31,4915.2,m
+clipmap_reach,h=0.01m lod=10 N=31,9830.4,m
+clipmap_reach,h=0.01m lod=11 N=31,19660.8,m
+one_pixel_distance,h=0.01m H=1080 FOVy=60,9.353074360871938,m
+one_pixel_distance,h=0.01m H=1440 FOVy=60,12.470765814495918,m
+one_pixel_distance,h=0.01m H=2160 FOVy=60,18.706148721743876,m
+flat_surface_payload,120x120m 8cm bricks 68B each,153000000,bytes excluding overhead
+flat_surface_payload,120x120m 8cm bricks 128B each,288000000,bytes excluding overhead
+flat_surface_payload,120x120m 8cm bricks 132B each,297000000,bytes excluding overhead
+flat_surface_payload,120x120m 8cm bricks 272B each,612000000,bytes excluding overhead
+flat_surface_payload,120x120m 8cm bricks 512B each,1152000000,bytes excluding overhead
+flat_surface_payload,120x120m 8cm bricks 576B each,1296000000,bytes excluding overhead
+fluid_cells,dx=0.01m,999999.9999999999,cells per m3 (ideal dense)
+advective_cfl,dx=0.01m C=.5 speed=2m/s,0.0025,s (simplified)
+fluid_cells,dx=0.02m,124999.99999999999,cells per m3 (ideal dense)
+advective_cfl,dx=0.02m C=.5 speed=2m/s,0.005,s (simplified)
+fluid_cells,dx=0.04m,15624.999999999998,cells per m3 (ideal dense)
+advective_cfl,dx=0.04m C=.5 speed=2m/s,0.01,s (simplified)
+fluid_cells,dx=0.08m,1953.1249999999998,cells per m3 (ideal dense)
+advective_cfl,dx=0.08m C=.5 speed=2m/s,0.02,s (simplified)
+fluid_cells,dx=0.16m,244.14062499999997,cells per m3 (ideal dense)
+advective_cfl,dx=0.16m C=.5 speed=2m/s,0.04,s (simplified)
+fluid_cells,dx=0.32m,30.517578124999996,cells per m3 (ideal dense)
+advective_cfl,dx=0.32m C=.5 speed=2m/s,0.08,s (simplified)
+fluid_cells,dx=0.64m,3.8146972656249996,cells per m3 (ideal dense)
+advective_cfl,dx=0.64m C=.5 speed=2m/s,0.16,s (simplified)
+fluid_cells,dx=1.28m,0.47683715820312494,cells per m3 (ideal dense)
+advective_cfl,dx=1.28m C=.5 speed=2m/s,0.32,s (simplified)

@@ -15,3 +15,28 @@ This page lists the rest.
 | [WORLD_SEED.md](WORLD_SEED.md) | You need to reproduce a world, check the reference seed, or run the standard benchmark cameras |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | You want to send a change: how to build, test and open a pull request |
 | [../AGENTS.md](../AGENTS.md) | You are about to commit: code rules, verification commands, determinism, shader and Metal compatibility rules |
+
+## Centimetre hard fork
+
+See [R0 preparation and import status](1cm-fork-preparation.md), the [design charter](project-bible/architecture/00-charter.md), and the [delivery roadmap](project-bible/planning/16-roadmap.md). The project bible describes proposed changes; the existing system documentation describes the current engine.
+
+Implemented CPU candidates: [coordinates](1cm-coordinate-foundation.md),
+[physical units](1cm-units-and-scale.md), [leaf codec](1cm-leaf-codec.md),
+[leaf sharing](1cm-leaf-store.md), [Tree64 geometry](1cm-tree.md) and
+[exact ray traversal](1cm-ray-traversal.md). The
+[CPU review checkpoint](1cm-review-checkpoint.md) records that stage's
+validation. The next implemented slice adds
+[bounded snapshot export and GPU queries](1cm-gpu-snapshot.md); the active
+runtime migration gates remain open. Its
+[GPU checkpoint](1cm-gpu-checkpoint.md) records the executed parity,
+malformed-input and visible-fixture evidence.
+The next implemented slice adds an explicitly quantized
+[perspective camera and exact Q12 GPU traversal](1cm-perspective.md).
+Its [executed checkpoint](1cm-perspective-checkpoint.md) records local and
+hosted validation. The [GPU frame contract](1cm-gpu-frame.md) describes
+reusable Q12 recording and diagnostic textures that stay on the GPU,
+separate from the application's frame loop. The
+[frame source audit](1cm-frame-next-slice.md) records the ownership and
+integration decisions behind that slice. Current work, pending checks and
+the next session's concrete tasks live in
+[next steps and session handoff](1cm-next-steps.md).
