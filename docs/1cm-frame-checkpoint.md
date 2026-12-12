@@ -17,8 +17,13 @@ The earlier orthographic and perspective images remain byte-identical.
 
 This work continues from `69158df`, whose preceding perspective
 implementation/checkpoint remains in [the prior evidence](1cm-perspective-checkpoint.md).
-The full local gate passed. The implementation commit and hosted run will
-be pinned after publication; hosted validation is pending at this writing.
+Implementation: [`e8206d7`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e8206d7474a98f4131c09a1d987af7e76e37ba31),
+source tree `a82f517c3457df4c0406edc78c1d1913b7842e8f`. The full local
+gate and [hosted run 48907846491](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48907846491)
+passed. The hosted run completed at 01:02:55 UTC on 12 December 2026;
+both completed job logs identify that exact checkout. The subsequent
+close-out changes only this evidence and the next-steps handoff, not the
+validated implementation.
 
 ## Executed local checks
 
@@ -63,6 +68,32 @@ The existing six GPU suites also passed: 10,873 strict CPU/GPU ray cases,
 corrupted-snapshot fixtures. Their trace shaders and numerical comparisons
 are unchanged by this slice. The only existing test-helper change exposes
 the Q12 comparison function to the new sibling test module.
+
+## Hosted verification
+
+The push workflow checked implementation commit `e8206d7474a98f4131c09a1d987af7e76e37ba31`.
+Both completed job logs were inspected; every workflow step passed.
+
+| Job | Executed result |
+|---|---|
+| [Standalone, job `150415288574`](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48907846491/job/150415288574) | Passed: 61 foundation tests and both existing synthetic microbenchmarks |
+| [Integrated, job `150415290478`](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48907846491/job/150415290478) | Passed: formatting, Clippy, 1,704 workspace tests / 0 failed / 87 ignored, separate default-pack repeat, 9 software-Vulkan suites, all three captures and 55 Metal translation/pattern jobs |
+
+The integrated log contains the same 83 workspace summaries and separate
+default-pack repeat as the local run. The new GPU suites report 382 trace
+records and 1,144 color/status pairs. The final frame capture reports
+153,600 exact CPU hit comparisons and color/status matches. Its printed
+SHA-256 and the prior perspective SHA-256 exactly match the local values
+below; the pinned orthographic SHA-256 check also passed. Thus all three
+captures match across the two executed software-device environments.
+
+The hosted runner used Ubuntu 26.04.1 and Rust/Cargo 1.100.1. GPU execution
+selected CPU llvmpipe with LLVM 22.1.2 and Mesa
+`26.2.4-1ubuntu1~26.04.1`; the three reported device limits match the local
+values below. No workspace compiler or Clippy warnings occurred. The log
+also contains a Naga installation PATH reminder (the next command sets
+that PATH) and an existing checkout-action Node.js deprecation warning;
+neither prevented its following checks from passing.
 
 ## Executed image evidence
 
@@ -112,6 +143,6 @@ The application's primary renderer remains the legacy 16-cells/metre
 path. Interactive input, presentation, shared surface reconstruction for
 lighting, streaming and the runtime scale migration remain separate work.
 
-The next implementation and its acceptance criteria belong in the
-[session handoff](1cm-next-steps.md), which must be updated when this
-session's hosted gate finishes.
+The completed session and the next implementation's acceptance criteria
+are recorded in the [session handoff](1cm-next-steps.md). The existing
+pull request remains in draft while the runtime migration is unfinished.

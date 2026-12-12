@@ -10,26 +10,38 @@ later session can continue from the actual implementation boundary.
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Starting checkpoint for this slice | `69158df`, following the Q12 perspective implementation |
-| Current local evidence | [GPU frame checkpoint](1cm-frame-checkpoint.md) |
+| Implementation | [`e8206d7`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e8206d7474a98f4131c09a1d987af7e76e37ba31), published to the existing draft PR |
+| Session completed | 12 December 2026 |
+| Execution evidence | [GPU frame checkpoint](1cm-frame-checkpoint.md) and [successful hosted run](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48907846491) |
 | Current work | Reusable bounded Q12 query batches and a GPU diagnostic image pass |
-| Current slice validation | Local gate passed: 1,704 workspace tests, 9 explicit GPU suites, 61 standalone tests, 55 Metal checks; hosted gate pending |
+| Current slice validation | Local and hosted gates passed: 1,704 workspace tests / 0 failed / 87 ignored, 9 explicit GPU suites, 61 standalone tests and 55 Metal checks; all three capture hashes match |
+| Remaining implementation changes | None; the close-out only updates the execution checkpoint and this handoff |
 | Source and acceptance plan | [Frame integration source audit](1cm-frame-next-slice.md) |
 
 The implemented boundary includes immutable centimetre snapshots, exact
 bounded GPU queries, explicit Q12 perspective sampling, reusable GPU query
-batches and diagnostic images, and checked offscreen captures. The application's primary renderer still uses the
-legacy world. The [perspective contract](1cm-perspective.md) describes the
+batches and diagnostic images, and checked offscreen captures. The
+application's primary renderer still uses the legacy world. The [perspective contract](1cm-perspective.md) describes the
 ray authority, rounding, bounds, and remaining integration boundaries.
 
-## Finish the current session
+## Completed this session
 
 The reusable batch, GPU diagnostic pass and GPU-composed preview are
-implemented. The new GPU ownership/reuse suites and full local gate passed. The hosted
-gate must finish before recording this session as complete. Pin
-the implementation commit, inspect the hosted logs, update the
-[execution checkpoint](1cm-frame-checkpoint.md), and keep the pull request
-in draft. This section is replaced with the completed state at close-out.
+implemented and published. The new ownership/reuse suites and full local
+and hosted gates passed. Both completed hosted logs identify `e8206d7`;
+the evidence-only close-out leaves that executable source unchanged.
+The two software-Vulkan environments produced identical frame,
+perspective and orthographic captures. The new preview checks all 153,600
+final hits and color/status pixels against the CPU oracles.
+
+The implementation contract records active-range admission, snapshot
+identity, retained queued resources, growth/rebinding and submission
+order. The repository agent guide now requires this handoff and a closing
+next-steps summary after every session. No current-slice gate remains
+pending. The [pull request](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1)
+remains in draft. Windows interaction, target-device performance and Apple
+runtime checks have not been executed; they remain separate acceptance
+work for the following milestones.
 
 ## Next session: an isolated interactive centimetre viewer
 
