@@ -149,3 +149,8 @@ spots only at grazing angles.
 ## Centimetre hard-fork preparation
 
 For 1 cm work, read [the R0 preparation checklist](docs/1cm-fork-preparation.md) and [project bible charter](docs/project-bible/architecture/00-charter.md), then follow the [roadmap](docs/project-bible/planning/16-roadmap.md) and [agent playbook](docs/project-bible/planning/18-agent-playbook.md). Existing architecture remains the source for current behaviour; the bible is the target design, not evidence of implemented functionality. Do not start density changes before completing the import and baseline gate. Preserve upstream attribution and license. Do not run GPU work without exclusive access or modify the independent VoxelFluids checkout without explicit authorization.
+
+End each work session by updating [the next-steps handoff](docs/1cm-next-steps.md)
+with the completed work, source revision, actual verification results,
+remaining limits and ordered next actions. Include the next steps in the
+closing response so the work can resume without reconstructing the session.

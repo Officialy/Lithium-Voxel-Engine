@@ -14,6 +14,8 @@ use lithium_core::cm_tree::{
 mod codecs;
 #[path = "gpu_tests/corruption.rs"]
 mod corruption;
+#[path = "gpu_tests/frame.rs"]
+mod frame;
 #[path = "gpu_tests/q12.rs"]
 mod q12;
 

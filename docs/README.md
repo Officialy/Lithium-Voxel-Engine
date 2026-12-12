@@ -33,5 +33,10 @@ malformed-input and visible-fixture evidence.
 The next implemented slice adds an explicitly quantized
 [perspective camera and exact Q12 GPU traversal](1cm-perspective.md).
 Its [executed checkpoint](1cm-perspective-checkpoint.md) records local and
-hosted validation. The [next frame audit](1cm-frame-next-slice.md) is a
-proposal for reusable GPU output, not implemented frame integration.
+hosted validation. The [GPU frame contract](1cm-gpu-frame.md) describes
+reusable Q12 recording and diagnostic textures that stay on the GPU,
+separate from the application's frame loop. The
+[frame source audit](1cm-frame-next-slice.md) records the ownership and
+integration decisions behind that slice. Current work, pending checks and
+the next session's concrete tasks live in
+[next steps and session handoff](1cm-next-steps.md).

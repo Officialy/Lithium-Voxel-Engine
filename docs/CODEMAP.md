@@ -588,9 +588,12 @@ in [the CPU review checkpoint](1cm-review-checkpoint.md) and
 ### 2.4 lithium-render (`crates/lithium-render/`)
 
 The isolated centimetre consumer does not replace `GpuWorld` or the active
-frame loop. Its two source modules combine generated core scale constants,
-a shared snapshot decoder and distinct ray shaders; see
-[the snapshot contract](1cm-gpu-snapshot.md) and [Q12 perspective contract](1cm-perspective.md).
+frame loop. Its trace modules combine generated core scale constants,
+a shared snapshot decoder and distinct ray shaders. A separate diagnostic
+module converts hit records into GPU color/status textures. See
+[the snapshot contract](1cm-gpu-snapshot.md),
+[Q12 perspective contract](1cm-perspective.md), and
+[reusable GPU frame contract](1cm-gpu-frame.md).
 
 | Experimental file | Responsibility | Key items |
 |---|---|---|
@@ -600,10 +603,14 @@ a shared snapshot decoder and distinct ray shaders; see
 | `src/cm_camera.rs` and `cm_camera/tests.rs` | Explicit perspective quantization and matching CPU reference | `PerspectiveQ12`, `PerspectiveSample`, `CameraRayError` |
 | `src/cm_gpu/snapshot.rs` | Capped contiguous GPU serialization | `PackedSnapshot` |
 | `src/cm_gpu/dispatch.rs` | Immutable upload, pipeline owner and bounded synchronous query/readback | `SnapshotGpu` |
-| `src/cm_gpu/tests.rs`, `q12_tests.rs` | Adapter-free packing, rejection and actual WGSL layout tests | Naga baseline validation |
+| `src/cm_gpu/batch.rs`, `batch_tests.rs` | Two reusable capacity buffers, exact active bindings, caller-owned recording and retained upload identity; admission bounds | `Q12Batch`, `Q12TraceReceipt`, `write_and_record`, `record_uploaded`, `set_count`, `grow`, `rebind_snapshot` |
+| `src/cm_gpu/diagnostic.rs`, `diagnostic_map.rs` | Reusable RGBA8/status textures, immutable display palette and integer reference mapping | `CmDiagnostic`, `DiagnosticPalette`, `DiagnosticPixel`, `diagnostic_pixel`, `diagnostic_shader_source` |
+| `src/cm_gpu/tests.rs`, `q12_tests.rs`, `frame_tests.rs` | Adapter-free packing, rejection, diagnostic mapping and actual WGSL layout tests | Naga baseline validation; byte/status reference cases |
 | `src/cm_gpu/gpu_tests.rs` and children | Ignored actual compute execution and CPU parity | Explicit Vulkan fallback, CPU-device requirement |
 | `examples/cm_snapshot_preview.rs` | Reproducible shader-traced centimetre fixture PNG | Software Vulkan only; explicit output path |
-| `examples/cm_perspective_preview.rs`, `examples/support/cm_preview.rs` | Two perspective views and shared fixture/device/coloring helpers | Every pixel compared against CPU; old orthographic camera retained |
+| `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
+| `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU diagnostics/composition and a separate explicit capture | No ordinary completion wait; final hit/color/status comparison |
+| `examples/support/cm_preview.rs`, `examples/support/cm_shade.rs` | Shared immutable fixture/software-device helper and original host reference shading | CPU geometry checks; CPU Vulkan requirement |
 
 | File | Responsibility | Key items |
 |---|---|---|
@@ -913,8 +920,14 @@ events for quarter-origin/integer-displacement segments. Both are composed
 after `cm_scale::wgsl_constants()` by `cm_gpu::shader_source`; neither uses
 legacy `common.wgsl`. `shader_source_q12` separately combines the same
 decoder with `cm_trace_q12.wgsl`, which defines `cm_trace_q12_main` and
-exact two-u32 products for Q12 event ordering. The Metal-check script
-composes both modules.
+exact two-u32 products for Q12 event ordering. Reusable batches bind exact
+active byte ranges to this same shader without changing traversal.
+`cm_diagnostic.wgsl` is standalone: it consumes `CmHit` records and an
+explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
+flags through `cm_diagnostic_main`. Its source is exposed by
+`diagnostic_shader_source`; it imports neither world nor tracing code.
+The Metal-check script composes both trace modules and includes the
+standalone diagnostic module.
 
 Shaders are assembled by `ShaderLoader::load` (`crates/lithium-render/src/shader.rs`).
 A line starting with `#include "file.wgsl"` is replaced by that file, recursively,

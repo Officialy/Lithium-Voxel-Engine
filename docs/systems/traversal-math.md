@@ -42,8 +42,20 @@ lexicographic comparison. Its visit guard is
 nearest ties to even, then constructs the identical CPU dyadic segment.
 These operations refine ray coordinates, not cell size. See
 [the full proof and quantization bounds](../1cm-perspective.md).
-Both experimental modules are separate from the active legacy WGSL
-tracer documented below.
+
+Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
+input/hit buffer, so rounded-up 64-lane dispatches retain the same active
+array bounds as synchronous queries. It does not change ray arithmetic.
+Diagnostic conversion uses integer palette factors and preserves signed
+entry-face flags in a separate status texture. Zero faces mark an initial
+hit; multiple faces retain their edge/corner classification. Neither case
+is silently converted into a unique unit geometry normal. The display
+mapping is independent of exact cell ownership and rational time; see
+[the GPU frame contract](../1cm-gpu-frame.md).
+
+These experimental modules remain separate from the active legacy WGSL
+tracer documented below. Its inverse-projection direction reconstruction
+is not the authoritative direction of a host-quantized Q12 packet.
 
 ## Notation
 

@@ -35,7 +35,7 @@ fn cpu_ray(window: ExportWindow, input: CmRayQ12) -> ExactRay {
     .unwrap()
 }
 
-fn compare_q12(
+pub(super) fn compare_q12(
     snapshot: &TreeSnapshot,
     window: ExportWindow,
     input: CmRayQ12,

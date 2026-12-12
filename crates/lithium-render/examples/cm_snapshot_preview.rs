@@ -4,8 +4,11 @@
 
 #[path = "support/cm_preview.rs"]
 mod cm_preview;
+#[path = "support/cm_shade.rs"]
+mod cm_shade;
 
-use cm_preview::{Result, fixture, shade, software_device};
+use cm_preview::{Result, fixture, software_device};
+use cm_shade::shade;
 use image::{ImageFormat, Rgb, RgbImage};
 use lithium_core::centimetres::{RegionKey, WorldVoxel};
 use lithium_core::cm_ray::{ExactRay, RayOrigin};

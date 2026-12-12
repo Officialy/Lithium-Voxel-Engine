@@ -2978,6 +2978,39 @@ those ticks on the same immutable upload. Handle failed containment and
 query statuses explicitly; there is no automatic clipping or fallback to
 air. See [the numerical camera contract](../1cm-perspective.md).
 
+For reusable GPU output, `cm_gpu::Q12Batch::new` binds an exact immutable
+`SnapshotGpu` upload and reserves two `48 * capacity` byte buffers. An
+explicit active count controls both binding ranges. `write_and_record`
+uploads that many `CmRayQ12` records and appends traversal to the caller's
+encoder; `record_uploaded` reuses an already supplied prefix, for example
+after a same-window geometry update. `Q12TraceReceipt` retains the upload
+identity and metadata, but is not a GPU completion signal.
+
+`CmDiagnostic::new` binds the hit buffer, dimensions, an explicit
+`DiagnosticPalette` and a logical pixel allowance. Its `record` method
+converts a complete active image into RGBA8 and R32Uint status/face
+textures, consuming eight logical bytes per pixel plus a 1,024-byte
+palette. `diagnostic_pixel` is the host reference for that integer display
+mapping. Initial/multi-face hits and pending/budget/invalid results retain
+distinct diagnostics; display shading does not redefine geometry normals.
+
+Record tracing before conversion, then submit before uploading another
+view into the same batch. Independent batches support multiple views in
+one submission. Ordinary recording performs no application-owned
+allocation, readback or completion wait. Callers invalidate ray packets,
+tracing and image conversion when their inputs change. `set_count` changes
+the active ranges, while explicit `grow` replaces query storage and
+requires `CmDiagnostic::rebind_hits` plus fresh ray packets. A changed
+snapshot window also invalidates those packets. Diagnostic `resize` and
+`update_palette` replace resources explicitly, preserving resources held
+by already-recorded commands.
+
+This public surface is an isolated frame building block. It does not select
+an adapter, enter the application's render loop, translate the material
+registry into legacy lighting, or establish target-device performance.
+See [the GPU frame API and ownership contract](../1cm-gpu-frame.md) and
+[the current session handoff](../1cm-next-steps.md).
+
 ## Where to read next
 
 | If you want to | Read |

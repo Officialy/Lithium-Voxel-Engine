@@ -34,12 +34,29 @@ Neither strict GPU adapter silently rounds. Two-word integer products
 preserve exact crossing order without optional 64-bit shader features.
 See [the camera and Q12 contract](../1cm-perspective.md).
 
-The prototype has no frame-loop consumer or measured per-frame cost.
 Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
 child references, leaves and canonical payload bytes. Each synchronous
 N-query batch uses three 48N-byte GPU buffers plus its host result vector;
 caller export/packing limits and actual device buffer limits are checked.
-Reusable frame buffers and target-device timings remain integration work.
+`Q12Batch` instead owns two `48 * capacity` byte buffers and records into a
+caller-owned encoder. Its exact active binding ranges keep unused capacity
+outside the shader's `arrayLength`; changing count rebinds, while explicit
+growth replaces storage. Retained receipts identify the actual immutable
+snapshot buffer, not only its registry/revision values.
+
+A separate diagnostic conversion consumes those hits directly on the GPU,
+writing RGBA8 color and R32Uint status/face textures at eight bytes per
+pixel, plus a 1,024-byte palette. All active pixels receive a result,
+including initial and multi-face hits, pending data, exhausted budgets and
+invalid inputs. Fixed-size recording performs no application-owned
+allocation, readback or completion wait. Submit before reusing a batch's
+upload; use independent batches for multiple views in one submission.
+Callers explicitly invalidate packets, tracing and display conversion when
+their respective inputs change, and rebind diagnostics after batch growth.
+See [the reusable GPU frame contract](../1cm-gpu-frame.md).
+
+The prototype remains separate from the application's frame loop. No
+target-device per-frame cost follows from these APIs or software execution.
 The remainder of this page describes the active legacy tracer.
 
 ## Contents

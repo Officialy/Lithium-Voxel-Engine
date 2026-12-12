@@ -114,7 +114,8 @@ impl CmRay {
     }
 }
 
-/// Storage ABI twin of `CmHit` in `cm_trace.wgsl` and `cm_trace_q12.wgsl` (48 bytes).
+/// Storage ABI twin of `CmHit` in `cm_trace.wgsl`, `cm_trace_q12.wgsl`, and
+/// `cm_diagnostic.wgsl` (48 bytes).
 /// `t_num/t_den` is the exact segment parameter; it is not a metre distance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]

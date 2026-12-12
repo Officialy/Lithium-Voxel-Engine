@@ -164,13 +164,28 @@ two roots per axis. Lossless adapters reject off-lattice binary64 rays.
 `lithium-render::cm_camera::PerspectiveQ12` explicitly quantizes host
 pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
 Its separate shader uses exact two-u32 crossing products without optional
-64-bit features. It has no frame-loop consumer, persistence or
-collision-material policy. Synchronous query buffers serve validation and
-offscreen examples; frame integration, upload scheduling and target
-performance remain separate gates.
+64-bit features. Synchronous queries remain available for validation.
+`Q12Batch` records the same traversal into a caller-owned encoder using two
+`48 * capacity` byte buffers. Exact active binding ranges exclude unused
+capacity, and receipts retain the actual immutable upload association.
+The caller submits before another upload reuses that batch; independent
+batches can be recorded together. Explicit growth replaces the buffers,
+requiring downstream hit consumers to rebind.
+
+The separate diagnostic image pass keeps hits on the GPU and writes color
+and status/face textures at eight bytes per pixel, with an explicit
+1,024-byte RGBA palette. It preserves initial/multi-face and unavailable
+outcomes without inventing a geometry normal. Fixed-size recording has no
+application-owned allocation, readback or completion wait; palette and
+texture replacement are explicit. Callers track camera, snapshot and
+palette invalidation. This remains separate from the application's frame
+loop, persistence and collision-material policy. Target-device performance
+and a shared surface-position contract for legacy lighting remain later
+integration gates.
 See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
 and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
-[perspective numerical contract](docs/1cm-perspective.md).
+[perspective numerical contract](docs/1cm-perspective.md) and
+[reusable GPU frame contract](docs/1cm-gpu-frame.md).
 
 ### 3.1 Threads and the work pool
 

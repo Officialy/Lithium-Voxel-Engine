@@ -6,11 +6,17 @@
 //! Checked adapters never silently round arbitrary rays. CPU metadata stays attached to
 //! each owned upload; registry plus revision is not a global cache identity.
 
+mod batch;
+mod diagnostic;
 mod dispatch;
 mod layout;
 mod q12;
 mod snapshot;
 
+#[cfg(test)]
+mod batch_tests;
+#[cfg(test)]
+mod frame_tests;
 #[cfg(test)]
 mod gpu_tests;
 #[cfg(test)]
@@ -18,6 +24,13 @@ mod q12_tests;
 #[cfg(test)]
 mod tests;
 
+pub use batch::{Q12Batch, Q12TraceReceipt};
+pub use diagnostic::{
+    CmDiagnostic, DIAGNOSTIC_COLOR_FORMAT, DIAGNOSTIC_FACE_MASK, DIAGNOSTIC_FACE_SHIFT,
+    DIAGNOSTIC_INITIAL, DIAGNOSTIC_MALFORMED, DIAGNOSTIC_MULTI, DIAGNOSTIC_STATUS_FORMAT,
+    DIAGNOSTIC_STATUS_MASK, DIAGNOSTIC_UNKNOWN_STATUS, DiagnosticError, DiagnosticPalette,
+    DiagnosticPixel, diagnostic_pixel, diagnostic_shader_source,
+};
 pub use dispatch::SnapshotGpu;
 pub use layout::{CmHit, CmRay, CmStatus};
 pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
@@ -30,7 +43,7 @@ pub const SNAPSHOT_VERSION: u32 = 1;
 /// Number of u32 header words before the x-fast root table.
 pub const HEADER_WORDS: usize = 16;
 
-/// Failures before upload, pipeline creation, or synchronous query readback.
+/// Failures during admission, recording, or explicit query readback.
 #[derive(Debug, thiserror::Error)]
 pub enum CmGpuError {
     /// The bounded integer tracer needs one or two complete roots per axis.
@@ -55,6 +68,14 @@ pub enum CmGpuError {
         "ray requires exact 1/4096 cm ticks and a contained, nonzero displacement of at most 1024 cm per axis"
     )]
     RayQ12,
+    /// Active queries must be nonzero and fit the explicitly reserved capacity.
+    #[error(
+        "centimetre GPU active count must be nonzero, fit capacity, and match supplied packets"
+    )]
+    BatchCount,
+    /// A new buffer, larger active range, or changed window needs fresh packets.
+    #[error("centimetre GPU batch has no uploaded packets for its active range and window")]
+    BatchUninitialized,
     /// A storage buffer or dispatch would exceed an actual device limit.
     #[error("centimetre GPU batch exceeds device limits: {0}")]
     DeviceLimit(&'static str),

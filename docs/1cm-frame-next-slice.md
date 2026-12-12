@@ -1,7 +1,12 @@
 # Next bounded centimetre frame slice — source audit
 
-**Proposed work, not implemented frame integration.** This follows the
-[executed Q12 perspective path](1cm-perspective.md).
+**Historical proposal and source audit.** This followed the
+[executed Q12 perspective path](1cm-perspective.md). The bounded query and
+diagnostic-image portion now has an
+[implementation contract](1cm-gpu-frame.md) and
+[execution checkpoint](1cm-frame-checkpoint.md). The audit below preserves
+the rationale and acceptance criteria; it is not the current session
+handoff, which is [next steps](1cm-next-steps.md).
 
 ## Recommendation
 
@@ -167,6 +172,7 @@ lighting consumers.
    perspective/orthographic captures, and the usual workspace gate. No
    hardware performance claim follows from those checks.
 
-This is a design audit. The ownership APIs, image pass and acceptance
-tests above are proposed next work; they are not evidence of an
-implemented asynchronous renderer or target-device performance.
+This design audit alone is not execution evidence. Use the linked current
+contract and checkpoint for the implemented ownership APIs, image pass
+and actual acceptance results. Main-loop integration and target-device
+performance remain separate work.

@@ -4,14 +4,14 @@ use lithium_core::cm_tree::ExportWindow;
 use wgpu::util::DeviceExt;
 
 /// One owned immutable storage upload and its lookup/trace pipelines.
-/// Queries allocate bounded batches and synchronously read results back;
-/// this is a validation/prototype path, not an interactive frame scheduler.
+/// Synchronous queries serve validation; [`super::Q12Batch`] records reusable
+/// queries into a caller-owned encoder without reading results back.
 pub struct SnapshotGpu {
-    buffer: wgpu::Buffer,
-    layout: wgpu::BindGroupLayout,
+    pub(super) buffer: wgpu::Buffer,
+    pub(super) layout: wgpu::BindGroupLayout,
     lookup: wgpu::ComputePipeline,
     trace: wgpu::ComputePipeline,
-    trace_q12: wgpu::ComputePipeline,
+    pub(super) trace_q12: wgpu::ComputePipeline,
     window: ExportWindow,
     registry: RegistryKey,
     revision: u64,
