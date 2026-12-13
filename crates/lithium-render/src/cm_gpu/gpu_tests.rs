@@ -27,6 +27,10 @@ struct Software {
 }
 
 fn software() -> Software {
+    software_with_features(wgpu::Features::empty())
+}
+
+fn software_with_features(required_features: wgpu::Features) -> Software {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
     descriptor.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(descriptor);
@@ -43,7 +47,7 @@ fn software() -> Software {
     eprintln!("centimetre software Vulkan adapter: {info:?}");
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("centimetre software parity tests"),
-        required_features: wgpu::Features::empty(),
+        required_features,
         required_limits: wgpu::Limits::default(),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::MemoryUsage,

@@ -7,15 +7,35 @@ const RAY_BYTES: u64 = size_of::<CmRayQ12>() as u64;
 const HIT_BYTES: u64 = size_of::<CmHit>() as u64;
 const POINT_BYTES: u64 = size_of::<CmSurfacePoint>() as u64;
 
-/// Standalone WGSL source used by the surface pass and ABI checks.
+/// Native surface shader. The device must enable [`wgpu::Features::SHADER_INT64`].
 pub fn surface_shader_source() -> &'static str {
-    include_str!("../../shaders/cm_surface.wgsl")
+    concat!(
+        include_str!("../../shaders/cm_surface_int64.wgsl"),
+        include_str!("../../shaders/cm_surface.wgsl"),
+    )
+}
+
+// Module validation runs before pipeline specialization. Devices without
+// SHADER_INT64 must receive a module containing no 64-bit types.
+fn source_for(features: wgpu::Features) -> &'static str {
+    if features.contains(wgpu::Features::SHADER_INT64) {
+        surface_shader_source()
+    } else {
+        concat!(
+            include_str!("../../shaders/cm_surface_fallback.wgsl"),
+            include_str!("../../shaders/cm_surface.wgsl"),
+        )
+    }
 }
 
 /// Optional GPU consumer that records a trace and derives one local point
 /// per active query. Both passes use the same packet and hit storage.
 /// The trace receipt identifies the window and registry for the resulting
 /// records. Only hit records have a point, including initial and tied hits.
+///
+/// Request [`wgpu::Features::SHADER_INT64`] on supporting adapters. Creation
+/// chooses native 64-bit arithmetic when enabled and an exact 32-bit
+/// fallback otherwise. Both paths use identical storage layouts.
 ///
 /// Creation reserves 32 extra bytes per batch slot. Use the same device
 /// throughout. Rebind after changing the active count or growing the batch.
@@ -46,7 +66,7 @@ impl CmSurfacePass {
             });
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("cm surface"),
-                source: wgpu::ShaderSource::Wgsl(surface_shader_source().into()),
+                source: wgpu::ShaderSource::Wgsl(source_for(device.features()).into()),
             });
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("cm surface"),
@@ -251,16 +271,33 @@ mod tests {
     }
 
     #[test]
+    fn native_surface_requires_shader_int64_and_preserves_layouts() {
+        let source = source_for(wgpu::Features::SHADER_INT64 | wgpu::Features::TIMESTAMP_QUERY);
+        assert_eq!(source, surface_shader_source());
+        let module = validate_layouts(source, naga::valid::Capabilities::SHADER_INT64);
+        assert!(
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::empty(),
+            )
+            .validate(&module)
+            .is_err()
+        );
+    }
+
+    #[test]
     fn baseline_shader_has_matching_ray_hit_and_surface_layouts() {
-        let source = surface_shader_source();
+        let source = source_for(wgpu::Features::empty());
+        assert_eq!(source, source_for(wgpu::Features::TIMESTAMP_QUERY));
+        validate_layouts(source, naga::valid::Capabilities::empty());
+    }
+
+    fn validate_layouts(source: &str, capabilities: naga::valid::Capabilities) -> naga::Module {
         let module = naga::front::wgsl::parse_str(source)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string(source)));
-        naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::empty(),
-        )
-        .validate(&module)
-        .unwrap();
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities)
+            .validate(&module)
+            .unwrap();
         assert_eq!(module.entry_points.len(), 1);
         assert_eq!(module.entry_points[0].name, "cm_surface_main");
         assert_eq!(module.entry_points[0].workgroup_size, [64, 1, 1]);
@@ -300,5 +337,6 @@ mod tests {
                 "{name}"
             );
         }
+        module
     }
 }

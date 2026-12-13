@@ -57,7 +57,11 @@ The optional [surface pass](../1cm-surface.md) adds signed travel rounded
 to the nearest tick to the integer local start. For each displacement
 component `d` and hit time `n/k`, the rounded travel `s` satisfies
 `2 * abs(s*k - d*n) <= k`. At equality the residual has the sign of
-`d`. On a crossed plane the residual is exactly zero. Rounding another
+`d`. With `SHADER_INT64`, WGSL computes the unsigned magnitude as
+`(u64(abs(d))*u64(n) + u64(k/2)) / u64(k)` before restoring the sign.
+The numerator is below `2^44`. The 32-bit fallback reaches the same
+quotient using three base-512 digits. On a crossed plane the residual
+is exactly zero. Rounding another
 axis onto a plane does not add a face or change the hit cell.
 
 The [viewer](../1cm-viewer.md) stores local signed ticks `t`. The split

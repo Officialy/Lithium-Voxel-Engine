@@ -184,7 +184,11 @@ loop, persistence and collision-material policy.
 The optional [surface pass](docs/1cm-surface.md) pairs each trace with
 its actual Q12 packets to reconstruct window-local points. Each axis is
 within half a tick of the rational intersection. Exact cell ownership and
-time remain in `CmHit`. A point's material belongs to the registry of the
+time remain in `CmHit`. The frame preview requests `SHADER_INT64` when
+available. The pass widens the displacement product to `u64` before
+rounding and division. Devices without that feature use a separate
+baseline shader with the same bounded error and ABI.
+A point's material belongs to the registry of the
 recorded upload. The frame preview validates these records separately
 from the diagnostic image. Lighting, material translation and hardware
 performance remain open integration gates.

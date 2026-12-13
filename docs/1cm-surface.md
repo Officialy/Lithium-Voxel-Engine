@@ -31,8 +31,35 @@ neighbouring plane or even the upper window bound. Use the original
 48-byte `CmHit` for cell ownership, entry faces, probes and exact time.
 Never floor the rounded point to recover occupancy or infer extra faces.
 
-The CPU reference uses signed 64-bit products. The standalone WGSL module
-uses three base-512 digits for each displacement magnitude, processing
+The CPU reference uses signed 64-bit products. The native shader widens
+`abs(d)` and `n` to `u64` before multiplication, adds `floor(k/2)` and
+divides in `u64`. The checked bounds `abs(d) <= 2^22` and
+`0 <= n < k <= 2^22` keep the biased product below `2^44`. The quotient
+fits the original magnitude, so the shader narrows it to `i32` and
+restores the direction sign. This calculation uses no floating point,
+64-bit atomics or changes to the storage layout.
+
+## Device selection
+
+The frame preview requests `wgpu::Features::SHADER_INT64` when the CPU
+Vulkan adapter advertises it. For other callers, add the supported bit
+to the device descriptor's required features before requesting the device.
+
+```rust,ignore
+descriptor.required_features |= adapter.features() & wgpu::Features::SHADER_INT64;
+```
+
+`CmSurfacePass::new` checks the features **enabled on the device** once
+at creation. With the feature enabled it compiles `cm_surface_int64.wgsl`
+and the common `cm_surface.wgsl` together. `surface_shader_source()`
+returns this native module. If the feature is absent or disabled,
+`cm_surface_fallback.wgsl` supplies the arithmetic instead. Each module
+contains only one implementation, so a baseline validator never sees
+64-bit types. A native shader compilation failure is reported to the
+caller. The existing Q12 tracer, viewer and earlier previews keep their
+baseline feature requirements.
+
+The compatibility shader uses three base-512 digits per axis, processing
 the vector from its highest digit down. Start with zero quotient and
 remainder. For each digit `a`, compute
 
@@ -114,8 +141,16 @@ both views at final capture.
 cargo test --locked -p lithium-render --lib cm_gpu::surface
 # With an isolated CPU Vulkan ICD
 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
+# Require a CPU Vulkan adapter exposing SHADER_INT64
+LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
 cargo run --locked --release -p lithium-render --example cm_frame_preview -- target/cm-surface.png
 ```
+
+The first Vulkan run exercises the compatibility path. Setting
+`LITHIUM_CM_TEST_INT64` in the test process requires native execution
+and fails device creation on unsupported adapters. The frame preview
+selects automatically and prints the enabled feature. Hosted CI requires
+both parity runs and a native frame capture.
 
 The GPU tests compare the same rays to the CPU tree query, verify every
 output word against the host reference, then check the signed rational

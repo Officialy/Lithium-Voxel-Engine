@@ -1,5 +1,5 @@
 // Window-local point reconstruction from a matched Q12 trace.
-// Rust twins in cm_gpu. This standalone module has no legacy camera inputs.
+// Rust twins in cm_gpu. Compose with one cm_surface_travel implementation.
 const CM_SURFACE_TICKS: u32 = 4096u; // Q12_TICKS_PER_CM
 const CM_SURFACE_MAX: u32 = 1024u * CM_SURFACE_TICKS;
 const CM_SURFACE_HIT: u32 = 1u; // CmStatus::Hit
@@ -37,26 +37,6 @@ struct CmSurfacePoint {
 @group(0) @binding(0) var<storage, read> rays: array<CmRayQ12>;
 @group(0) @binding(1) var<storage, read> hits: array<CmHit>;
 @group(0) @binding(2) var<storage, read_write> points: array<CmSurfacePoint>;
-
-// Round |d| * n / den without a 44-bit intermediate. After each base-512
-// digit, prefix * n == quotient * den + remainder, with remainder < den.
-// The next dividend is at most (512 + 511) * (2^22 - 1) < 2^32.
-// The partial quotient may exceed 511, so its carry must be added.
-fn cm_surface_travel(d: vec3<i32>, n: u32, den: u32) -> vec3<i32> {
-    let magnitude = vec3<u32>(abs(d));
-    var quotient = vec3<u32>(0);
-    var remainder = vec3<u32>(0);
-    for (var shift = 18; shift >= 0; shift -= 9) {
-        let digit = (magnitude >> vec3<u32>(u32(shift))) & vec3<u32>(511u);
-        let dividend = remainder * 512u + digit * n;
-        let carry = dividend / vec3<u32>(den);
-        quotient = quotient * 512u + carry;
-        remainder = dividend - carry * den;
-    }
-    let round_up = remainder * 2u >= vec3<u32>(den);
-    let travel = vec3<i32>(quotient) + select(vec3<i32>(0), vec3<i32>(1), round_up);
-    return select(travel, -travel, d < vec3<i32>(0));
-}
 
 fn cm_surface_point(ray: CmRayQ12, hit: CmHit) -> CmSurfacePoint {
     let zero = vec3<i32>(0);

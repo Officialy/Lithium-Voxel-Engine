@@ -933,9 +933,11 @@ flags through `cm_diagnostic_main`. Its source is exposed by
 `diagnostic_shader_source`; it imports neither world nor tracing code.
 `cm_present.wgsl` reads that color texture for the windowed example.
 `cm_surface.wgsl` reads matched Q12 packets and hits and emits 32-byte
-point records through `cm_surface_main`. The Metal-check script composes
-both trace modules and includes the standalone surface, diagnostic and
-presentation modules.
+point records through `cm_surface_main`. Its arithmetic comes from
+`cm_surface_int64.wgsl` on devices with `SHADER_INT64` enabled and
+`cm_surface_fallback.wgsl` otherwise. The Metal-check script composes
+both surface variants and both trace modules and checks the standalone
+diagnostic and presentation modules.
 
 Shaders are assembled by `ShaderLoader::load` (`crates/lithium-render/src/shader.rs`).
 A line starting with `#include "file.wgsl"` is replaced by that file, recursively,

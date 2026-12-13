@@ -2993,7 +2993,10 @@ encoder; `record_uploaded` reuses an already supplied prefix, for example
 after a same-window geometry update. `Q12TraceReceipt` retains the upload
 identity and metadata, but is not a GPU completion signal.
 
-For [window-local surface points](../1cm-surface.md), create
+For [window-local surface points](../1cm-surface.md), request
+`wgpu::Features::SHADER_INT64` on supporting adapters before device
+creation. The pass selects native integer math when the device feature
+is enabled and a baseline module otherwise. Create
 `CmSurfacePass::new(device, &batch)` and record through its
 `write_and_record` or `record_uploaded` method. Each includes the trace.
 Bind `points_buffer()` for the active prefix in the next GPU pass. Use

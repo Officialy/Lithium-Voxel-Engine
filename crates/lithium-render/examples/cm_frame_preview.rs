@@ -217,7 +217,11 @@ fn main() -> Result<()> {
         },
     )?;
     let packed = PackedSnapshot::new(&export, 16 << 20)?;
-    let (device, queue) = software_device()?;
+    let (device, queue) = software_device(wgpu::Features::SHADER_INT64)?;
+    eprintln!(
+        "Q12 surface SHADER_INT64 enabled: {}",
+        device.features().contains(wgpu::Features::SHADER_INT64)
+    );
     let upload = SnapshotGpu::new(&device, &packed)?;
     let palette = palette();
     let mut views = [

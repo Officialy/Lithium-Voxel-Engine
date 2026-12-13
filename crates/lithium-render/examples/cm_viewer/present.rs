@@ -135,7 +135,7 @@ mod tests {
     #[test]
     #[ignore = "requires an isolated Vulkan CPU adapter"]
     fn nearest_scaling_preserves_rows_rgb_and_alpha_on_unorm_and_srgb() -> cm_preview::Result<()> {
-        let (device, queue) = crate::cm_software::software_device()?;
+        let (device, queue) = crate::cm_software::software_device(wgpu::Features::empty())?;
         // Asymmetric pattern with values on both sides of the sRGB knee.
         let pixels: [[u8; 4]; 9] = [
             [0, 10, 11, 32],

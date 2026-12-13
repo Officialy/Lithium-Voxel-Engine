@@ -2,8 +2,9 @@
 
 use crate::cm_preview::Result;
 
-/// Require a Vulkan CPU adapter before requesting a device.
-pub(crate) fn software_device() -> Result<(wgpu::Device, wgpu::Queue)> {
+/// Require a Vulkan CPU adapter and enable the supported subset of the
+/// caller's optional shader features.
+pub(crate) fn software_device(preferred: wgpu::Features) -> Result<(wgpu::Device, wgpu::Queue)> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(descriptor);
@@ -24,7 +25,7 @@ pub(crate) fn software_device() -> Result<(wgpu::Device, wgpu::Queue)> {
     );
     let result = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("centimetre software preview"),
-        required_features: wgpu::Features::empty(),
+        required_features: adapter.features() & preferred,
         required_limits: wgpu::Limits::default(),
         experimental_features: wgpu::ExperimentalFeatures::disabled(),
         memory_hints: wgpu::MemoryHints::MemoryUsage,

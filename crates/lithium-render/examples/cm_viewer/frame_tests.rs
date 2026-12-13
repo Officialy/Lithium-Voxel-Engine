@@ -62,7 +62,7 @@ fn verify(
 #[test]
 #[ignore = "requires an isolated Vulkan CPU adapter"]
 fn edits_reuse_packets_and_rejections_preserve_the_presented_image() -> Result<()> {
-    let (device, queue) = cm_software::software_device()?;
+    let (device, queue) = cm_software::software_device(wgpu::Features::empty())?;
     let v = View::initial(UVec2::new(65, 49))?;
     let target = OffscreenTarget::new(&device, v.size);
     let mut f = Frame::new(&device, OFFSCREEN_FORMAT, v)?;
@@ -148,7 +148,7 @@ fn edits_reuse_packets_and_rejections_preserve_the_presented_image() -> Result<(
 #[test]
 #[ignore = "requires an isolated Vulkan CPU adapter"]
 fn queued_uploads_growth_rebinding_and_shrink_match_every_exact_ray() -> Result<()> {
-    let (device, queue) = cm_software::software_device()?;
+    let (device, queue) = cm_software::software_device(wgpu::Features::empty())?;
     let v = View::initial(UVec2::new(53, 31))?;
     let mut f = Frame::new(&device, OFFSCREEN_FORMAT, v)?;
     let first = OffscreenTarget::new(&device, v.size);
@@ -194,7 +194,7 @@ fn queued_uploads_growth_rebinding_and_shrink_match_every_exact_ray() -> Result<
 #[test]
 #[ignore = "release measurement requires exclusive CPU Vulkan access"]
 fn measure_serial_camera_updates() -> Result<()> {
-    let (device, queue) = cm_software::software_device()?;
+    let (device, queue) = cm_software::software_device(wgpu::Features::empty())?;
     let mut view = View::initial(UVec2::new(320, 240))?;
     let target = OffscreenTarget::new(&device, UVec2::new(960, 720));
     let mut frame = Frame::new(&device, OFFSCREEN_FORMAT, view)?;

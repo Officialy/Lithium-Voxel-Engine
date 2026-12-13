@@ -125,6 +125,11 @@ def main():
             and (os.path.basename(p) not in included or not re.search(r"@(compute|vertex|fragment)", open(p).read()))
         ]
         cm_sources = {}
+        # Match cm_gpu::surface's compile-time concatenation. Both helpers
+        # share the same bindings, validation and compute entry point.
+        if ("cm_surface.wgsl", None) in jobs:
+            jobs.remove(("cm_surface.wgsl", None))
+            jobs.extend(("cm_surface.wgsl", variant) for variant in ("int64", "fallback"))
         if any(os.path.exists(os.path.join(shaders, name)) for name in CM_PARTS):
             try:
                 cm_sources = centimetre_sources(shaders, tmp)
@@ -137,6 +142,9 @@ def main():
             if variant == "rq":
                 src = RQ_PRELUDE + compose(shaders, name, RQ_ALIASES)
                 label = f"{name} (rq)"
+            elif name == "cm_surface.wgsl":
+                src = compose(shaders, f"cm_surface_{variant}.wgsl") + compose(shaders, name)
+                label = f"{name} ({variant})"
             elif variant in cm_sources:
                 src = cm_sources[variant]
                 label = f"{name} (cm_scale + cm_snapshot)"
@@ -149,10 +157,9 @@ def main():
             msl = wgsl + ".metal"
             with open(wgsl, "w") as f:
                 f.write(src)
-            # Metal ray queries need MSL 2.4 (Apple Silicon, macOS 12); MSL 2.0
-            # is the baseline for the rest (naga's default, 1.0, lacks
-            # instance_index, which view_model.wgsl uses).
-            version = "2.4" if variant == "rq" else "2.0"
+            # Ray queries require MSL 2.4 and native 64-bit integers require
+            # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
+            version = {"rq": "2.4", "int64": "2.3"}.get(variant, "2.0")
             extra = ["--metal-version", version]
             r = subprocess.run([NAGA, *extra, wgsl, msl], capture_output=True, text=True)
             if r.returncode != 0:

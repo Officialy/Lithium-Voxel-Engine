@@ -59,7 +59,9 @@ The frame preview also requests [surface positions](../1cm-surface.md).
 `CmSurfacePass` records the existing trace once, then dispatches
 `ceil(N/64)` workgroups over the same N packets and hits. Each active
 record writes 32 bytes. Storage adds 32 bytes per reserved slot. Each
-hit takes three base-512 steps to round the displacement vector. CPU
+hit uses a widened `u64` vector product and rounded integer division on
+devices with `SHADER_INT64`. The compatibility shader uses three base-512
+steps when the device lacks that feature. Pipeline selection happens once. CPU
 recording checks buffer identity and count in constant time, with no
 extra packet upload, mapping or wait. Callers that omit this pass retain
 the original query and image budgets.
