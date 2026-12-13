@@ -6,6 +6,13 @@ A game configures the engine through content packs first and through the Rust AP
 
 ## The crates and what a game depends on
 
+For a standalone centimetre diagnostic frontend, see the
+[viewer example](../1cm-viewer.md). Keep the creating device, use
+`SnapshotGpu::with_snapshot` to share query pipelines across immutable
+uploads, and rebind each dependent batch. Supply a fixture-specific
+`DiagnosticPalette`. A different fullscreen consumer can read the color
+and status views without changing traversal or using the main app.
+
 | Crate | What it gives a game | GPU? |
 |---|---|---|
 | `lithium-core` | The world: levels, pools, materials, edits, undo, the command path (built-in and custom commands), saves and recordings, CPU raycast, dynamic objects and their physics, destruction and tools, wind and gusts | No |

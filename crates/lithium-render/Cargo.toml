@@ -52,3 +52,8 @@ lithium-gen = { workspace = true, features = ["testutil"] }
 lithium-core = { workspace = true, features = ["testutil"] }
 env_logger.workspace = true
 naga = { version = "30.0.1", features = ["wgsl-in"] }
+winit.workspace = true
+
+[[example]]
+name = "cm_viewer"
+test = true

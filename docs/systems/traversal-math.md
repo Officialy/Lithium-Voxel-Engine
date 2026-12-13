@@ -53,6 +53,15 @@ is silently converted into a unique unit geometry normal. The display
 mapping is independent of exact cell ownership and rational time; see
 [the GPU frame contract](../1cm-gpu-frame.md).
 
+The [viewer](../1cm-viewer.md) stores local signed ticks `t`. The split
+origin is `anchor_cm + t.div_euclid(4096)` and `t.rem_euclid(4096)/4096`
+per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and
+`0 <= t + d <= extent_cm * 4096`. A central direction can reach a
+boundary before all four corner directions, so the check covers every
+sample. With capacity C and N active pixels the GPU allocations above
+use `96C + 8N + 1024` logical bytes. The window pass reads the display
+bytes directly for UNORM, or decodes RGB to linear for an sRGB store.
+
 These experimental modules remain separate from the active legacy WGSL
 tracer documented below. Its inverse-projection direction reconstruction
 is not the authoritative direction of a host-quantized Q12 packet.

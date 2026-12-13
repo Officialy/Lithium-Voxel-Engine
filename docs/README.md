@@ -40,3 +40,6 @@ separate from the application's frame loop. The
 integration decisions behind that slice. Current work, pending checks and
 the next session's concrete tasks live in
 [next steps and session handoff](1cm-next-steps.md).
+
+Run the [interactive centimetre viewer](1cm-viewer.md) to explore the
+checked fixture, edit a bar, and inspect missing-data and budget states.

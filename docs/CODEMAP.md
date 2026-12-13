@@ -610,7 +610,10 @@ module converts hit records into GPU color/status textures. See
 | `examples/cm_snapshot_preview.rs` | Reproducible shader-traced centimetre fixture PNG | Software Vulkan only; explicit output path |
 | `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
 | `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU diagnostics/composition and a separate explicit capture | No ordinary completion wait; final hit/color/status comparison |
-| `examples/support/cm_preview.rs`, `examples/support/cm_shade.rs` | Shared immutable fixture/software-device helper and original host reference shading | CPU geometry checks; CPU Vulkan requirement |
+| `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
+| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery and fullscreen diagnostic presentation | `Viewer`, `Display`, `Presenter`, CPU Vulkan format test |
+| `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `View::due`, `Scene::stage` |
+| `examples/cm_viewer/frame.rs`, `frame_tests.rs` | Upload, reuse, resize and submit one view per encoder | `SnapshotGpu::with_snapshot`, `Frame::submit`, GPU edit, rejection and resize checks |
 
 | File | Responsibility | Key items |
 |---|---|---|
@@ -926,8 +929,9 @@ active byte ranges to this same shader without changing traversal.
 explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
 flags through `cm_diagnostic_main`. Its source is exposed by
 `diagnostic_shader_source`; it imports neither world nor tracing code.
-The Metal-check script composes both trace modules and includes the
-standalone diagnostic module.
+`cm_present.wgsl` reads that color texture for the windowed example.
+The Metal-check script composes both trace modules and includes both
+standalone diagnostic and presentation modules.
 
 Shaders are assembled by `ShaderLoader::load` (`crates/lithium-render/src/shader.rs`).
 A line starting with `#include "file.wgsl"` is replaced by that file, recursively,

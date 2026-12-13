@@ -187,6 +187,14 @@ and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
 [perspective numerical contract](docs/1cm-perspective.md) and
 [reusable GPU frame contract](docs/1cm-gpu-frame.md).
 
+The [cm_viewer example](docs/1cm-viewer.md) owns an independent winit
+surface, camera and editable fixture. It accepts only complete bounded
+images of finite Q12 segments. Same-window edits share compiled query
+pipelines through `SnapshotGpu::with_snapshot` and retrace retained packets
+against a fresh immutable buffer. Presentation reads only the diagnostic
+color view. A redraw can present an unchanged image without tracing or
+conversion. No windowing dependency enters the renderer library.
+
 ### 3.1 Threads and the work pool
 
 **One engine work pool** (`lithium_core::work`). All off-frame CPU work in the

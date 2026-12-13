@@ -55,6 +55,15 @@ Callers explicitly invalidate packets, tracing and display conversion when
 their respective inputs change, and rebind diagnostics after batch growth.
 See [the reusable GPU frame contract](../1cm-gpu-frame.md).
 
+The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
+segments on the CPU when packet inputs change. A full update uploads 48
+bytes per pixel, traces one ray per pixel, converts the hits and presents
+one fullscreen triangle. Geometry edits skip packet generation, palette
+changes skip tracing too, and idle views sleep. At capacity the host
+packet vector holds 8,294,400 logical bytes and the query buffers,
+textures and palette hold 17,972,224 GPU bytes together. The immutable
+upload, swapchain and queued resource lifetimes are additional.
+
 The prototype remains separate from the application's frame loop. No
 target-device per-frame cost follows from these APIs or software execution.
 The remainder of this page describes the active legacy tracer.

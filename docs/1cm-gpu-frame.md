@@ -203,8 +203,9 @@ without using a hardware GPU. It does not establish RTX/Metal performance.
 The Metal check validates translation and known generated-source hazards;
 it does not execute an Apple GPU driver.
 
-The GPU image is available for a future presentation pass, but this slice
-does not add interactive window controls, a legacy G-buffer adapter,
+The [interactive viewer](1cm-viewer.md) now consumes this image in a
+separate example. The query and image passes remain independent of the
+window. Open integration work includes a legacy G-buffer adapter,
 lighting, temporal history, streaming, an implicit metre-camera origin
 conversion, or the main application's centimetre migration. The shared
 ray-direction/surface-position and registry/material contracts described
