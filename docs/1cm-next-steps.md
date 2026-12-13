@@ -5,62 +5,74 @@
 | Item | State |
 |---|---|
 | Development branch | `hard-fork/1cm-foundation` |
-| Implementation | [`3a9be09bca574d58275b3201785ac7ab16e318e6`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/3a9be09bca574d58275b3201785ac7ab16e318e6), tree `3094cd7c064218f857c8eac359e91b781aa84ff2`, committed and pushed to [draft PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) |
-| Current contract | [Q12 surface positions](1cm-surface.md) |
-| Evidence | [Execution checkpoint](1cm-surface-checkpoint.md) and [hosted run 49138219854](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49138219854) |
-| Working tree | No unrelated changes. This handoff and the checkpoint comprise the documentation-only follow-up. Generated captures, binaries and logs stay ignored in `target/` |
-| Access | Git and PR access available. No merge, force-push or independent VoxelFluids changes |
+| Implementation | [`740026e63c1a28c7753e90278ad1e4be1f2a0560`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/740026e63c1a28c7753e90278ad1e4be1f2a0560), tree `10da79af41296b3a694c74635e25b229b648d0e4`, committed and pushed to [draft PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) |
+| Current contract | [Q12 surface positions and device selection](1cm-surface.md) |
+| Evidence | [Native integer checkpoint](1cm-int64-checkpoint.md) and [hosted run 49150920421](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49150920421) |
+| Working tree | Only the checkpoint and handoff form the documentation follow-up. No unrelated changes. Generated logs and images stay ignored in `target/` |
+| Access | Git and PR access worked. No merge, force-push or independent VoxelFluids changes |
 
 ## What is implemented
 
-The optional `CmSurfacePass` records the exact Q12 trace and derives one
-32-byte point record per active ray. The error bound is half a tick per
-axis, with exact entry planes. The 48-byte `CmHit` remains authoritative
-for cell and time. Initial and tied hits retain their signed faces.
-Unresolved or invalid queries expose no point. The receipt identifies
-the upload, registry and window. Rebind after count or storage changes.
-The [frame API](1cm-gpu-frame.md) still requires submission before reuse.
+The opt-in `CmSurfacePass` uses native `u64` for the Q12 displacement
+product, rounding bias and division when `wgpu::Features::SHADER_INT64`
+is enabled. The frame preview requests it on supporting adapters.
+Devices without it use the exact fallback. Both paths use the same
+32-byte point, the same 48-byte `CmHit` and the same receipt identifying
+the uploaded snapshot and material registry. The error bound is half a
+tick per component, with exact entry planes. The original query,
+diagnostic presentation and main application's 16 cells per metre
+remain unchanged.
 
-The [frame preview](1cm-surface.md#reproduce) exercises the point pass.
-The [interactive viewer](1cm-viewer.md) keeps its existing diagnostic path.
-The main game still renders 16 cells per metre.
+## Run and build
 
-```sh
-# With an isolated CPU Vulkan ICD
-cargo run --release --locked -p lithium-render --example cm_frame_preview -- target/cm-surface.png
+Use `D:\Lithium-Build` for this machine's Cargo output. The system-wide
+environment and repository configuration were left unchanged. In a new
+PowerShell session select the directory before running Cargo.
+
+```powershell
+$env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
+# With an isolated CPU Vulkan ICD, prints the enabled feature and verifies the image
+cargo run --locked --release -p lithium-render --example cm_frame_preview -- target/cm-surface.png
 # On a desktop with exclusive graphics access
-cargo run --release --locked -p lithium-render --example cm_viewer
+cargo run --locked --release -p lithium-render --example cm_viewer
 ```
+
+The [viewer](1cm-viewer.md) displays the diagnostic image. The frame
+preview exercises the position pass. Look for
+`Q12 surface SHADER_INT64 enabled: true` in its output on a supporting
+CPU Vulkan device. The [Windows reproduction steps](1cm-int64-checkpoint.md#windows-checks)
+select SwiftShader explicitly and should report `false`. Current Windows release executables
+are in `D:\Lithium-Build\release\examples`.
 
 ## Verification
 
-- On Windows, `cargo build --locked --release`, formatting and all-target
-  Clippy with warnings denied passed. The first parallel workspace check
-  exhausted memory in `lithium-core`. With `RUST_TEST_THREADS=2`,
-  `scripts/check.sh` passed all 84 workspace summaries with 1,726 passed,
-  0 failed and 92 ignored, then passed the separate default-pack check.
-- `rustc --edition=2024 --test scripts/cm_foundation.rs` with an explicit
-  output path and the resulting executable passed 61 tests. The scripted
-  formatting checks passed. `python scripts/metal_check.py` passed 57
-  translation and pattern checks.
-- Windows CPU Vulkan used only SwiftShader. The explicit ignored
-  `cm_gpu::gpu_tests` run passed 11 suites. The three viewer suites also
-  passed. The two new tests checked 1,941 perspective and 22 boundary
-  and status records. Release captures reproduced all three PNG hashes
-  and validated 153,600 final hit, point and diagnostic records.
-- Hosted CI passed on `3a9be09`. Both completed job logs identify the
-  exact source SHA. Linux passed 1,728 workspace tests, 0 failed and
-  92 ignored, including two Linux-only tests absent on Windows.
-  Standalone, the pack repeat, all 14 CPU Vulkan suites, three capture
-  checks and 57 Metal checks passed.
+- An early compiler invocation ran before the shader split was complete.
+  Repeating it passed. Windows `cargo build --locked --release`, the
+  viewer and all three release previews passed. With two test threads, Git Bash
+  `scripts/check.sh` passed formatting, all-target Clippy with warnings
+  denied, 1,727 workspace tests with 0 failed and 92 ignored, and the
+  separate default-pack load.
+- Standalone script formatting and `rustc --edition=2024 --test
+  scripts/cm_foundation.rs` followed by its test executable passed 61
+  tests. `python scripts/metal_check.py` passed 58 checks including both
+  surface variants.
+- Windows SwiftShader reported `shaderInt64 = false`. Explicit
+  `cm_gpu::gpu_tests` and viewer tests passed 11 + 3 software suites.
+  All three release captures matched the original hashes. The frame
+  verified 153,600 complete records.
+- Local WSL llvmpipe executed Naga's native SPIR-V in a separate Vulkan
+  harness. All 2,063 synthetic records matched the independent reference.
+- Hosted CI passed on `740026e`. Linux had 1,729 passed, 0 failed and
+  92 ignored, then passed the default-pack repeat. Both job logs recorded
+  the full implementation SHA. Standalone passed 61 tests. The llvmpipe
+  job passed all 11 baseline, 2 required native and 3 viewer suites.
+  Both native repeats and the preview printed `SHADER_INT64 enabled: true`.
+  The preview validated 153,600 final records. All three capture hashes
+  matched Windows and all 58 Metal checks passed.
 
-The [checkpoint](1cm-surface-checkpoint.md) records commands, platform
-differences, hashes, limitations and the previous viewer evidence.
-
-The system drive filled during close-out. Local Cargo intermediates
-were cleared after testing, leaving release executables and evidence.
-Launch `.\target\release\examples\cm_viewer.exe` directly or use a
-build target on a drive with sufficient space before rebuilding.
+See the [execution checkpoint](1cm-int64-checkpoint.md) for the commands,
+driver evidence and limits. The [previous checkpoint](1cm-surface-checkpoint.md)
+documents the initial point pass.
 
 ## Ordered next actions and acceptance
 
