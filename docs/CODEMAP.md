@@ -61,6 +61,7 @@ Quick lookup:
 | Experimental atmosphere/lightning reference | `crates/lithium-atmosphere/src/transport.rs`, `src/lightning/{field,graph,growth,pulse,refinement,thunder}`; laboratory `examples/lightning_reference.rs` and export helpers in `examples/lightning_reference/` within that crate; [implemented contracts](systems/atmosphere.md), [maths](systems/atmosphere-math.md) and [handoff](atmosphere-next-steps.md); no active renderer/audio host adapter |
 | Thunder listening experiments | `scripts/atmosphere/thunder_audition/`; historical A/B/C assembly plus R04 capture checker; [R03 provenance](atmosphere/thunder-audition-r03.md); user preferred B and described A as wobbly/wind-like |
 | Prepared thunder source/playback | `crates/lithium-atmosphere/src/lightning/thunder/prepared/{bank,resample,event}.rs`; attributed bounded source in `thunder/source/`; `examples/thunder_prepared_reference.rs`; allocation guard in `tests/thunder_no_alloc.rs`; [R04 checkpoint](atmosphere/thunder-prepared-r04.md); no active audio host adapter |
+| Graph-driven thunder and device-frame scheduling | `crates/lithium-atmosphere/src/lightning/thunder/mapping/{build,geometry}.rs` maps physical current heating into spatial source regions; `thunder/playback/{clock,timeline}.rs` owns exact epoch mapping, bounded retention and explicit completion; `examples/thunder_graph_reference.rs` and its helpers exercise the full generated-graph path; [R05 contract](atmosphere/thunder-graph-r05.md) |
 | Heat field and reactions | sim `crates/lithium-sim/src/heat/` (`mod.rs` the field and its recount, `step.rs` the due cells' step, `reach.rs` the sphere each source reaches, its wakes and `HeatRead`, `settings.rs` `[heat]` and `reach_voxels`), `crates/lithium-sim/src/rules/reactions.rs` (the `[[reaction]]` rows, the snow and ice melt among them, and the `reactions` rule), `view.rs` (`SimView::temperature_at`, `brick_temperatures`); save section `crates/lithium-core/src/save/sim.rs`; steam puffs `crates/lithium-core/src/observe.rs`, `crates/lithium-sim/src/particles/`; data: a pack's `reactions.toml` (the tests' copy `crates/lithium-sim/tests/data/reactions.toml`) ([systems/heat.md](systems/heat.md)) |
 | The held view: tools and the torch drawn in the hands, their voxel models and animations (`viewmodels.toml`; presentation only) | data and poses `crates/lithium-core/src/viewmodel.rs` and `viewmodel/{model,anim,file}.rs`; the client `crates/lithium-app/src/view_model.rs` (`HeldView`, `--view-model`); the pass `crates/lithium-render/src/view_model.rs`, `passes/view_model.rs`, `crates/lithium-render/shaders/view_model.wgsl`; a pack's `viewmodels.toml` ([systems/view-model.md](systems/view-model.md)) |
 | Particles: falling remnants, leaves, dust, spray | `crates/lithium-sim/src/particles/` ([systems/destruction.md](systems/destruction.md#falling-remnants-and-the-burn-out-settle)); the points `crates/lithium-core/src/particle.rs`; remnants from `destruct/post.rs` and `destruct/settle.rs` through `observe.rs`; landing `command/deposit.rs`; drawn by `crates/lithium-render/shaders/spray.wgsl`, `passes/spray.rs`; the app glue `crates/lithium-app/src/particles.rs`; data: a pack's `particles.toml` |
@@ -174,6 +175,17 @@ adapts the pinned Apache-2.0 source with fallible cumulative allocation and work
 admission; its origin/license are included. `examples/thunder_prepared_reference.rs`
 exports source-preserving, seed-variant and cloud listening fixtures. The debug
 `tests/thunder_no_alloc.rs` guard checks allocation and deallocation in playback.
+`lightning/thunder/mapping/` integrates current once per pulse and groups physical
+edge contributions in fixed spatial cells, independent of visual detail.
+`lightning/thunder/playback/` maps a supplied integer epoch, admits a bounded
+set of prepared owners, mixes in event-ID order and retains completed owners
+until explicit reclamation. Its unit tests exercise exact clock arithmetic,
+admission, deterministic mixing and completion; the allocator guard covers the
+timeline as well as individual events. `examples/thunder_graph_reference.rs`
+and `examples/thunder_graph_reference/{scene,render,report}.rs` capture
+field-grown sources, current scaling and distance propagation through that
+reference scheduler. `mapping/tests/validation.rs` separates invalid-input and
+budget cases from the mapper's numerical tests.
 `examples/lightning_reference.rs` exports macro/refined graph and pulse CSV,
 comparison SVGs, PCM24 stereo WAV and a report; its `lightning_reference/` helpers
 own binary audio and refined-geometry exports. This crate does not replace the current cloud renderer or

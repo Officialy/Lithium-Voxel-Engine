@@ -2445,12 +2445,27 @@ prepare `PreparedThunderEvent` with propagation/count/byte limits. Its
 integer event-relative frame address. It does not normalize playback or create
 threads/devices. Keep physical source clustering independent of visual detail.
 
+For physical input, `lightning::thunder::mapping::MappedThunder` derives bounded
+spatial sources from `ChannelGraph` and `MappingPulse` descriptors. Configure
+cell/edge sizes, an explicit fixed heating-to-pressure conversion and a palette
+of source keys. Prewarm that palette before event preparation. Mapping rejects
+budget/gain excess instead of normalizing or dropping parts of the event, and
+its output is independent of presentation tessellation.
+
+`lightning::thunder::playback` adds a single-owner scheduling boundary. Supply a
+`DeviceClockEpoch`, construct `ThunderPlayback` with event/byte/block limits,
+and admit a prepared owner from a caller-held `Option`. Rejection preserves that
+owner. Render only the next contiguous device interval; completed owners remain
+charged until control-side `take_completed`. Keep the source bank alive for all
+borrowed events, and budget banks and unpublished worker preparations separately.
+
 This preferred B-model path retains its external Apache-2.0 attribution and
 explicit source revision. It is not registered in the current `AudioEngine` or
-content pack. A future adapter must define clock mapping, global live/retired
-budgets, fixed or moving listener behavior, publication and off-callback
-destruction. Do not infer these from an allocation-free borrowed render call.
-See the [prepared thunder checkpoint](../atmosphere/thunder-prepared-r04.md).
+content pack. A production adapter still needs device-clock acquisition/reset,
+rate changes, bounded cross-thread publication/acknowledgement, off-callback
+reclamation and fixed or moving listener behavior. See the
+[R05 graph/scheduling contract](../atmosphere/thunder-graph-r05.md) and
+[prepared source checkpoint](../atmosphere/thunder-prepared-r04.md).
 
 The sound engine is presentation only ([audio.md](audio.md)): it reads the world after `Session::update` and never writes it, so
 everything here may differ between clients. A pack configures it with
@@ -2971,7 +2986,7 @@ Every library crate warns on `missing_docs` and `unreachable_pub` (an item that 
 | `lithium-sim` | `Simulation`, `SimConfig`, `Rule`, `RuleRegistry`, `RuleMode`, `ChangeSink`, `SimView`, `SimRng`, `RulesFile`, `GrowthSource`, `TerrainGrowth` | the active set (`SimState`), the timer wheel |
 | `lithium-stream` | `Streamer`, `StreamerConfig`, `StreamerStats` | none |
 | `lithium-content` | `ContentPack`, `PackId`, `PackSource`, `ContentError` | none |
-| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, refinement, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `RefinedChannel`, `ThunderPlan`, their configs and typed errors | none; experimental reference APIs have no live host adapter or stable serialization schema |
+| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, refinement, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `RefinedChannel`, `ThunderPlan`; `thunder::{prepared,mapping,playback}` adds cached sources, `MappedThunder`, `DeviceClockEpoch`, `ThunderPlayback`, configs and typed errors | none; experimental reference APIs have no live host adapter or stable serialization schema |
 | `lithium-net` | `Server`, `ServerConfig`, `Client`, `ClientConfig`, `NetHost`, `NetPeer`, `NetWorld`, `CommandPolicy`, `DefaultPolicy`, `NetIdentity`, `ServerLink`, `ClientLink`, `LocalNet`, `HeadlessWorld`, `Predictor` | the protocol's messages and codec (public for tools and tests) |
 | `lithium-render` | `GpuContext`, `Renderer`, `RenderTarget`, `RenderSettings`, `Camera`, `ShaderLoader`, `DebugView`, `Atmosphere`, `TraceBackendChoice` | `GpuWorld`, the passes, the acceleration structures, the G-buffer |
 | `lithium-app` | `settings` (`MachineSettings`, `PresetTable`, `Preset`, `DetectRule`, detection, `SettingsFile`), `run` | everything else is the reference client's private code |

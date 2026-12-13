@@ -37,6 +37,8 @@ Signal-integrity checks alone do not establish perceptual realism.
 | Thunder reference | `lightning::thunder::ThunderPlan` | Immutable physical patches, causal straight-path delays, finite procedural kernels and ordinary stereo panning |
 | Prepared thunder bank | `lightning::thunder::prepared::PreparedThunderBank` | Unique model/kind/seed source cache, bounded fallible synthesis and rational FIR resampling on a worker |
 | Prepared thunder event | `lightning::thunder::prepared::PreparedThunderEvent` | Fixed-listener arrival/pan, optional owned distance-filtered copies and allocation-free borrowed block playback |
+| Physical thunder mapping | `lightning::thunder::mapping::MappedThunder` | Bounded spatial regions from rerooted current shares and integrated physical-edge heating; independent of visual detail |
+| Thunder timeline | `lightning::thunder::playback::ThunderPlayback` | Exact supplied simulation/device epoch, canonical event-ID mixing, aggregate retained-event budget and explicit control-side reclamation |
 
 Paths are under `crates/lithium-atmosphere/src/`. Public input errors are typed;
 the crate forbids unsafe code. All metric coordinates are local to the event.
@@ -95,7 +97,9 @@ arclength, edge-local sampled visual arclength and integer birth time. Pulse
 propagation and physical source measure use the macro coordinate. A pulse from
 another origin needs its own rerooted macro-distance mapping. The visual length
 changes with detail and must not drive current propagation, energy or sound.
-The example keeps one acoustic patch per physical edge at every visual level.
+The legacy electrical example keeps one acoustic patch per physical edge at
+every visual level. The newer graph-driven prepared example groups physical
+edge contributions into bounded spatial source regions.
 
 The underlying finite curves share endpoint derivatives with respect to physical
 macro distance at non-root junctions;
@@ -175,11 +179,66 @@ cargo run --release -p lithium-atmosphere --example thunder_prepared_reference -
 
 It writes B preserved through the Rust pipeline, a seed variant, and an authored
 cloud-source fixture, with exact physical and trimmed timing, per-source cost,
-memory and one constant capture gain. No current host adapter, moving listener,
-graph-to-source clustering, voxel occlusion, acoustic reflections or asynchronous
-retirement protocol is implemented. Owners must remain alive for the borrowed
-renderer and be destroyed outside playback. See [R04](../atmosphere/thunder-prepared-r04.md)
+memory and one constant capture gain. The active engine adapter, moving listener,
+voxel occlusion, acoustic reflections and asynchronous retirement protocol remain
+unimplemented. Owners must remain alive for the borrowed renderer and be
+destroyed outside playback. See [R04](../atmosphere/thunder-prepared-r04.md)
 for the exact source revision, waveform comparison and reproduction details.
+
+## Physical source mapping and bounded scheduling
+
+`MappedThunder::prepare` takes the accepted physical graph and a bounded set of
+current pulses. Each pulse starts after every supplied node exists and specifies
+its own origin, integration window, current share, propagation speed and
+attenuation length. Rerooting follows physical graph arclength. Incoming current
+is divided equally between outward edges at each junction; that rule is an
+explicit engineering allocation, not an electrical circuit solve.
+
+The squared-current integral is evaluated once per pulse. Analytic attenuation
+along each edge gives a heating proxy and weighted centroid. Fixed local spatial
+cells group those contributions, producing a small deterministic set of cached
+clap/roll source keys. Visual refinement is never consulted. The mapper conserves
+summed edge heating across groups up to floating-point roundoff and applies a
+fixed square-root conversion to unnormalized pressure gain. Excess gain, count,
+work, time or memory rejects the whole result; it does not normalize the event
+or discard selected branches to fit a budget.
+
+A macro edge belongs wholly to its centroid's cell. This spatial quadrature
+approximation is limited by an explicit maximum edge length and reports each
+region's endpoint bounds. It does not promise unchanged audio when the physical
+graph is resampled. The proxy supplies no channel resistance or calibrated
+acoustic efficiency. Graph anchors remain integer-centimetre metadata for a host
+to place both source and listener in a common local frame.
+
+`DeviceClockEpoch` maps caller-supplied integer simulation microseconds to sample
+frames without a floating conversion of the absolute timestamps.
+`ThunderPlayback` preallocates slots and admits owned prepared events on the
+control side. Slot ordering by stable event ID preserves accumulation order
+regardless of insertion order. A late event is rejected while its owner remains
+with the caller. Rendering requires contiguous frames and a bounded block size;
+bad ranges leave output and state unchanged.
+
+The timeline marks events pending, active or completed. Completed owners retain
+their slots and byte charge until `take_completed` transfers them out on the
+control side. Rendering neither releases filtered PCM nor shifts owners. This
+is a single-owner reference for scheduling and lifecycle, not an asynchronous
+device publication protocol. Source banks, worker-prepared events not yet
+admitted, output buffers and other timelines remain separate host budgets.
+
+Run the complete generated-graph reference:
+
+```sh
+cargo run --release -p lithium-atmosphere --example thunder_graph_reference -- /tmp/lithium-thunder-r05 7
+```
+
+It grows a field-driven branched graph and renders full-current, half-current
+and farther-listener captures through the mapper, prepared source bank and
+timeline. One shared export gain preserves the intended level comparisons.
+The example checks zero-current silence, unchanged mapping across visual depths,
+current scaling, callback partition identity and explicit owner reclamation.
+Its report and graph/source exports retain geometry, physical/device timing,
+capacity accounting and observed wall times. See the
+[R05 contract](../atmosphere/thunder-graph-r05.md).
 
 ## Electrical and visual laboratory example
 
@@ -250,7 +309,11 @@ their wall time is not a gameplay frame-time claim.
 | Prepared bank | Default 16 sources/16 MiB; hard 64/128 MiB; complete admission before synthesis, actual retained capacities checked; resampler allowance 128 KiB |
 | Prepared event | Default 16 descriptors/16 MiB; hard 64/128 MiB excluding shared bank; only filtered copies own PCM, travel silence is an offset |
 | Prepared playback | Work is bounded by admitted descriptors plus overlapping source frames; no sample-time allocation or synthesis; host owns concurrency and final limiting |
-| PCM output | Caller-owned buffer, separately budgeted; legacy laboratory captures six seconds, prepared listening examples cap each capture at twenty seconds |
+| Physical mapping | Defaults 8,192 nodes/four pulses/16 regions/32,768 edge visits/2 MiB cumulative vector payload plus owner; hard 65,536 nodes/eight pulses/64 regions/16 MiB |
+| Mapping geometry | Default 500 m cells/250 m maximum edges; explicit maximum edge no longer than cell width; local coordinates within ±1e9 m and rerooted paths at most 1e7 m |
+| Timeline retention | Default 16 events/64 MiB including pending, active and completed retained owners; hard 128/512 MiB; bank storage and unpublished owners excluded |
+| Timeline callback | Default maximum 2,048 frames/hard 65,536; contiguous cursor, bounded event/descriptor loops, no allocation/deallocation/ownership transfer |
+| PCM output | Caller-owned buffer, separately budgeted; legacy laboratory captures six seconds, R04 captures at most twenty seconds, R05 full timeline captures at most thirty seconds before silence trimming |
 
 Field and geometry metric data use binary64 CPU storage, while prepared PCM is
 binary32. These allocations are separate from the R0.2 design's GPU accounting.

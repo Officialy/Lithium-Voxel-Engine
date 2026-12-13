@@ -248,7 +248,7 @@ pub(super) fn output_frames(native: usize, rate: u32) -> usize {
 }
 
 #[cfg(test)]
-pub(super) fn testing_bank(rate: u32, sources: &[(SourceKey, &[f32])]) -> PreparedThunderBank {
+pub(crate) fn testing_bank(rate: u32, sources: &[(SourceKey, &[f32])]) -> PreparedThunderBank {
     let clips: Vec<_> = sources
         .iter()
         .map(|(key, samples)| SourceClip {

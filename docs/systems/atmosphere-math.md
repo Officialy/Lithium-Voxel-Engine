@@ -428,9 +428,98 @@ for concurrent banks/events and owners awaiting retirement.
 allocate, deallocate, initialize source filters, advance random streams or change
 ownership. The debug allocator test checks both allocation and deallocation.
 Native source and whole-capture parity checks establish preservation of B;
-they do not establish realism of arbitrary new events. Live epoch mapping,
-source-cluster derivation, moving reception paths, asynchronous lifetime and
-final limiting remain host contracts.
+they do not establish realism of arbitrary new events. The R05 reference below
+adds physical source derivation and a supplied epoch/lifecycle model. Moving
+reception paths, device-clock acquisition, asynchronous publication and final
+limiting remain host contracts.
+
+### Physical spatial source quadrature
+
+For each pulse, integrate the base envelope once over its explicit finite source
+window: `Q = integral(I0(t)^2 dt)`. Reroot the immutable physical tree at the
+pulse origin. If a vertex has outward degree `d`, each outward edge receives
+incoming current share divided by `d`. This conserves the imposed current split;
+it does not solve branch impedances or a plasma circuit. A pulse can only be
+applied after every supplied graph node exists.
+Pulses contribute separate `I²` integrals; cross terms from overlapping current
+envelopes are absent from this heating proxy.
+
+For an edge of length `L`, let `s0` be its near-end graph distance, `a` its
+current fraction, and `lambda` the MTLE current attenuation length. With
+`k=2/lambda` and `x=k*L`, its heating proxy is
+`H = Q*a^2*exp(-k*s0)*(1-exp(-x))/k`, in A² s m. Its attenuation-weighted
+offset from the near end is `mu=1/k-L/expm1(x)`. The centroid lies at fraction
+`mu/L` along the physical edge and has mean graph distance `s0+mu`.
+
+For `x<0.001`, avoid cancellation by evaluating the length-normalized integral
+as `1-x/2+x²/6-x³/24+x⁴/120` and the normalized first moment as
+`1/2-x/12+x³/720-x⁵/30240`. Otherwise the integral uses `expm1`; for `x>50`,
+the centroid uses its saturated `lambda/2` limit. Ratios are formed before
+multiplication where that avoids overflow. Underflow of negligible attenuation
+can yield a zero contribution. Tests compare against independent dense
+quadrature and exercise extremely small/large positive attenuation lengths.
+
+An edge is assigned wholly to `floor(centroid/cell_size)` in each local axis.
+The mapper admits edges no longer than the configured cell size and exports
+contributing endpoint bounds. Within a `(pulse_id, cell)` region it sums `H`
+and forms heating-weighted position and graph-distance means. Incremental
+weighted means avoid multiplying large coordinates by large heating values.
+Cells are emitted in lexicographic order within ascending pulse serials.
+Heating before and after grouping agrees up to summation roundoff. Physical
+edge resampling and waveform interference are not invariant under grouping;
+visual refinement is independent because only the macro graph is consumed.
+
+The representative emission time is
+`onset_us + ceil(1_000_000*mean_distance/current_front_speed)`, checked against
+the 128-second event-relative limit. This is a point-source approximation of
+an extended region, not a guarantee of the earliest wavefront from every part
+of that region. A stable hash of configured seed, pulse ID and cell selects an
+existing palette key; the mean-distance threshold chooses clap versus roll.
+
+Pressure gain is `pressure_scale*sqrt(H)/sqrt(reference_H)`. Forming the two
+square roots separately avoids an unnecessarily overflowing intermediate ratio.
+The fixed reference is not recomputed per event. Each binary32 output gain must
+be in `[0,16]`, and their sum must fit the configured pressure allowance; failure
+rejects the entire map. No automatic gain normalization occurs. Scaling an
+admitted base current by `b` scales heating by `b²` and pressure by `abs(b)`
+up to numerical rounding. Zero current/share yields no source measure.
+
+Worker preparation has bounded `O(nodes*pulses*max_regions)` lookup work plus
+at most eight separately bounded pulse integrals. Node state, region scratch
+and output capacities are admitted and charged cumulatively. Fixed stack,
+allocator bookkeeping and borrowed graph/palette storage are excluded from
+the reported preparation bound. Defaults/hard ceilings are on the system page.
+
+### Integer epoch, mixing order and retained completion
+
+For epoch `(T0_us,D0,F)`, define `delta=T_us-T0_us` and
+`D=D0+ceil(delta*F/1_000_000)`. The implementation uses unsigned `u128`
+magnitude for `abs(delta)*F`; a negative difference subtracts the floor of its
+magnitude. Thus it does not lose microseconds beyond binary64 integer precision.
+The supported rates cap multiplication far below `u128` overflow, and final
+conversion/addition/subtraction must fit `u64`. Epoch quantization contributes
+less than one frame separately from prepared-event geometric arrival rounding.
+
+Event-relative intervals are checked before offsetting them by `D`. An event
+whose first nonzero-gain arrival precedes the timeline cursor is rejected
+without taking its owner. Empty/silent events are immediately completed but
+still retain their owner. Admission orders slots by stable event ID, keeping
+each frame's addition order unchanged across insertion and block partitions.
+
+A callback must start at the cursor and fit the configured frame count and
+checked end address. All possible range errors are rejected before writes.
+Intersecting absolute intervals are translated to nonnegative event-relative
+intervals; because those intervals are already contained in admitted absolute
+support, the delegated renderer cannot overflow. Completion is tested against
+the exclusive end at the next cursor. An empty callback is a no-op.
+
+Retained bytes are `sizeof(timeline) + capacity(slots)*sizeof(slot)` plus each
+event's reported bytes minus its inline event owner, already counted in the
+slot. Pending, active and completed slots remain charged until control-side
+reclamation. Banks and unadmitted worker events have separate lifetimes/budgets.
+No owner moves or drops in rendering. A debug allocator guard verifies both
+allocation and deallocation through borrowed/filtered completion and errors.
+The model does not establish a cross-thread publication or device-reset protocol.
 
 ### Common reference bounds
 

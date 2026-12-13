@@ -5,6 +5,20 @@ lightning channels, bounded visual refinement, engineering current pulses and di
 thunder. This crate is an independent L0/reference foundation. The active
 engine renderer and audio backend do not invoke it.
 
+## Run graph-driven thunder
+
+```sh
+cargo run --release -p lithium-atmosphere --example thunder_graph_reference -- /tmp/lithium-thunder-r05 7
+```
+
+The example grows an electrical channel, maps current-pulse heating to a bounded
+set of spatial sound regions, prepares the selected B sources and renders them
+through an integer device-frame timeline. Full-current, half-current and farther
+listener captures share one export gain so their relative levels are preserved.
+Its graph/source exports and report expose the physical inputs, approximation,
+clock mapping, memory and verification results. See the
+[R05 contract](../../docs/atmosphere/thunder-graph-r05.md).
+
 ## Run the prepared thunder capture
 
 The user preferred R03 B's sound over the original channel experiment. The
@@ -60,6 +74,8 @@ preserve this example's sound.
 - `lightning::refinement`: immutable macro endpoints, ancestor-only Hermite curves, stable dyadic detail, separate physical/visual coordinates and count/byte caps.
 - `lightning::thunder`: bounded acoustic patches, causal random-access kernels, distance filtering and stereo panning.
 - `lightning::thunder::prepared`: immutable B-model source bank, bounded worker preparation, optional fixed-listener filtering and allocation-free caller-buffer playback.
+- `lightning::thunder::mapping`: bounded spatial regions from physical channel geometry and current-pulse heating, explicit pressure conversion and stable palette selection.
+- `lightning::thunder::playback`: checked integer simulation/device epoch mapping, bounded event admission, deterministic mixing and retained completion with control-side reclamation.
 
 Inputs and limits are documented on public Rust items. Distances use local
 metres; graph anchors retain integer centimetres. Node/source timestamps use
@@ -83,8 +99,8 @@ performance or perceptual-realism certification.
 The field uses authored charge, scalar permittivity and a six-neighbour grid.
 It does not conserve evolving storm charge or resolve plasma microphysics.
 The refined geometry has no subcell field or solid-clearance validation. There
-is no runtime channel renderer, cloud-light integration, Vulkan path, live
-audio scheduler, voxel impact validation or serialized/network event schema.
+is no runtime channel renderer, cloud-light integration, Vulkan path, active
+audio-device adapter, voxel impact validation or serialized/network event schema.
 Those are later integration stages with explicit resource and correctness gates.
 
 - [Implemented system and budgets](../../docs/systems/atmosphere.md)

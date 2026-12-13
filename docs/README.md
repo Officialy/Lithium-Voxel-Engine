@@ -56,3 +56,10 @@ The [R04 prepared Rust path](atmosphere/thunder-prepared-r04.md) preserves that
 source with bounded synthesis, caching, fixed-listener propagation and a
 caller-buffer renderer. New variants await listening feedback; no active audio
 host adapter is installed.
+
+The [R05 graph and scheduling path](atmosphere/thunder-graph-r05.md) derives
+bounded spatial sound regions from the physical channel and current pulses,
+then schedules prepared events against an explicit integer device epoch. Its
+completed owners remain retained until control-side reclamation. The generated
+strike example exercises that whole CPU path; live device publication remains
+an integration step.

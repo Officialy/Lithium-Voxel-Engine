@@ -119,10 +119,18 @@ The selected procedural thunder source has a separate bounded worker path:
 `thunder::prepared` caches attributed B-model PCM, prepares fixed-listener
 arrival/panning and optional filtered copies, then renders by borrowing immutable
 samples into caller-owned blocks. It adds no device or engine dependency.
-Source generation and resource destruction stay outside playback. Live source
-publication, clock mapping, global event budgets and retirement remain host
-adapter contracts; the borrowed reference API does not establish those protocols.
-See the [R04 source and playback checkpoint](docs/atmosphere/thunder-prepared-r04.md).
+Source generation and resource destruction stay outside playback.
+`thunder::mapping` derives a bounded set of spatial source regions from the
+physical tree and current pulses. It uses explicit branch-current shares and
+integrated squared-current heating proxies, independently of visual refinement.
+`thunder::playback` maps a caller-supplied simulation/device epoch using checked
+integer arithmetic and mixes admitted events in stable ID order. Its bounded
+single-owner timeline retains completed event owners until explicit control-side
+reclamation. Cross-thread publication, device restart/drift handling and the
+active engine adapter remain host responsibilities; no device clock is queried
+or opened by these references. See the
+[R05 graph and scheduling contract](docs/atmosphere/thunder-graph-r05.md) and
+[R04 source and playback checkpoint](docs/atmosphere/thunder-prepared-r04.md).
 The existing sky/cloud renderer
 and `lithium-audio` retain their current ownership. Host adapters, live cloud
 lighting, exact voxel impacts, audio scheduling and a serialized event format

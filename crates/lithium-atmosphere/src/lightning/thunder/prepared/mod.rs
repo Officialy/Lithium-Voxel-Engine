@@ -9,6 +9,8 @@ mod event;
 mod resample;
 
 pub use super::source::{SourceError, SourceKind, SourceLimits};
+#[cfg(test)]
+pub(crate) use bank::testing_bank;
 pub use bank::{BankError, BankLimits, PreparedThunderBank, SourceInfo, SourceKey};
 pub use event::{
     EmissionInfo, EventError, EventLimits, ListenerPose, PreparedThunderEvent, PropagationConfig,
