@@ -51,3 +51,7 @@ It does not yet replace the active clouds or connect to live audio/world
 simulation. The [R0.2 specification](atmosphere/specification-r0.2.md) records
 the broader proposed design. Executed checks and the next implementation slice
 are recorded in the [atmosphere handoff](atmosphere-next-steps.md).
+The R02 thunder capture failed the user's listening test. The separate
+[R03 listening candidates](atmosphere/thunder-audition-r03.md) compare two
+procedural approaches with an unchanged real recording; none is an accepted
+runtime replacement.

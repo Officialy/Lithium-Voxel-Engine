@@ -1,6 +1,76 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint
+## Current checkpoint: thunder listening reset
+
+**R02 was rejected by the user: "it still sounds nothing like thunder".**
+The earlier numerical checks must not be treated as perceptual acceptance.
+Current work on 13 December 2026 remains on `feat/atmosphere-lightning`, starting
+from `46fcebf0bbd02ae396a79ff47b7f20e424f8570a`. Runtime Rust source is unchanged
+from `cbdb3814297f500c917e9b551ab68c9bece802c7`.
+
+The [R03 audition checkpoint](atmosphere/thunder-audition-r03.md) and
+[original harness sources](../scripts/atmosphere/thunder_audition/README.md)
+preserve two different procedural approaches and real recorded references:
+
+- A: compact coherent channel shocks over authored multi-kilometre paths,
+  irregular return pulses and one event-level diffuse body; 14.5 s.
+- B: an original arrangement of an externally licensed Rust procedural
+  texture generator; 8.3 s. External revision and Apache-2.0 attribution are
+  explicit. No new Cargo dependency or external implementation was imported.
+- C: unchanged CC0 real thunder by Joseph SARDIN & Axeline T.; 17.1955 s.
+  It is a recorded reference, not a claimed synthesis result.
+- A2: a 15.6 s authored intracloud fixture using A's model, in the capture pack.
+
+No recording is mixed into A/B/A2. The original channel experiment preflights
+segment counts, preserves pressure measure when clipping fractional arrival
+intervals and includes the full diffuse tail before fading. It still uses
+authored geometry/strength/echoes, not solved electrical sources or calibrated
+acoustics. B has no geometry-dependent propagation. NumPy/FFT allocation is
+offline and is not a production memory or callback budget. The files are not
+equal-loudness matched. Audio input is unavailable to this session; no listening
+or realism assessment was performed by an agent.
+
+### Current verification
+
+| Gate | Actual result |
+|---|---|
+| Standalone arrival-measure/admission tests | 9 passed, zero failures; also independently reviewed |
+| Original channel captures | Four verified PCM24 files; finite peaks, no clipped codes, delayed onset, complete diffuse tail |
+| Candidate assembly | External revision/license verified; source timelines fit; C bytes match original hash; recorded material absent from procedural candidates |
+| Repository `scripts/check.sh` | Passed: formatting, strict all-target Clippy, 1,760 workspace tests / zero failures / 87 ignored, default-pack load |
+| Python syntax / standalone Rust driver formatting / local documentation links / whitespace | Passed |
+| Listening acceptance / real-time / GPU / target device | Not performed; no claim of realism or performance |
+
+The full release build and 61 atmosphere all-target tests passed on the unchanged
+R02 executable source in the previous checkpoint; they were not repeated here.
+The current repository gate was rerun as required for scripts/docs changes.
+Generated captures, reports, logs, Python bytecode and external implementation
+files are excluded from Git. The original harness sources are tracked.
+
+The separate foundation was observed at
+`c765ee8af221fe4e677ac8dee562f16cdd1b356e` during a read-only fetch. Its
+[handoff at that source](https://github.com/Officialy/Lithium-Voxel-Engine/blob/c765ee8af221fe4e677ac8dee562f16cdd1b356e/docs/1cm-next-steps.md)
+owns its evidence. It has not been merged or validated here.
+
+### Ordered next actions
+
+1. **Obtain a useful listening comparison.** Ask whether A or B is an acceptable
+   starting sound against C. If neither is recognizable enough, prototype a
+   licensed recorded-source hybrid with deterministic variation. Keep any use
+   of recordings explicit; do not report a reference recording as synthesis.
+2. **Implement the accepted model in bounded Rust worker preparation.** Retain
+   physical source identity independently of visual detail, explicit duration,
+   event/count/byte limits, and cached source/propagation kernels. Add meaningful
+   numerical parity checks and listening fixtures before changing the default.
+3. **Connect propagation and the audio mixer.** Define event epochs,
+   moving-listener delay/filter behavior, active and retired plan caps,
+   allocation-free callbacks and explicit unavailable/budget outcomes for
+   centimetre voxel occlusion. Verify runtime scheduling on the target device.
+4. **Resume visual integration.** Add bounded physical frame-exposure
+   integration, address coarse trajectory bias in a separate growth revision,
+   reconcile the independent foundation work, and validate the combined viewer.
+
+## R02 checkpoint: historical signal and visual revision
 
 | Item | State |
 |---|---|
@@ -9,7 +79,7 @@
 | Previous CPU reference | [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425) |
 | Fork base | `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4` |
 | Session | 13 December 2026 |
-| Implemented slice | Deterministic continuous channel refinement, fuller procedural thunder and PCM24 laboratory capture |
+| Implemented slice | Deterministic continuous channel refinement, revised thunder signal and PCM24 capture; sound subsequently rejected |
 | Design and contracts | [R0.2 specification](atmosphere/specification-r0.2.md), [system](systems/atmosphere.md), [mathematics](systems/atmosphere-math.md) |
 
 The crate remains an independent CPU reference. The application has no live
@@ -38,8 +108,8 @@ the combined source. Do not overwrite the concurrent workstream.
 - Explicit segment/depth/byte admission, checked sizing, fallible reservation
   and retained-capacity accounting. Defaults are depth 4, 262,144 segments and
   64 MiB; absolute limits are depth 10, 1,048,576 segments and 256 MiB.
-- A smoother, DC-rejecting, softly band-pass thunder texture with an audible
-  low/mid/high body and seed-varied bipolar onset. Source boundaries join silence
+- A smoother, DC-rejecting, softly band-pass thunder texture with redistributed
+  low/mid/high energy and seed-varied bipolar onset. Source boundaries join silence
   with zero slope. Random access, coherent source splitting and causal timing
   remain intact without sample-time allocation or added plan memory.
 - Standards-scaled signed PCM24 export, decoded-byte tests, macro/refined
@@ -174,7 +244,7 @@ scripts, logs and build products remain outside tracked repository files.
 The close-out commit changes only this handoff and the general centimetre
 handoff. Executable source is the implementation commit linked above.
 
-## Ordered next actions
+## R02 planned actions (current priority is listed above)
 
 1. **Add a bounded frame-exposure reference.** Integrate each pulse over the
    real frame interval, use fixed physical macro-edge quadrature, then partition

@@ -17,6 +17,11 @@ weather or add a save/network format. Live cloud lighting, runtime channel rende
 Vulkan compute/ray queries, voxel attachment validation, material acoustics and
 production audio scheduling remain integration work.
 
+The user rejected the R02 thunder capture as unrecognizable. The
+[R03 listening experiments](../atmosphere/thunder-audition-r03.md) are separate
+offline candidates with explicit provenance, not accepted replacements for
+`ThunderPlan`. Signal-integrity checks do not establish perceptual realism.
+
 ## Implemented components
 
 | Component | Entry point | Contract |

@@ -9,38 +9,53 @@ later session can continue from the actual implementation boundary.
 
 Development on 13 December 2026 continues on `feat/atmosphere-lightning`, forked
 from `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
-The latest implementation is [`cbdb381`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/cbdb3814297f500c917e9b551ab68c9bece802c7).
-It adds bounded continuous visual refinement with exact shared endpoints and
-stable detail, improves procedural thunder's audible spectral balance, and
-exports PCM24 plus macro/refined comparison geometry. Physical graph/pulse data
-and acoustic source identities remain independent of visual detail.
+Runtime implementation remains [`cbdb381`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/cbdb3814297f500c917e9b551ab68c9bece802c7).
+The current audition work starts from documentation checkpoint
+`46fcebf0bbd02ae396a79ff47b7f20e424f8570a`. It adds original offline experiment
+sources and provenance, without changing the Rust workspace, Vulkan shaders,
+electrical graph or runtime audio. Physical source identity remains independent
+of visual detail.
+
+**The user rejected R02's thunder: "it still sounds nothing like thunder".**
+Its passing FFT/PCM checks do not establish realism. The
+[R03 comparison](atmosphere/thunder-audition-r03.md) now includes original
+channel-shock synthesis (A), separately licensed Rust procedural texture (B),
+and an unchanged CC0 real recording (C). An additional intracloud candidate is
+in the capture package. No recording is mixed into the procedural candidates.
+None is an accepted engine replacement; no agent could hear the files in this
+session. The harness is reproducible in
+[`scripts/atmosphere/thunder_audition`](../scripts/atmosphere/thunder_audition/README.md).
 
 See the [atmosphere handoff](atmosphere-next-steps.md) for numerical contracts,
 source identity, capture measurements, executed gates and ordered work packages.
 The active application's renderer and audio engine still have no atmosphere
 adapter. The coarse electrical laboratory retains its large-scale grid bias.
 
-Verification: 61 atmosphere all-target tests and 1,760 workspace tests passed,
-with zero failures; 87 workspace tests remain ignored. Complete `scripts/check.sh`
-and the full release build passed. Final example tests, strict workspace Clippy
-and formatting also cover the reviewed PCM24 encoder correction. No hardware
-playback, GPU/Metal suite, Windows/RTX performance or hosted CI was run for this
-slice. This close-out changes only the handoffs; executable source is the
-implementation commit linked above.
+Current standalone verification: nine arrival-measure/admission tests passed,
+all four original procedural captures passed PCM/onset/tail checks, external
+source provenance matched and C remained byte-identical to its public original.
+The complete repository gate was rerun and passed: formatting, strict all-target
+Clippy, 1,760 workspace tests / zero failures / 87 ignored, and default-pack load.
+Python syntax, standalone Rust-driver formatting, local links and whitespace
+checks passed. Generated captures, reports, logs and bytecode are excluded from Git.
+Prior R02 evidence remains 61 atmosphere all-target tests, 1,760 workspace tests
+and the full release build passing, with 87 workspace tests ignored. Those
+counts are numerical/build evidence, not perceptual acceptance. No hardware
+playback, GPU/Metal suite, Windows/RTX performance or hosted CI was run here.
 
 The separate foundation workstream was observed at
-`4052f749b444f2b678b0f78598599e56511326fc`, including Q12 surface reconstruction
-and native 64-bit Vulkan arithmetic after the earlier interactive viewer.
-Its [handoff at that revision](https://github.com/Officialy/Lithium-Voxel-Engine/blob/4052f749b444f2b678b0f78598599e56511326fc/docs/1cm-next-steps.md)
+`c765ee8af221fe4e677ac8dee562f16cdd1b356e` during a read-only fetch.
+Its [handoff at that revision](https://github.com/Officialy/Lithium-Voxel-Engine/blob/c765ee8af221fe4e677ac8dee562f16cdd1b356e/docs/1cm-next-steps.md)
 records that work's evidence. Those changes have not been merged here; review
 and integrate them before a viewer-hosted atmosphere adapter, then validate the
 combined source. Do not treat its GPU evidence as validation of this branch.
 
-Immediate next actions are a bounded physical frame-exposure reference, a
-separate field-guided trajectory revision to address lattice bias, integration
-with the latest viewer, and worker/mixer budgets plus listening fixtures for
-production thunder. GPU field parity and exact voxel visibility remain later
-independent gates, as ordered in the atmosphere handoff.
+Immediate next actions are listening acceptance of a source approach, bounded
+Rust worker preparation for that approach, then propagation/mixer integration.
+If neither procedural candidate is usable, try a clearly labelled recorded-source
+hybrid. A physical frame-exposure reference, trajectory fidelity and integration
+with the independent viewer follow. GPU field parity and exact voxel visibility
+remain separate gates, as ordered in the atmosphere handoff.
 
 The earlier centimetre checkpoint below is retained as history at the fork
 point. Its historical GPU evidence does not validate the new atmosphere code.

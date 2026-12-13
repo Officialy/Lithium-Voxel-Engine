@@ -258,6 +258,11 @@ Code: `src/lightning/pulse.rs`.
 
 ## 6. Distributed procedural thunder
 
+The equations in this section describe the current Rust reference, whose R02
+capture failed the user's listening test. Numerical validity is not perceptual
+acceptance. The separate [R03 audition](../atmosphere/thunder-audition-r03.md)
+explores different source constructions without replacing these contracts.
+
 Each `AcousticPatch` is one physical quadrature contribution for one pulse.
 It supplies a source position, integer-microsecond emission time, pressure
 weight and procedural seed. Weights are linear pressure factors, not joules.
