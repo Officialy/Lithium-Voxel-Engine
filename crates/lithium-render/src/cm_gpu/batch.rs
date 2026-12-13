@@ -140,6 +140,11 @@ impl Q12Batch {
         &self.rays
     }
 
+    // Check a prospective material binding even before the first trace.
+    pub(super) fn registry(&self) -> RegistryKey {
+        self.registry
+    }
+
     // Stage an image resize without mutating a live frame. A change of
     // dimensions invalidates even an equal-length packet sequence. This
     // temporary alias stays private until the owner swaps all three passes.

@@ -8,10 +8,12 @@ cargo run --release --locked -p lithium-render --example cm_viewer
 
 The window opens on a 160 cm frame, 1, 2 and 4 cm bars and a
 200×200×8 cm base. Try **T** twice and watch the green bar disappear
-and return. Press **M** twice for the yellow unknown-data checker, then
-**B** for orange probe-exhaustion stripes. The title shows the internal
-resolution, range, capture state, geometry and probe allowance. The console
-reports the adapter, driver and surface format.
+and return. Press **V** to see unlit materials, then **P** to try a
+second palette. In either mode press **M** twice to show and clear the
+yellow unknown-data checker, then **B** for orange probe-exhaustion
+stripes. The title shows the mode, palette, internal resolution, range,
+capture state, geometry and probe allowance. The console reports the
+adapter, driver, surface format and whether `SHADER_INT64` is enabled.
 
 | Input | Action |
 |---|---|
@@ -25,7 +27,8 @@ reports the adapter, driver and surface format.
 | T | Remove / restore the 4 cm bar. While missing data is selected, the choice applies when returning to known data |
 | M | Switch between the edited world and its pre-materialization snapshot, with all eight roots unknown |
 | B | Switch between 8,192 and one root/child probe per ray |
-| P | Rotate / restore the five material colors |
+| V | Switch between diagnostic colors (startup) and registry-checked unlit materials |
+| P | Select palette 1 or 2. Both modes remember the same selection |
 | F5 | Drop and recreate the surface while retaining the GPU image |
 | Close window | Exit |
 
@@ -53,7 +56,8 @@ or press R. The viewer never clips an individual ray.
 |---|---|
 | Pose, FOV, internal dimensions, range, allowance or export window | Regenerate into retained CPU scratch, upload once, trace, convert and present. A window change also replaces the upload |
 | Known geometry or missing-data switch, same window | Rebind an immutable upload and retrace the existing GPU packets, convert and present |
-| Palette alone | Replace palette, convert existing hits and present |
+| V alone | Reuse hits. On first unlit use allocate material resources. Reconstruct points only for a trace without current points. Refresh the selected image only if stale |
+| P alone | Update the selected output and present. Reuse existing hits and any current points |
 | Expose or surface replacement alone | Present the retained image |
 | Idle | Wait for input or a window event |
 
@@ -71,8 +75,19 @@ completion nor saves overwritten results. No ordinary frame maps a
 buffer or waits for device completion. See [GPU frame ownership and
 diagnostic status codes](1cm-gpu-frame.md).
 
-The fullscreen triangle samples `CmDiagnostic::color_view()` by nearest
-texel with row zero at the top. RGB bytes are display-encoded. The
+Both modes share a single `CmImageBatch`. A trace invalidates both
+images. Only the selected one is refreshed. The two unlit tables come
+from the [material preview](1cm-materials.md) and retain the fixture's
+full registry key. A mismatch rejects the proposal before edits or
+resizing. Switching mode never requires a second trace.
+
+The fullscreen triangle samples the nearest texel with row zero at the
+top. Diagnostics read `CmDiagnostic::color_view()` alone. Unlit mode reads
+status and color from the material output at the same coordinates.
+Hits keep their RGBA, including zero alpha. Misses use the dark backdrop.
+Pending, budget, invalid ray, invalid snapshot and malformed records keep
+their diagnostic patterns. These overlays leave the raw material textures
+unchanged. RGB bytes are display-encoded. The
 preferred UNORM surface takes them directly. For sRGB or linear float
 targets the shader decodes RGB with the inverse sRGB curve. An sRGB
 attachment re-encodes it on store. Alpha passes through unchanged.
@@ -93,18 +108,22 @@ pending, budget, invalid-ray and invalid-snapshot distinctions.
   recreate on the same adapter. The example does not recover device loss,
   allocation failure or an incompatible replacement adapter.
 - CPU scratch grows only as required. For capacity C and active pixels N,
-  allow 48C host bytes and 96C + 8N + 1,024 logical GPU bytes. Growth
-  replaces both query buffers and explicitly rebinds the diagnostic input.
-  Shrink retains capacity with exact active bindings. Changed dimensions
-  replace both diagnostic targets and the presentation binding.
+  allow 48C host packet bytes plus two fixture tables and the active
+  material table when allocated. Logical GPU storage starts at
+  `96C + 8N + 1,024` bytes. First use of V adds `32C + 8N + 1,024`
+  for points, two textures and a table. These stay allocated on return
+  to diagnostics. Growth rebinds the hit and point inputs. Shrink keeps
+  capacity. Any shape change replaces both active and hidden targets
+  and presentation bindings and requires a fresh packet upload.
 - Snapshot export allows eight roots, 256 branches, 4,096 child references,
   1,024 leaves and 128 KiB of leaf payload. Packed words have an independent
   256 KiB limit. Driver overhead, swapchain, upload staging, CPU tree and
   old resources held by queued submissions are additional.
 - This is an isolated fixture viewer. The main application remains at
   16 cells per metre. Legacy lighting reconstructs different directions.
-  The [surface pass](1cm-surface.md) runs separately in the frame preview.
-  Material mapping, streaming and persistence remain separate work.
+  The [surface pass](1cm-surface.md) uses native Int64 when enabled and
+  the compatibility shader otherwise. The viewer has no lighting, texture
+  sampling for materials, streaming or persistence.
 
 ## Verification
 
@@ -112,6 +131,8 @@ pending, budget, invalid-ray and invalid-snapshot distinctions.
 cargo test --locked -p lithium-render --example cm_viewer
 # In the isolated CPU Vulkan environment from docs/1cm-gpu-snapshot.md
 cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1
+# Require native Int64 on a capable isolated CPU Vulkan device
+LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer unlit_viewer -- --ignored --nocapture --test-threads=1
 # Separately, on an otherwise idle test system
 cargo test --locked --release -p lithium-render --example cm_viewer measure_serial_camera_updates -- --ignored --nocapture --test-threads=1
 ```

@@ -89,6 +89,7 @@ jobs:
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer unlit_viewer -- --ignored --nocapture --test-threads=1
           # Reused trace -> GPU image -> GPU composition, with every final
           # hit/color/status checked. Keep both previous capture regressions.
           cargo run --locked -p lithium-render --example cm_frame_preview -- "${RUNNER_TEMP}/cm-frame.png" 2>&1 | tee "${RUNNER_TEMP}/cm-frame.log"

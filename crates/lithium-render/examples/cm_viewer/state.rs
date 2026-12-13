@@ -55,6 +55,7 @@ pub(super) struct View {
     pub work: u32,
     pub bar: bool,
     pub missing: bool,
+    pub material: bool,
     pub alternate: bool,
 }
 
@@ -76,6 +77,7 @@ impl View {
             work: WORK,
             bar: true,
             missing: false,
+            material: false,
             alternate: false,
         })
     }
@@ -96,7 +98,7 @@ impl View {
             Work::Upload
         } else if self.needs_snapshot(old) {
             Work::Retrace
-        } else if self.alternate != old.alternate {
+        } else if self.material != old.material || self.alternate != old.alternate {
             Work::Recolor
         } else {
             Work::Present
@@ -152,6 +154,35 @@ mod tests {
         assert!(count(MAX_SIZE, &limits).is_err());
         limits.max_compute_workgroups_per_dimension = 59;
         assert!(count(UVec2::new(480, 1), &limits).is_err());
+    }
+
+    #[test]
+    fn material_mode_reuses_geometry_unless_a_stronger_change_is_pending() -> Result<()> {
+        let initial = View::initial(UVec2::new(320, 240))?;
+        assert!(!initial.material);
+        let unlit = View {
+            material: true,
+            ..initial
+        };
+        assert_eq!(unlit.due(initial), Work::Recolor);
+        assert_eq!(initial.due(unlit), Work::Recolor);
+        assert_eq!(unlit.due(unlit), Work::Present);
+        assert!(!unlit.needs_snapshot(initial));
+
+        let alternate = View {
+            alternate: true,
+            ..unlit
+        };
+        assert_eq!(alternate.due(initial), Work::Recolor);
+        assert_eq!(alternate.due(unlit), Work::Recolor);
+        let missing = View {
+            missing: true,
+            ..alternate
+        };
+        assert_eq!(missing.due(initial), Work::Retrace);
+        let budget = View { work: 1, ..missing };
+        assert_eq!(budget.due(initial), Work::Upload);
+        Ok(())
     }
 
     #[test]

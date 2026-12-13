@@ -1,4 +1,4 @@
-//! Interactive, bounded Tree64 diagnostic viewer. See docs/1cm-viewer.md.
+//! Interactive, bounded Tree64 diagnostic and material viewer. See docs/1cm-viewer.md.
 
 mod camera;
 #[cfg(test)]
@@ -128,6 +128,7 @@ impl Viewer {
                     camera::WORK
                 }
             }
+            KeyCode::KeyV => self.next.material = !self.next.material,
             KeyCode::KeyP => self.next.alternate = !self.next.alternate,
             KeyCode::BracketLeft => self.next.range_cm = (self.next.range_cm - 50.0).max(60.0),
             KeyCode::BracketRight => self.next.range_cm = (self.next.range_cm + 50.0).min(1010.0),
@@ -198,8 +199,16 @@ impl Viewer {
                 Err(error) => return Err(error.into()),
             }
         }
-        if self.title_dirty && !self.rejected {
+        // A toggle queued before the first image needs a second redraw.
+        // Keep the title in sync with what has actually been submitted.
+        let pending = self
+            .frame
+            .as_ref()
+            .is_some_and(|f| self.next != f.current());
+        if self.title_dirty && !self.rejected && !pending {
             let v = self.next;
+            let mode = if v.material { "unlit" } else { "diagnostic" };
+            let palette = if v.alternate { 2 } else { 1 };
             let grab = if self.captured {
                 "Esc release"
             } else {
@@ -208,21 +217,15 @@ impl Viewer {
             let bar = if v.bar { "on" } else { "off" };
             let data = if v.missing { "missing" } else { "ready" };
             self.window.set_title(&format!(
-                "Lithium · 1 cm   |   {}×{}   ·   {} cm   ·   {grab}   ·   T bar {bar}   ·   \
-                 M {data}   ·   B {} probes   ·   P palette   ·   R reset",
+                "Lithium · 1 cm   |   {}×{} · {} cm · V {mode} · P palette {palette} · {grab} · \
+                 T bar {bar} · M {data} · B {} probes · R reset",
                 internal.x, internal.y, v.range_cm, v.work
             ));
             self.title_dirty = false;
         }
         self.window.pre_present_notify();
         queue.present(texture);
-        if self.input.active()
-            || self.display.needs_configuration()
-            || self
-                .frame
-                .as_ref()
-                .is_some_and(|f| self.next != f.current())
-        {
+        if self.input.active() || self.display.needs_configuration() || pending {
             self.window.request_redraw();
         }
         Ok(())
@@ -329,7 +332,8 @@ impl ApplicationHandler for App {
 fn main() -> Result<()> {
     env_logger::init();
     eprintln!(
-        "{TITLE}\nArrows look, -/= widen/narrow, [/] range, T bar, M missing, B budget, P palette, F5 recreate surface."
+        "{TITLE}\nArrows look, -/= widen/narrow, [/] range, T bar, M missing, B budget, \
+         V diagnostic/unlit, P palette 1/2, F5 recreate surface."
     );
     let mut app = App::default();
     EventLoop::new()?.run_app(&mut app)?;

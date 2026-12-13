@@ -48,7 +48,8 @@ headers first (`sudo apt install libasound2-dev`).
 
 The experimental [centimetre viewer](docs/1cm-viewer.md) runs separately
 with `cargo run --release --locked -p lithium-render --example cm_viewer`.
-Its own controls and bounded test world are independent of the main game.
+Press **V** to switch between diagnostics and unlit materials, then **P**
+to change the palette. Its controls and test world are independent of the main game.
 
 Start at [docs/README.md](docs/README.md). Each system has an overview
 page and a maths page in [docs/systems/](docs/systems/README.md), and

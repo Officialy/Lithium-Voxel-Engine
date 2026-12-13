@@ -6,7 +6,8 @@ use crate::scene::{self, Scene};
 use crate::state::{PIXELS, View, Work, count};
 use lithium_core::cm_tree::TreeSnapshot;
 use lithium_render::cm_gpu::{
-    CmDiagnostic, CmRayQ12, DiagnosticPalette, Q12Batch, Q12TraceReceipt, SnapshotGpu,
+    CmDiagnostic, CmGpuError, CmImageBatch, CmMaterialTable, CmRayQ12, DiagnosticPalette,
+    Q12TraceReceipt, SnapshotGpu,
 };
 use wgpu::{Device, Queue, TextureFormat, TextureView};
 
@@ -25,6 +26,12 @@ pub(super) enum SubmitError {
 #[cfg(test)]
 #[path = "frame_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "unlit_tests.rs"]
+mod unlit_tests;
+
+#[path = "../support/cm_colors.rs"]
+mod cm_colors;
 
 fn palette(alternate: bool) -> DiagnosticPalette {
     let mut colors = [[255; 4]; 256];
@@ -46,7 +53,11 @@ pub(super) struct Frame {
     scene: Scene,
     snapshot: TreeSnapshot,
     upload: SnapshotGpu,
-    batch: Q12Batch,
+    batch: CmImageBatch,
+    tables: [CmMaterialTable; 2],
+    unlit: Option<Presenter>,
+    diagnostic_dirty: bool,
+    diagnostic_alternate: bool,
     image: CmDiagnostic,
     presenter: Presenter,
     format: TextureFormat,
@@ -63,7 +74,11 @@ impl Frame {
         let mut scene = Scene::new()?;
         let snapshot = scene.stage(view.bar, view.missing)?;
         let upload = SnapshotGpu::new(device, &scene::pack(&snapshot, view.window)?)?;
-        let batch = Q12Batch::new(device, &upload, n, n)?;
+        let batch = CmImageBatch::new(device, &upload, view.size, PIXELS)?;
+        // These tables describe the fixture's original IDs. Never relabel them
+        // with an incoming upload's key to make a registry check succeed.
+        let tables =
+            cm_colors::colors().map(|rgba| CmMaterialTable::new(snapshot.registry(), rgba));
         let image = CmDiagnostic::new(
             device,
             batch.hits_buffer(),
@@ -80,6 +95,10 @@ impl Frame {
             snapshot,
             upload,
             batch,
+            tables,
+            unlit: None,
+            diagnostic_dirty: true,
+            diagnostic_alternate: view.alternate,
             image,
             presenter,
             format,
@@ -98,6 +117,9 @@ impl Frame {
         if format != self.format {
             self.presenter = Presenter::new(device, format, self.image.color_view());
             self.format = format;
+            self.unlit = self.batch.material().map(|image| {
+                Presenter::material(device, format, image.color_view(), image.status_view())
+            });
         }
     }
 
@@ -126,25 +148,23 @@ impl Frame {
         };
 
         if next.size != self.current.size {
-            let n = self.scratch.len();
-            if n > self.batch.capacity() {
-                self.batch.grow(device, n)?;
+            self.batch.resize(device, next.size)?;
+            if self.batch.capacity() != self.image.capacity() {
                 self.image
-                    .rebind_hits(device, self.batch.hits_buffer(), n)?;
+                    .rebind_hits(device, self.batch.hits_buffer(), self.batch.capacity())?;
             }
-            self.batch.set_count(device, n)?;
             self.image.resize(device, next.size)?;
             self.presenter.rebind(device, self.image.color_view());
+            if let (Some(presenter), Some(image)) = (&mut self.unlit, self.batch.material()) {
+                presenter.rebind_material(device, image.color_view(), image.status_view());
+            }
         }
         if let Some((snapshot, upload)) = replacement {
             self.batch.rebind_snapshot(device, &upload)?;
             self.snapshot = snapshot;
             self.upload = upload;
         }
-        if next.alternate != self.current.alternate {
-            self.image
-                .update_palette(device, &palette(next.alternate))?;
-        }
+        self.prepare_output(device, next)?;
         // Exactly one write at most, with no opportunity for a later proposal
         // to reuse this batch between queue.write_buffer and queue.submit.
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -159,13 +179,55 @@ impl Frame {
             Work::Retrace => self.receipt = Some(self.batch.record_uploaded(&mut encoder)?),
             Work::Recolor | Work::Present => {}
         }
-        if due != Work::Present {
-            self.image.record(&mut encoder, self.batch.active_count())?;
+        self.diagnostic_dirty |= matches!(due, Work::Upload | Work::Retrace);
+        if next.material {
+            if due != Work::Present {
+                self.batch.record_materials(&mut encoder)?;
+            }
+        } else if self.diagnostic_dirty {
+            self.image.record(&mut encoder, self.image.pixel_count())?;
+            self.diagnostic_dirty = false;
         }
-        self.presenter.record(&mut encoder, target);
+        self.presenter_for(next).record(&mut encoder, target);
         queue.submit([encoder.finish()]);
         self.current = next;
         Ok(due)
+    }
+
+    fn prepare_output(
+        &mut self,
+        device: &Device,
+        next: View,
+    ) -> std::result::Result<(), SubmitError> {
+        if next.material {
+            if self.unlit.is_none()
+                || !self.current.material
+                || next.alternate != self.current.alternate
+            {
+                self.batch
+                    .prepare_material(device, &self.tables[usize::from(next.alternate)])?;
+                if self.unlit.is_none() {
+                    let image = self.batch.material().expect("prepared material image");
+                    self.unlit = Some(
+                        lithium_render::shader::validated(device, "cm unlit present", || {
+                            Presenter::material(
+                                device,
+                                self.format,
+                                image.color_view(),
+                                image.status_view(),
+                            )
+                        })
+                        .map_err(CmGpuError::from)?,
+                    );
+                }
+            }
+        } else if self.diagnostic_alternate != next.alternate {
+            self.image
+                .update_palette(device, &palette(next.alternate))?;
+            self.diagnostic_alternate = next.alternate;
+            self.diagnostic_dirty = true;
+        }
+        Ok(())
     }
 
     fn stage(
@@ -174,6 +236,15 @@ impl Frame {
         next: View,
         due: Work,
     ) -> Result<Option<(TreeSnapshot, SnapshotGpu)>> {
+        // Reject a bad table before touching the scene, active range or
+        // retained textures, even for a combined edit and resize.
+        if next.material {
+            let table = self.tables[usize::from(next.alternate)].registry();
+            let snapshot = self.upload.registry();
+            if table != snapshot {
+                return Err(CmGpuError::MaterialRegistry { table, snapshot }.into());
+            }
+        }
         if due == Work::Upload {
             let n = count(next.size, &device.limits())?;
             self.scratch.clear();
@@ -195,9 +266,20 @@ impl Frame {
         Ok(Some((snapshot, upload)))
     }
 
+    fn presenter_for(&self, view: View) -> &Presenter {
+        if view.material {
+            self.unlit
+                .as_ref()
+                .expect("accepted material view has a presenter")
+        } else {
+            &self.presenter
+        }
+    }
+
     fn present_only(&self, device: &Device, queue: &Queue, target: &TextureView) {
         let mut encoder = device.create_command_encoder(&Default::default());
-        self.presenter.record(&mut encoder, target);
+        self.presenter_for(self.current)
+            .record(&mut encoder, target);
         queue.submit([encoder.finish()]);
     }
 }

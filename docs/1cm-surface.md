@@ -56,8 +56,8 @@ returns this native module. If the feature is absent or disabled,
 `cm_surface_fallback.wgsl` supplies the arithmetic instead. Each module
 contains only one implementation, so a baseline validator never sees
 64-bit types. A native shader compilation failure is reported to the
-caller. The existing Q12 tracer, viewer and earlier previews keep their
-baseline feature requirements.
+caller. The viewer requests `SHADER_INT64` when available. Its diagnostic
+mode needs only the baseline Q12 tracer.
 
 The compatibility shader uses three base-512 digits per axis, processing
 the vector from its highest digit down. Start with zero quotient and
@@ -132,8 +132,8 @@ Output reserves 32 bytes per slot in addition to the two 48-byte query
 buffers. At 320×240 this adds 2,457,600 bytes per view. A changed trace
 adds one dispatch of `ceil(N/64)` workgroups, without additional host
 packets, readback or completion waits. The [window viewer](1cm-viewer.md)
-omits this optional pass. The [frame preview](1cm-gpu-frame.md) checks
-both views at final capture.
+reconstructs points on demand for unlit materials. The
+[frame preview](1cm-gpu-frame.md) checks both views at final capture.
 
 ## Reproduce
 

@@ -3002,8 +3002,13 @@ is enabled and a baseline module otherwise. Create
 Bind `points_buffer()` for the active prefix in the next GPU pass. Use
 the returned receipt's window and registry to interpret the data. Preserve
 initial and tied faces and branch on status before consuming a point.
-Call `rebind` after a count change, batch switch or growth. The interactive
-viewer uses the diagnostic-only path.
+Call `rebind` after a count change, batch switch or growth.
+
+To add optional materials to a diagnostic image, share a `CmImageBatch`
+as in the [viewer](../1cm-viewer.md). Bind its hits to the diagnostic
+pass. Use `prepare_material` on first use and table changes, then
+`record_materials` before sampling its color and status. Keep the original
+registry key with each table. A different upload requires another trace.
 
 For [registry-checked unlit output](../1cm-materials.md), supply the
 content owner's `RegistryKey` and 256 RGBA entries to `CmMaterialTable::new`.

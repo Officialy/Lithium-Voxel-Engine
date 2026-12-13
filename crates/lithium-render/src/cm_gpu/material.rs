@@ -10,6 +10,10 @@ use super::{
 use crate::{passes::storage_entry, shader::validated};
 use glam::UVec2;
 
+#[path = "image_batch.rs"]
+mod image_batch;
+pub use image_batch::CmImageBatch;
+use image_batch::ImageTrace;
 #[path = "material_map.rs"]
 mod mapping;
 pub use mapping::{CmMaterialTable, material_pixel};
@@ -32,18 +36,8 @@ pub fn material_shader_source() -> &'static str {
 /// All methods require the creating device and its queue. Treat the
 /// exposed buffers and textures as read-only outputs in submission order.
 pub struct CmMaterialPass {
-    batch: Q12Batch,
-    surface: CmSurfacePass,
-    paired: Option<Q12TraceReceipt>,
-    table: CmMaterialTable,
-    palette: wgpu::Buffer,
-    dirty: bool,
-    size: UVec2,
-    max_pixels: usize,
-    targets: Targets,
-    pipeline: wgpu::ComputePipeline,
-    layout: wgpu::BindGroupLayout,
-    group: wgpu::BindGroup,
+    trace: ImageTrace,
+    output: CmMaterialOutput,
 }
 
 impl CmMaterialPass {
@@ -59,9 +53,139 @@ impl CmMaterialPass {
     ) -> Result<Self, CmGpuError> {
         table.check(snapshot.registry())?;
         let count = admit(&device.limits(), size, max_pixels)?;
+        let trace = ImageTrace::new(device, snapshot, size, max_pixels, count)?;
+        let output = CmMaterialOutput::new(device, &trace.batch, table, size)?;
+        Ok(Self { trace, output })
+    }
+
+    /// Stage all bindings and targets before swapping. Shrinking retains
+    /// storage. A different shape always needs a new full packet upload,
+    /// even if the pixel count is unchanged. Rebind downstream texture views.
+    pub fn resize(&mut self, device: &wgpu::Device, size: UVec2) -> Result<(), CmGpuError> {
+        self.trace.resize(device, size, Some(&mut self.output))
+    }
+
+    /// Select an upload and compatible table together, even when changing
+    /// registries. Changing the actual upload invalidates the hit/point pair.
+    /// Only an unchanged integer window can retain uploaded packets.
+    pub fn rebind_snapshot(
+        &mut self,
+        device: &wgpu::Device,
+        snapshot: &SnapshotGpu,
+        table: &CmMaterialTable,
+    ) -> Result<(), CmGpuError> {
+        table.check(snapshot.registry())?;
+        let replacement = self.output.stage_table(device, &self.trace.batch, table)?;
+        self.trace.rebind(device, snapshot)?;
+        self.output.install_table(table, replacement);
+        Ok(())
+    }
+
+    /// Change appearance in the current registry without tracing. The old
+    /// binding remains live for submitted commands. Rejection changes nothing.
+    pub fn update_table(
+        &mut self,
+        device: &wgpu::Device,
+        table: &CmMaterialTable,
+    ) -> Result<(), CmGpuError> {
+        table.check(self.trace.batch.registry())?;
+        self.output.update_table(device, &self.trace.batch, table)
+    }
+
+    /// Upload exactly one image and record trace, point and material passes
+    /// in order. Reject a wrong count before any queue or encoder writes.
+    pub fn write_and_record(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        rays: &[CmRayQ12],
+    ) -> Result<Q12TraceReceipt, CmGpuError> {
+        self.trace.upload(queue, encoder, rays)?;
+        self.record_materials(encoder)
+    }
+
+    /// Retrace the retained packets after a same-window geometry edit.
+    pub fn record_uploaded(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<Q12TraceReceipt, CmGpuError> {
+        self.trace.retrace(encoder)?;
+        self.record_materials(encoder)
+    }
+
+    /// Reuse the current hit and point buffers. Only a changed table records
+    /// work. The returned receipt identifies the original geometry trace.
+    pub fn record_materials(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<Q12TraceReceipt, CmGpuError> {
+        self.trace.record_materials(encoder, &mut self.output)
+    }
+
+    /// Current output dimensions.
+    pub fn size(&self) -> UVec2 {
+        self.trace.size
+    }
+
+    /// Reserved packet, hit and surface slots, including any inactive tail.
+    pub fn capacity(&self) -> usize {
+        self.trace.batch.capacity()
+    }
+
+    /// Exact hits for ordered inspection of the active prefix.
+    pub fn hits_buffer(&self) -> &wgpu::Buffer {
+        self.trace.batch.hits_buffer()
+    }
+
+    /// Reconstructed positions and metadata for the same active prefix.
+    pub fn points_buffer(&self) -> &wgpu::Buffer {
+        self.output.points_buffer()
+    }
+
+    /// Unlit RGBA8 bytes, with transparent black for non-hits.
+    pub fn color_texture(&self) -> &wgpu::Texture {
+        self.output.color_texture()
+    }
+
+    /// Sampleable unlit image for a downstream pass.
+    pub fn color_view(&self) -> &wgpu::TextureView {
+        self.output.color_view()
+    }
+
+    /// Independent R32Uint status and signed face bits for explicit capture.
+    pub fn status_texture(&self) -> &wgpu::Texture {
+        self.output.status_texture()
+    }
+
+    /// Sampleable status and face classifications, independent of alpha.
+    pub fn status_view(&self) -> &wgpu::TextureView {
+        self.output.status_view()
+    }
+}
+
+/// Read-only handles for the points and images retained by [`CmImageBatch`].
+/// After a resize, reacquire all downstream bindings. Only the active
+/// prefix identifies points from the most recent recorded material image.
+pub struct CmMaterialOutput {
+    surface: CmSurfacePass,
+    table: CmMaterialTable,
+    palette: wgpu::Buffer,
+    dirty: bool,
+    targets: Targets,
+    pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+    group: wgpu::BindGroup,
+}
+
+impl CmMaterialOutput {
+    fn new(
+        device: &wgpu::Device,
+        batch: &Q12Batch,
+        table: &CmMaterialTable,
+        size: UVec2,
+    ) -> Result<Self, CmGpuError> {
         diagnostic::check_formats(device)?;
-        let batch = Q12Batch::new(device, snapshot, count, count)?;
-        let surface = CmSurfacePass::new(device, &batch)?;
+        let surface = CmSurfacePass::new(device, batch)?;
         let (layout, pipeline, targets, palette, group) = validated(device, "cm material", || {
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("cm material"),
@@ -92,18 +216,14 @@ impl CmMaterialPass {
             });
             let targets = Targets::new(device, size);
             let palette = diagnostic::palette_buffer(device, &table.colors);
-            let group = bind(device, &layout, &batch, &surface, &palette, &targets);
+            let group = bind(device, &layout, batch, &surface, &palette, &targets);
             (layout, pipeline, targets, palette, group)
         })?;
         Ok(Self {
-            batch,
             surface,
-            paired: None,
             table: table.clone(),
             palette,
             dirty: false,
-            size,
-            max_pixels,
             targets,
             pipeline,
             layout,
@@ -111,71 +231,38 @@ impl CmMaterialPass {
         })
     }
 
-    /// Stage all bindings and targets before swapping. Shrinking retains
-    /// storage. A different shape always needs a new full packet upload,
-    /// even if the pixel count is unchanged. Rebind downstream texture views.
-    pub fn resize(&mut self, device: &wgpu::Device, size: UVec2) -> Result<(), CmGpuError> {
-        if size == self.size {
-            return Ok(());
-        }
-        let count = admit(&device.limits(), size, self.max_pixels)?;
-        let batch = validated(device, "cm image batch", || {
-            self.batch.resized_image(device, count)
-        })??;
-        let surface = self.surface.rebound(device, &batch)?;
+    fn resize(
+        &mut self,
+        device: &wgpu::Device,
+        batch: &Q12Batch,
+        size: UVec2,
+    ) -> Result<(), CmGpuError> {
+        let surface = self.surface.rebound(device, batch)?;
         let (targets, group) = validated(device, "cm material resize", || {
             let targets = Targets::new(device, size);
             let group = bind(
                 device,
                 &self.layout,
-                &batch,
+                batch,
                 &surface,
                 &self.palette,
                 &targets,
             );
             (targets, group)
         })?;
-        self.size = size;
-        self.batch = batch;
         self.surface = surface;
         self.targets = targets;
         self.group = group;
-        self.paired = None;
         Ok(())
     }
 
-    /// Select an upload and compatible table together, even when changing
-    /// registries. Changing the actual upload invalidates the hit/point pair.
-    /// Only an unchanged integer window can retain uploaded packets.
-    pub fn rebind_snapshot(
+    fn update_table(
         &mut self,
         device: &wgpu::Device,
-        snapshot: &SnapshotGpu,
+        batch: &Q12Batch,
         table: &CmMaterialTable,
     ) -> Result<(), CmGpuError> {
-        table.check(snapshot.registry())?;
-        let replacement = self.stage_table(device, table)?;
-        self.batch.rebind_snapshot(device, snapshot)?;
-        if self
-            .paired
-            .as_ref()
-            .is_some_and(|r| !r.belongs_to(snapshot))
-        {
-            self.paired = None;
-        }
-        self.install_table(table, replacement);
-        Ok(())
-    }
-
-    /// Change appearance in the current registry without tracing. The old
-    /// binding remains live for submitted commands. Rejection changes nothing.
-    pub fn update_table(
-        &mut self,
-        device: &wgpu::Device,
-        table: &CmMaterialTable,
-    ) -> Result<(), CmGpuError> {
-        table.check(self.table.registry())?;
-        let replacement = self.stage_table(device, table)?;
+        let replacement = self.stage_table(device, batch, table)?;
         self.install_table(table, replacement);
         Ok(())
     }
@@ -183,6 +270,7 @@ impl CmMaterialPass {
     fn stage_table(
         &self,
         device: &wgpu::Device,
+        batch: &Q12Batch,
         table: &CmMaterialTable,
     ) -> Result<Option<(wgpu::Buffer, wgpu::BindGroup)>, CmGpuError> {
         if table == &self.table {
@@ -193,7 +281,7 @@ impl CmMaterialPass {
             let group = bind(
                 device,
                 &self.layout,
-                &self.batch,
+                batch,
                 &self.surface,
                 &palette,
                 &self.targets,
@@ -215,83 +303,15 @@ impl CmMaterialPass {
         }
     }
 
-    /// Upload exactly one image and record trace, point and material passes
-    /// in order. Reject a wrong count before any queue or encoder writes.
-    pub fn write_and_record(
-        &mut self,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        rays: &[CmRayQ12],
-    ) -> Result<Q12TraceReceipt, CmGpuError> {
-        let receipt = self
-            .surface
-            .write_and_record(&mut self.batch, queue, encoder, rays)?;
-        Ok(self.finish_trace(encoder, receipt))
-    }
-
-    /// Retrace the retained packets after a same-window geometry edit.
-    pub fn record_uploaded(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<Q12TraceReceipt, CmGpuError> {
-        let receipt = self.surface.record_uploaded(&self.batch, encoder)?;
-        Ok(self.finish_trace(encoder, receipt))
-    }
-
-    fn finish_trace(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        receipt: Q12TraceReceipt,
-    ) -> Q12TraceReceipt {
-        self.resolve(encoder);
-        self.paired = Some(receipt.clone());
-        receipt
-    }
-
-    /// Reuse the current hit and point buffers. Only a changed table records
-    /// work. The returned receipt identifies the original geometry trace.
-    pub fn record_materials(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<Q12TraceReceipt, CmGpuError> {
-        let receipt = self
-            .paired
-            .clone()
-            .ok_or(CmGpuError::MaterialUninitialized)?;
-        if self.dirty {
-            self.resolve(encoder);
-        }
-        Ok(receipt)
-    }
-
-    fn resolve(&mut self, encoder: &mut wgpu::CommandEncoder) {
+    fn resolve(&mut self, encoder: &mut wgpu::CommandEncoder, size: UVec2) {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("cm unlit material"),
             timestamp_writes: None,
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.group, &[]);
-        pass.dispatch_workgroups(
-            self.size.x.div_ceil(WORKGROUP),
-            self.size.y.div_ceil(WORKGROUP),
-            1,
-        );
+        pass.dispatch_workgroups(size.x.div_ceil(WORKGROUP), size.y.div_ceil(WORKGROUP), 1);
         self.dirty = false;
-    }
-
-    /// Current output dimensions.
-    pub fn size(&self) -> UVec2 {
-        self.size
-    }
-
-    /// Reserved packet, hit and surface slots, including any inactive tail.
-    pub fn capacity(&self) -> usize {
-        self.batch.capacity()
-    }
-
-    /// Exact hits for ordered inspection of the active prefix.
-    pub fn hits_buffer(&self) -> &wgpu::Buffer {
-        self.batch.hits_buffer()
     }
 
     /// Reconstructed positions and metadata for the same active prefix.
@@ -320,7 +340,7 @@ impl CmMaterialPass {
     }
 }
 
-fn admit(limits: &wgpu::Limits, size: UVec2, max_pixels: usize) -> Result<usize, CmGpuError> {
+fn admit_image(limits: &wgpu::Limits, size: UVec2, max_pixels: usize) -> Result<usize, CmGpuError> {
     let count = (size.x as usize)
         .checked_mul(size.y as usize)
         .ok_or(CmGpuError::Overflow)?;
@@ -333,6 +353,11 @@ fn admit(limits: &wgpu::Limits, size: UVec2, max_pixels: usize) -> Result<usize,
         bytes,
         wgpu::BufferUsages::STORAGE,
     )?;
+    Ok(count)
+}
+
+fn admit(limits: &wgpu::Limits, size: UVec2, max_pixels: usize) -> Result<usize, CmGpuError> {
+    let count = admit_image(limits, size, max_pixels)?;
     if limits.max_bindings_per_bind_group < 5
         || limits.max_storage_buffers_per_shader_stage < 3
         || limits.max_buffers_and_acceleration_structures_per_shader_stage < 3

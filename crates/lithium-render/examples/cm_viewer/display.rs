@@ -30,12 +30,17 @@ impl Display {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("centimetre viewer"),
+                required_features: adapter.features() & wgpu::Features::SHADER_INT64,
                 ..Default::default()
             }))?;
         let info = adapter.get_info();
         eprintln!(
             "{} ({:?}, {:?}), driver {} {}, surface {:?}",
             info.name, info.device_type, info.backend, info.driver, info.driver_info, config.format
+        );
+        eprintln!(
+            "Q12 surface SHADER_INT64 enabled: {}",
+            device.features().contains(wgpu::Features::SHADER_INT64)
         );
         Ok(Self {
             instance,

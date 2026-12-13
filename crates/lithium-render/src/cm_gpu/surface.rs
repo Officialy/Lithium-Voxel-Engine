@@ -181,9 +181,9 @@ impl CmSurfacePass {
         }
     }
 
-    // Private so a caller cannot supply a receipt for an earlier trace and
-    // reinterpret overwritten buffers as a different snapshot's materials.
-    fn reconstruct(&self, encoder: &mut wgpu::CommandEncoder) {
+    // Only a private owner of both the batch and point bindings can defer
+    // this step until after the trace. A public receipt alone is insufficient.
+    pub(super) fn reconstruct(&self, encoder: &mut wgpu::CommandEncoder) {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("cm surface"),
             timestamp_writes: None,

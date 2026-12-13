@@ -4,6 +4,8 @@
 
 #[path = "support/cm_capture.rs"]
 mod cm_capture;
+#[path = "support/cm_colors.rs"]
+mod cm_colors;
 #[path = "support/cm_pack.rs"]
 mod cm_pack;
 #[path = "support/cm_perspective.rs"]
@@ -25,31 +27,6 @@ use std::path::Path;
 const SIZE: UVec2 = UVec2::new(320, 240);
 const COUNT: usize = SIZE.x as usize * SIZE.y as usize;
 const WORK: u32 = 8192;
-
-// IDs 1..=5 are the frame, three bars in increasing width and the base.
-fn colors() -> [[[u8; 4]; 256]; 2] {
-    [
-        [
-            [18, 126, 145, 255],
-            [255, 184, 51, 255],
-            [234, 78, 92, 255],
-            [79, 213, 158, 255],
-            [43, 61, 87, 255],
-        ],
-        [
-            [207, 90, 62, 255],
-            [121, 81, 211, 255],
-            [53, 181, 226, 255],
-            [255, 204, 78, 255],
-            [79, 54, 96, 255],
-        ],
-    ]
-    .map(|fixture| {
-        let mut table = [[0; 4]; 256];
-        table[1..=5].copy_from_slice(&fixture);
-        table
-    })
-}
 
 struct Capture {
     hits: Vec<CmHit>,
@@ -89,7 +66,7 @@ fn main() -> Result<()> {
         device.features().contains(wgpu::Features::SHADER_INT64)
     );
     let upload = SnapshotGpu::new(&device, &packed)?;
-    let colors = colors();
+    let colors = cm_colors::colors();
     let [first, second] = colors.map(|rgba| CmMaterialTable::new(snapshot.registry(), rgba));
     let mut pass = CmMaterialPass::new(&device, &upload, &first, SIZE, COUNT)?;
     let hits = pass.hits_buffer().clone();

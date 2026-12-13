@@ -168,7 +168,8 @@ logical GPU bytes in query buffers, output texels and palette, plus its
 shared immutable snapshot and pipeline/driver overhead. No ordinary frame
 needs the synchronous helper's additional `48N` GPU readback buffer.
 The optional [surface pass](1cm-surface.md) adds `32C` bytes per view
-and consumes the same packets and hits. The interactive viewer omits it.
+and consumes the same packets and hits. The viewer adds this storage on
+first use of [unlit materials](1cm-materials.md).
 The hit buffer has `COPY_SRC` usage so an explicit capture can append a
 copy. Queue upload staging, alignment, old resources retained by queued
 commands, host packets and capture allocations are additional.

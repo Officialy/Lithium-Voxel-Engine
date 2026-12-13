@@ -36,7 +36,10 @@ pub use diagnostic::{
 };
 pub use dispatch::SnapshotGpu;
 pub use layout::{CmHit, CmRay, CmStatus};
-pub use material::{CmMaterialPass, CmMaterialTable, material_pixel, material_shader_source};
+pub use material::{
+    CmImageBatch, CmMaterialOutput, CmMaterialPass, CmMaterialTable, material_pixel,
+    material_shader_source,
+};
 pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
 pub use snapshot::PackedSnapshot;
 pub use surface::{CmSurfacePass, surface_shader_source};
@@ -93,8 +96,8 @@ pub enum CmGpuError {
         /// Full registry key of the source upload.
         snapshot: lithium_core::cm_store::RegistryKey,
     },
-    /// No paired hit and point results are available for the current source.
-    #[error("trace the current centimetre image before recording materials alone")]
+    /// The current source needs both a material table and a recorded trace.
+    #[error("prepare a material table and trace the current centimetre image before resolving")]
     MaterialUninitialized,
     /// The shared color and status texture contract rejected this image.
     #[error(transparent)]

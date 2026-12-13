@@ -4,6 +4,107 @@ use super::frame::capture::{HitReadback, ImageReadback, Pixels, destination, rea
 use super::*;
 use glam::UVec2;
 
+#[test]
+#[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
+fn software_vulkan_lazy_material_checks_identity_before_allocating_or_reusing() {
+    let software = surface::surface_software();
+    let device = &software.device;
+    let queue = &software.queue;
+    let window = window([0; 3], [1; 3]);
+    let solid = |key, id| {
+        let mut world = world_with_registry(key);
+        region(&mut world, window, [0; 3], id);
+        world.snapshot()
+    };
+    let key = RegistryKey([1; 32]);
+    let other_key = RegistryKey([2; 32]);
+    let a = solid(key, 17);
+    let b = solid(key, 23);
+    let other = solid(other_key, 17);
+    let first = SnapshotGpu::new(device, &packed(&a, window)).unwrap();
+    let second = first.with_snapshot(device, &packed(&b, window)).unwrap();
+    let wrong = first
+        .with_snapshot(device, &packed(&other, window))
+        .unwrap();
+    assert_eq!(first.revision(), second.revision());
+    let mut colors = [[0; 4]; 256];
+    colors[17] = [123, 45, 67, 89];
+    colors[23] = [91, 2, 3, 4];
+    let table = CmMaterialTable::new(key, colors);
+    let invalid = CmMaterialTable::new(other_key, colors);
+    let mut image = CmImageBatch::new(device, &first, UVec2::ONE, 2).unwrap();
+    let hit_buffer = image.hits_buffer().clone();
+    let ray = CmRayQ12 {
+        cell: [0; 3],
+        fraction_q12: [0; 3],
+        displacement_q12: [1; 3],
+        work: 8192,
+        pad0: 0,
+        pad1: 0,
+    };
+    let mut cmd = device.create_command_encoder(&Default::default());
+    image.write_and_record(queue, &mut cmd, &[ray]).unwrap();
+    queue.submit([cmd.finish()]);
+    assert!(image.material().is_none());
+    assert!(matches!(
+        image.prepare_material(device, &invalid),
+        Err(CmGpuError::MaterialRegistry { .. })
+    ));
+    let mut cmd = device.create_command_encoder(&Default::default());
+    assert!(image.material().is_none());
+    assert!(matches!(
+        image.record_materials(&mut cmd),
+        Err(CmGpuError::MaterialUninitialized)
+    ));
+    image.prepare_material(device, &table).unwrap();
+    assert!(image.record_materials(&mut cmd).unwrap().belongs_to(&first));
+    queue.submit([cmd.finish()]);
+    let output = image.material().unwrap();
+    let points = output.points_buffer().clone();
+    let texture = output.color_texture().clone();
+    assert_eq!(
+        crate::readback::read_texture_rgba8(device, queue, &texture).unwrap(),
+        colors[17]
+    );
+
+    assert!(matches!(
+        image.rebind_snapshot(device, &wrong),
+        Err(CmGpuError::MaterialRegistry { .. })
+    ));
+    let mut cmd = device.create_command_encoder(&Default::default());
+    assert!(image.record_materials(&mut cmd).unwrap().belongs_to(&first));
+    queue.submit([cmd.finish()]);
+
+    // A new upload with identical metadata must invalidate the points.
+    image.rebind_snapshot(device, &second).unwrap();
+    let mut cmd = device.create_command_encoder(&Default::default());
+    assert!(matches!(
+        image.record_materials(&mut cmd),
+        Err(CmGpuError::MaterialUninitialized)
+    ));
+    image.record_uploaded(&mut cmd).unwrap();
+    queue.submit([cmd.finish()]);
+    assert_eq!(
+        crate::readback::read_texture_rgba8(device, queue, &texture).unwrap(),
+        colors[17]
+    );
+    let mut cmd = device.create_command_encoder(&Default::default());
+    assert!(
+        image
+            .record_materials(&mut cmd)
+            .unwrap()
+            .belongs_to(&second)
+    );
+    queue.submit([cmd.finish()]);
+    assert_eq!(
+        crate::readback::read_texture_rgba8(device, queue, &texture).unwrap(),
+        colors[23]
+    );
+    assert_eq!(image.hits_buffer(), &hit_buffer);
+    assert_eq!(image.material().unwrap().points_buffer(), &points);
+    assert_eq!(image.material().unwrap().color_texture(), &texture);
+}
+
 struct Capture {
     receipt: Q12TraceReceipt,
     hits: HitReadback,

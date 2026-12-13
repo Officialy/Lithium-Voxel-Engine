@@ -209,9 +209,12 @@ The [cm_viewer example](docs/1cm-viewer.md) owns an independent winit
 surface, camera and editable fixture. It accepts only complete bounded
 images of finite Q12 segments. Same-window edits share compiled query
 pipelines through `SnapshotGpu::with_snapshot` and retrace retained packets
-against a fresh immutable buffer. Presentation reads only the diagnostic
-color view. A redraw can present an unchanged image without tracing or
-conversion. No windowing dependency enters the renderer library.
+against a fresh immutable buffer. Both modes share one `CmImageBatch`.
+The default reads diagnostic color alone. The unlit mode lazily adds
+[registry-checked material output](docs/1cm-materials.md) and reads its
+color and status together. The viewer preserves diagnostic patterns for
+unresolved pixels. A clean redraw presents the retained image directly.
+No windowing dependency enters the renderer library.
 
 ### 3.1 Threads and the work pool
 

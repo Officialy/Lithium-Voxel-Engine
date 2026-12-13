@@ -3,8 +3,8 @@
 The optional `lithium_render::cm_gpu::CmMaterialPass` pairs the actual
 [Q12 surface](1cm-surface.md) and exact hit with an immutable appearance
 table. It produces an unlit RGBA8 image and an independent R32Uint
-status image. The [viewer](1cm-viewer.md) still presents diagnostic
-colors. The active game still uses the legacy renderer.
+status image. Press V in the [viewer](1cm-viewer.md) to present these
+materials. The active game still uses the legacy renderer.
 
 ## Try two appearances on one trace
 
@@ -21,6 +21,24 @@ The example checks both images, each status word, the original rays,
 geometry and buffer identity before saving the 640×240 PNG. It requests
 `SHADER_INT64` when supported. The material shader itself uses baseline
 WGSL and accepts the same records from either surface variant.
+
+## Add materials to an existing image
+
+For viewers with an optional material mode, create a `CmImageBatch`
+and bind its hits to `CmDiagnostic`. Its `write_and_record` and
+`record_uploaded` methods trace only. On first use or a table change,
+call `prepare_material(device, &table)` with the fixture's registry.
+After tracing, call `record_materials(encoder)` before sampling the
+`CmMaterialOutput` from `material()`. This can happen later in the
+same encoder or in a subsequent submission. It reconstructs points
+once per consumed trace and resolves color only for new points or a
+changed table. A hidden output can be stale until recorded again.
+
+Submit each encoder before reusing the owner. Rebind downstream views
+after a resize and the diagnostic hit buffer after growth. An attached
+table must match each replacement snapshot. For a simultaneous registry
+and table change use `CmMaterialPass::rebind_snapshot` or a new owner.
+A rejected table leaves the current output and trace usable.
 
 ## Registry and source identity
 

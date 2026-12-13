@@ -78,10 +78,13 @@ The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
 segments on the CPU when packet inputs change. A full update uploads 48
 bytes per pixel, traces one ray per pixel, converts the hits and presents
 one fullscreen triangle. Geometry edits skip packet generation, palette
-changes skip tracing too, and idle views sleep. At capacity the host
-packet vector holds 8,294,400 logical bytes and the query buffers,
-textures and palette hold 17,972,224 GPU bytes together. The immutable
-upload, swapchain and queued resource lifetimes are additional.
+changes also skip tracing and idle views sleep. Selecting unlit output
+adds one point reconstruction per newly consumed trace and one material
+resolve per change of points or table. The diagnostic path skips both.
+At capacity the host packet vector holds 8,294,400 logical bytes. GPU
+buffers, textures and palettes total 17,972,224 bytes initially and
+24,885,248 after first material use. The immutable upload, swapchain and
+queued resource lifetimes are additional.
 
 The prototype remains separate from the application's frame loop. No
 target-device per-frame cost follows from these APIs or software execution.

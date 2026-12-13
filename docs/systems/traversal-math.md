@@ -77,8 +77,11 @@ per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and
 `0 <= t + d <= extent_cm * 4096`. A central direction can reach a
 boundary before all four corner directions, so the check covers every
 sample. With capacity C and N active pixels the GPU allocations above
-use `96C + 8N + 1024` logical bytes. The window pass reads the display
-bytes directly for UNORM, or decodes RGB to linear for an sRGB store.
+use `96C + 8N + 1024` logical bytes initially and `128C + 16N + 2048`
+after enabling materials. Both modes select the same nearest source pixel.
+Unlit presentation reads status there and preserves diagnostic patterns
+for non-hits. UNORM takes display bytes directly. An sRGB store requires
+decoding RGB to linear first.
 
 These experimental modules remain separate from the active legacy WGSL
 tracer documented below. Its inverse-projection direction reconstruction

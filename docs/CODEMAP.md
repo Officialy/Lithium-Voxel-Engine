@@ -607,18 +607,19 @@ module converts hit records into GPU color/status textures. See
 | `src/cm_gpu/diagnostic.rs`, `diagnostic_map.rs` | Reusable RGBA8/status textures, immutable display palette and integer reference mapping | `CmDiagnostic`, `DiagnosticPalette`, `DiagnosticPixel`, `diagnostic_pixel`, `diagnostic_shader_source` |
 | `src/cm_gpu/surface.rs`, `surface_point.rs` | Paired Q12 trace and local point reconstruction, storage ABI and signed integer reference | `CmSurfacePass`, `CmSurfacePoint`, `CmSurfaceKind`, `surface_point`, `surface_shader_source` |
 | `src/cm_gpu/gpu_tests/surface.rs` | CPU Vulkan checks for positions, exact entry planes, status, upload identity and active range | Queued edit, growth, shrink and registry switch |
+| `src/cm_gpu/image_batch.rs` | Share one trace across diagnostic and optional unlit output, invalidate paired points on trace | `CmImageBatch`, `prepare_material`, `CmMaterialOutput` |
 | `src/cm_gpu/material.rs`, `material_map.rs`, `material_tests.rs`, `gpu_tests/material.rs` | [Registry-bound unlit image](1cm-materials.md), host oracle, ABI and CPU Vulkan checks | `CmMaterialPass`, `CmMaterialTable`, `material_pixel`, `record_materials` |
 | `src/cm_gpu/tests.rs`, `q12_tests.rs`, `frame_tests.rs` | Adapter-free packing, rejection, diagnostic mapping and actual WGSL layout tests | Naga baseline validation; byte/status reference cases |
 | `src/cm_gpu/gpu_tests.rs` and children | Ignored actual compute execution and CPU parity | Explicit Vulkan fallback, CPU-device requirement |
 | `examples/cm_snapshot_preview.rs` | Reproducible shader-traced centimetre fixture PNG | Software Vulkan only; explicit output path |
 | `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
 | `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
-| `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
+| `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
 | `examples/cm_hardware_check.rs` | Opt-in native Q12 surface parity on one named discrete Vulkan adapter | Requires exclusive access and `SHADER_INT64` |
 | `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
-| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery and fullscreen diagnostic presentation | `Viewer`, `Display`, `Presenter`, CPU Vulkan format test |
+| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery and fullscreen diagnostic and unlit presentation | `Viewer`, `Display`, `Presenter`, CPU Vulkan format test |
 | `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `View::due`, `Scene::stage` |
-| `examples/cm_viewer/frame.rs`, `frame_tests.rs` | Upload, reuse, resize and submit one view per encoder | `SnapshotGpu::with_snapshot`, `Frame::submit`, GPU edit, rejection and resize checks |
+| `examples/cm_viewer/frame.rs`, `frame_tests.rs`, `unlit_tests.rs` | Upload, reuse, resize and submit one view per encoder | `SnapshotGpu::with_snapshot`, `Frame::submit`, GPU edit, rejection and resize checks |
 
 | File | Responsibility | Key items |
 |---|---|---|
@@ -934,7 +935,8 @@ active byte ranges to this same shader without changing traversal.
 explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
 flags through `cm_diagnostic_main`. Its source is exposed by
 `diagnostic_shader_source`; it imports neither world nor tracing code.
-`cm_present.wgsl` reads that color texture for the windowed example.
+`cm_present.wgsl` reads that color texture in diagnostic mode. Its unlit
+entries read material color and status at the same nearest texel.
 `cm_surface.wgsl` reads matched Q12 packets and hits and emits 32-byte
 point records through `cm_surface_main`. Its arithmetic comes from
 `cm_surface_int64.wgsl` on devices with `SHADER_INT64` enabled and
