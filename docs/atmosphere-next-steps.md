@@ -1,6 +1,129 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint: B-model Rust source and prepared playback
+## Current checkpoint: physical graph sources and bounded sample-clock timeline
+
+| Item | State |
+|---|---|
+| Branch | `feat/atmosphere-lightning` |
+| Implementation | [2d82925](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2d82925b29d7c242de688d1b34d66bcf470a0499) |
+| Prior checkpoint | `ab89580a0f99aa2a9da4333959f828d903b40841` (R04 closeout) |
+| Session | 13 December 2026 |
+| Source direction | Preserve the user-selected B model; no new listening verdict yet |
+| Current contract | [R05 graph and scheduling checkpoint](atmosphere/thunder-graph-r05.md) |
+
+`MappedThunder` now derives a bounded set of source regions from the physical
+`ChannelGraph` and current pulses. Per-pulse rerooting and equal outward current
+splits feed analytically attenuated squared-current edge integrals. Fixed spatial
+cells group weighted edge centroids into stable cached clap/roll keys. Pressure
+uses a fixed reference heating and scales with current; excess gain rejects the
+map instead of normalizing it. Visual refinement is not an input.
+
+`DeviceClockEpoch` maps exact integer simulation timestamps to device frames.
+`ThunderPlayback` admits prepared owners into fixed-capacity slots, mixes in
+canonical event-ID order and requires contiguous, bounded output blocks. Errors
+leave callback output/state unchanged. Completed events keep their slots and
+heap charges until control-side reclamation. The debug guard verifies that
+rendering, including completion and invalid calls, neither allocates nor
+deallocates for borrowed and filtered sources.
+
+The complete generated-graph capture uses 192 field-grown nodes, 191 physical
+edges and 54 branch points. Eight source regions cover every edge: two clap and
+six roll. The final field solve converged at 0.049814 V residual and includes all
+192 nodes. This is a floating bidirectional discharge with authored charge
+lobes, not an attachment validated against voxels.
+
+Full-current (30 kA), half-current (15 kA), and farther-listener WAVs share one
+export gain. The half-current heating proxy is one quarter of full, and the raw
+signal scales by one half up to a half-minimum-f32-subnormal residual. Exported
+PCM24 differs from half the full-current file by at most half a PCM24 step.
+Visual depths zero/five produce 191/6,112 presentation segments with identical
+mapping. Zero current produces no sources. Different callback block partitions
+produce identical raw PCM. Exact integer epochs beyond `2^53` preserve the
+1,000,003 µs offset as 48,001 frames at 48 kHz.
+
+### Current verification
+
+| Gate | Actual result |
+|---|---|
+| Atmosphere all-target tests | 131 passed; zero failures/ignored |
+| Complete `scripts/check.sh` | Passed: formatting, strict workspace all-target Clippy, workspace tests and default-pack load |
+| Workspace tests in that gate | 1,824 passed; zero failures; 87 ignored |
+| Full `cargo build --release --locked --offline` | Passed |
+| Release generated-graph example | Passed on the final implementation; full/half/distant captures produced |
+| Independent decoded-file checker | Passed: shared gain/current scaling, exact epoch/arrival intervals, complete support, no clipped codes, CSV and SVG parity |
+| Callback allocation/deallocation guards | Two tests passed, including retained event completion and error paths |
+| Independent mapper/playback reviews | No remaining blockers; stable pressure conversion hardening incorporated |
+| Documentation links and whitespace | Passed |
+
+The 131 atmosphere all-target tests comprise 101 library, 12 refinement, two
+allocator guards, five transport and eleven example-target tests. The workspace
+run includes the first 120, so these totals overlap and must not be added.
+The separately invoked default-pack check is also already in the workspace
+count. No GPU/Metal execution, audio hardware, Windows/RTX profile or hosted CI
+was run for this CPU-only slice.
+
+The cached three-source bank retains 1,725,608 bytes. Mapping retains 1,824 bytes
+with a conservative 13,856-byte cumulative preparation bound. The filtered
+eight-source event retains 5,138,576 bytes. Timeline storage is 3,544 bytes empty,
+5,141,960 bytes with that completed event retained, then 3,544 bytes after
+explicit reclamation. Bank/output/worker-unpublished owners remain separately
+budgeted. Defaults/hard limits and approximation details are in R05.
+
+One shared-host release run observed 5.80 s for channel growth, 309 ms for bank
+preparation, 0.228 ms for mapping, 22.3 ms for near-event/timeline preparation and
+0.965 ms for the full 7.285-second nearby timeline including travel silence.
+These are observations, not controlled benchmarks or callback deadlines. Field
+growth remains an offline/reference cost. The B synthesis and resampler are
+unchanged; numerical pipeline checks do not establish realism of the new mix.
+
+### Remaining boundary
+
+The active `AudioEngine` still has no thunder voice. The new timeline is
+single-owner and synchronous; it does not publish objects between threads,
+read/reset a hardware clock, handle device-rate changes, or retire owners from
+another thread. Prepared events still borrow their source bank. Moving-listener
+retiming, voxel occlusion/material acoustics, live clouds, GPU field solving and
+validated world impacts remain unimplemented.
+
+Physical sources use whole-edge centroid quadrature and fixed cells; changes to
+physical edge subdivision/cell width are not invariant. Equal branch-current
+splitting and separate pulse integrals are engineering proxies, with no overlap
+cross terms, resistance model or calibrated acoustic efficiency. Region bounds
+expose their extended spatial support. The existing six-neighbour trajectory
+bias and visual refinement contracts are unchanged.
+
+The independent foundation was observed again at
+`211d415e319ab2d0ca912a209ab8855b26598c78` by read-only fetch. Its
+[own handoff](https://github.com/Officialy/Lithium-Voxel-Engine/blob/211d415e319ab2d0ca912a209ab8855b26598c78/docs/1cm-next-steps.md)
+owns that evidence. It is not merged or validated here.
+
+### Ordered next actions
+
+1. **Make prepared ownership transferable.** Introduce a bounded immutable owned
+   source representation that preserves B and avoids a self-referential bank/
+   event object. Account for shared bank storage, filtered copies and unpublished
+   preparations together. Keep source generation and final destruction off the
+   callback; prove lifetime and memory behavior before replacing borrowed APIs.
+2. **Install a dedicated engine voice with bounded publication.** Define ingress,
+   completion and retirement capacities, explicit backpressure and stable event
+   IDs. Supply a real audio-device epoch, acknowledge rate/reset changes, and
+   prewarm matching sources before playback. Existing `VoiceSound::process`
+   invokes `set_sample_rate` on the callback; preparation must not move there.
+   Exercise the actual Kira capture backend, final mixer limiting and device
+   restart/missed-event paths before claiming live scheduling.
+3. **Add moving-listener and voxel propagation.** Define retiming/crossfade
+   behavior, frame/anchor rebasing and budgeted material/occlusion queries with
+   explicit unavailable outcomes. Validate on Windows with the real device.
+4. **Resume the coupled visual/GPU path.** Reconcile the independent centimetre
+   foundation, add bounded pulse-frame exposure and a combined viewer capture.
+   Profile/accelerate field growth separately while retaining the CPU oracle;
+   improve physical trajectory fidelity without making audio follow render LOD.
+
+The final closeout changes only the two handoffs. Executable source is exactly
+the implementation commit linked above; generated audio, diagrams and logs stay
+outside Git, with their exact source revision in the capture package.
+
+## R04 checkpoint: historical B-model source and prepared playback
 
 | Item | State |
 |---|---|
@@ -33,7 +156,7 @@ payload/struct bound. One shared-host release run prepared the bank in 729.5 ms
 and rendered an entire 8.3 s B capture in 1.70 ms; these are observations, not
 controlled benchmarks or device-deadline claims.
 
-### Current verification
+### R04 verification (historical)
 
 | Gate | Actual result |
 |---|---|
@@ -66,7 +189,7 @@ The independent foundation was observed at
 [handoff at that source](https://github.com/Officialy/Lithium-Voxel-Engine/blob/211d415e319ab2d0ca912a209ab8855b26598c78/docs/1cm-next-steps.md)
 owns that work's evidence. It has not been merged or validated here.
 
-### Ordered next actions
+### R04 planned actions (superseded)
 
 1. **Derive bounded sound components from the physical event.** Build a stable
    mapper from accepted channel geometry and current-pulse integrals to a small

@@ -9,38 +9,47 @@ later session can continue from the actual implementation boundary.
 
 Development on 13 December 2026 continues on `feat/atmosphere-lightning`, forked
 from `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
-The current implementation is [63f5444](https://github.com/Officialy/Lithium-Voxel-Engine/commit/63f5444133abefe72727227b18b029a6c2fcfc0c),
-based on listening checkpoint `9935dba699dd6c6ea3ff5054b23d5bdb8c172e4e`.
+The current implementation is [2d82925](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2d82925b29d7c242de688d1b34d66bcf470a0499),
+based on R04 checkpoint `ab89580a0f99aa2a9da4333959f828d903b40841`.
 
-The user found R03 significantly better, preferred B, and described A as moving/
-wobbly wind. The [R04 prepared Rust path](atmosphere/thunder-prepared-r04.md)
-now preserves B through an attributed Apache-2.0 source adaptation with bounded
-fallible synthesis, an immutable source cache, worker FIR resampling and
-fixed-listener event preparation. Playback adds cached samples into caller-owned
-blocks without allocation or deallocation. Spatial direction and propagation gains remain
-fixed within the plan; the new examples add no stereo modulation.
+The [R05 graph/scheduling path](atmosphere/thunder-graph-r05.md) now maps physical
+channel geometry and current-pulse heating to a bounded set of spatial clap/roll
+regions, preserving the selected B source. An exact integer simulation/device
+epoch and fixed-capacity timeline schedule prepared events in stable ID order.
+Completed owners remain retained and charged until control-side reclamation.
+The render path neither allocates nor deallocates, including completion/errors;
+fixed-listener direction and propagation gains add no pan modulation.
 
-Native comparison matches all 198,150 original B input frames exactly. The
-whole Rust B capture has zero timing shift and at most one PCM24-step decoded
-error. New seed and authored cloud variants are available but still await
-listening feedback. No agent listening assessment was possible. Source precision
-remains native 22.05 kHz/PCM16-equivalent; resampling does not create extra detail.
+The generated fixture has 192 nodes, 191 edges, 54 branch points and eight mapped
+source regions. Its final field solve converged and includes the complete graph.
+Full/half-current and farther-listener captures share one export gain. Halving
+current gives one quarter of the heating proxy and half the raw audio to float
+roundoff; exported error is at most half a PCM24 step. Visual depths zero/five
+produce 191/6,112 presentation segments with identical sound mapping, and 257/
+1,024-frame callback partitions produce identical raw PCM. Zero current produces
+no sources. The new arrangements await listening feedback; no agent listening
+assessment was possible. B source synthesis/resampling is unchanged from R04.
 
-Verification: 95 atmosphere all-target tests passed, zero failures/ignored. The
-complete repository gate passed with 1,791 workspace tests, zero failures and
+Verification: 131 atmosphere all-target tests passed, zero failures/ignored. The
+complete repository gate passed with 1,824 workspace tests, zero failures and
 87 ignored; formatting, strict all-target Clippy and default-pack load passed.
-The full release build and release capture example passed. The debug allocator
-guard verifies both allocation and deallocation for borrowed/filtered playback.
-All captures have complete support and zero clipped codes. See the
+The full release build and final release capture example passed. Two debug
+allocator guards verify allocation/deallocation behavior for borrowed/filtered
+playback and retained event completion. Decoded captures, CSV intervals and
+source-diagram geometry passed independent checks; complete support and zero
+clipped codes are verified. These test counts overlap. See the
 [atmosphere handoff](atmosphere-next-steps.md) for exact counts, source identity,
 resource accounting, provenance, actual timings and remaining limits.
 
-The active audio engine has no installed thunder adapter. Physical channel/
-pulse-to-source mapping, simulation/device epoch handling, moving-listener
-propagation, global active/retired budgets, asynchronous owner retirement and
-voxel acoustic queries remain work. The old electrical and visual references
-are unchanged, including their coarse trajectory bias. GPU/Metal execution,
-Windows/RTX performance and hosted CI were not run for this slice.
+The active audio engine has no installed thunder adapter. The new timeline is a
+single-owner reference, not a cross-thread publication or hardware-clock reset
+protocol. Banks, worker-unpublished events and caller output buffers still need
+separate global ownership/budgeting. Moving-listener propagation, asynchronous
+owner retirement and voxel acoustic queries remain work. Whole-edge spatial
+quadrature, equal branch shares and independent pulse heating are explicit
+approximations. The electrical and visual references retain their coarse
+trajectory bias. GPU/Metal execution, audio hardware, Windows/RTX performance
+and hosted CI were not run for this slice.
 
 The separate foundation was observed at
 `211d415e319ab2d0ca912a209ab8855b26598c78` during a read-only fetch. Its
@@ -49,10 +58,11 @@ owns its evidence. Those changes have not been merged or validated here.
 Reconcile that workstream before a viewer-hosted atmosphere adapter, then test
 the combined source. Do not treat its GPU evidence as validation of this branch.
 
-Next: derive a bounded number of stable sound components from the accepted
-physical graph and current pulses; add bounded prewarming, audio-clock scheduling
-and off-callback lifetime handling; then moving-listener/voxel propagation and
-visual frame exposure. Exact ordering and acceptance contracts are in the
+Next: make source/event ownership transferable, then add bounded publication,
+completion and off-callback retirement to a dedicated engine voice. Connect a
+real device epoch and explicit reset/rate handling before live output. Follow
+with moving-listener/voxel propagation, visual frame exposure and field-growth
+acceleration. Exact ordering and acceptance contracts are in the
 atmosphere handoff. This closeout edits only these handoffs; executable source
 is the implementation commit above.
 
