@@ -3,7 +3,7 @@
 use crate::cm_preview::Result;
 use crate::present::Presenter;
 use crate::scene::{self, Scene};
-use crate::state::{PIXELS, View, Work, count};
+use crate::state::{Lighting, PIXELS, View, Work, count};
 use lithium_core::cm_tree::TreeSnapshot;
 use lithium_render::cm_gpu::{
     CmDiagnostic, CmGpuError, CmImageBatch, CmMaterialTable, CmRayQ12, DiagnosticPalette,
@@ -55,7 +55,9 @@ pub(super) struct Frame {
     upload: SnapshotGpu,
     batch: CmImageBatch,
     tables: [CmMaterialTable; 2],
+    // Each material pipeline has its own inferred bind group layout.
     unlit: Option<Presenter>,
+    shaded: Option<Presenter>,
     diagnostic_dirty: bool,
     diagnostic_alternate: bool,
     image: CmDiagnostic,
@@ -97,6 +99,7 @@ impl Frame {
             batch,
             tables,
             unlit: None,
+            shaded: None,
             diagnostic_dirty: true,
             diagnostic_alternate: view.alternate,
             image,
@@ -117,9 +120,22 @@ impl Frame {
         if format != self.format {
             self.presenter = Presenter::new(device, format, self.image.color_view());
             self.format = format;
-            self.unlit = self.batch.material().map(|image| {
-                Presenter::material(device, format, image.color_view(), image.status_view())
-            });
+            if let Some(image) = self.batch.material() {
+                for (slot, lighting) in [
+                    (&mut self.unlit, Lighting::Unlit),
+                    (&mut self.shaded, Lighting::Directional),
+                ] {
+                    if slot.is_some() {
+                        *slot = Some(Presenter::material(
+                            device,
+                            format,
+                            image.color_view(),
+                            image.status_view(),
+                            lighting,
+                        ));
+                    }
+                }
+            }
         }
     }
 
@@ -155,8 +171,10 @@ impl Frame {
             }
             self.image.resize(device, next.size)?;
             self.presenter.rebind(device, self.image.color_view());
-            if let (Some(presenter), Some(image)) = (&mut self.unlit, self.batch.material()) {
-                presenter.rebind_material(device, image.color_view(), image.status_view());
+            if let Some(image) = self.batch.material() {
+                for presenter in [&mut self.unlit, &mut self.shaded].into_iter().flatten() {
+                    presenter.rebind_material(device, image.color_view(), image.status_view());
+                }
             }
         }
         if let Some((snapshot, upload)) = replacement {
@@ -200,26 +218,31 @@ impl Frame {
         next: View,
     ) -> std::result::Result<(), SubmitError> {
         if next.material {
-            if self.unlit.is_none()
+            if self.batch.material().is_none()
                 || !self.current.material
                 || next.alternate != self.current.alternate
             {
                 self.batch
                     .prepare_material(device, &self.tables[usize::from(next.alternate)])?;
-                if self.unlit.is_none() {
-                    let image = self.batch.material().expect("prepared material image");
-                    self.unlit = Some(
-                        lithium_render::shader::validated(device, "cm unlit present", || {
-                            Presenter::material(
-                                device,
-                                self.format,
-                                image.color_view(),
-                                image.status_view(),
-                            )
-                        })
-                        .map_err(CmGpuError::from)?,
-                    );
-                }
+            }
+            let slot = match next.lighting {
+                Lighting::Unlit => &mut self.unlit,
+                Lighting::Directional => &mut self.shaded,
+            };
+            if slot.is_none() {
+                let image = self.batch.material().expect("prepared material image");
+                *slot = Some(
+                    lithium_render::shader::validated(device, "cm material present", || {
+                        Presenter::material(
+                            device,
+                            self.format,
+                            image.color_view(),
+                            image.status_view(),
+                            next.lighting,
+                        )
+                    })
+                    .map_err(CmGpuError::from)?,
+                );
             }
         } else if self.diagnostic_alternate != next.alternate {
             self.image
@@ -268,9 +291,12 @@ impl Frame {
 
     fn presenter_for(&self, view: View) -> &Presenter {
         if view.material {
-            self.unlit
-                .as_ref()
-                .expect("accepted material view has a presenter")
+            match view.lighting {
+                Lighting::Unlit => &self.unlit,
+                Lighting::Directional => &self.shaded,
+            }
+            .as_ref()
+            .expect("accepted material view has a presenter")
         } else {
             &self.presenter
         }

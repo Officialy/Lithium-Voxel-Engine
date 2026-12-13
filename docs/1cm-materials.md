@@ -4,7 +4,9 @@ The optional `lithium_render::cm_gpu::CmMaterialPass` pairs the actual
 [Q12 surface](1cm-surface.md) and exact hit with an immutable appearance
 table. It produces an unlit RGBA8 image and an independent R32Uint
 status image. Press V in the [viewer](1cm-viewer.md) to present these
-materials. The active game still uses the legacy renderer.
+materials. L applies directional light during presentation. The raw
+unlit RGBA8 and status images stay intact. The active game still uses
+the legacy renderer.
 
 ## Try two appearances on one trace
 
@@ -126,7 +128,7 @@ cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ign
 LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
 ```
 
-For a separate hardware surface check, first reserve exclusive graphics
+For a separate hardware parity check, first reserve exclusive graphics
 access. Use a fresh session without software ICD overrides. Pass the
 exact name of one discrete Vulkan adapter.
 
@@ -135,7 +137,16 @@ cargo run --locked --release -p lithium-render --example cm_hardware_check -- "N
 ```
 
 This blocking check requires native Int64 and products exceeding 32
-bits. It reports adapter, driver and limits and compares 4,941 rays
-and points against the CPU. It does not measure throughput. See the
-[handoff](1cm-next-steps.md) for actual execution evidence. Omit the
-optional material owner to keep the original diagnostic path.
+bits. It reports adapter, driver and limits, compares all 4,941 rays and
+points against the CPU and verifies 9,882 color/status pairs over two
+tables. Both tables must retain the same hit and point buffers and
+bytes. The check measures correctness only.
+
+To exercise the same fixture on an isolated CPU Vulkan driver with
+`SHADER_INT64`, run the ignored example test. This test requires a CPU
+adapter. The command-line executable always requires the named discrete
+adapter. Keep the two results separate in the [handoff](1cm-next-steps.md).
+
+```sh
+cargo test --locked -p lithium-render --example cm_hardware_check native_fixture_on_software_vulkan -- --ignored --nocapture --test-threads=1
+```

@@ -3010,6 +3010,14 @@ pass. Use `prepare_material` on first use and table changes, then
 `record_materials` before sampling its color and status. Keep the original
 registry key with each table. A different upload requires another trace.
 
+For a directional preview, see `face_gains` in the viewer's `present.rs`.
+Supply six linear multipliers in the order −X, +X, −Y, +Y, −Z, +Z. The
+shaded pipeline specializes `cm_present.wgsl` at creation. If the light
+changes, replace that pipeline and its binding, then present again.
+Keep the unlit textures available. A face comes from the status word.
+Initial and tied hits have no unique normal. The example keeps their
+color unchanged and preserves all diagnostic patterns.
+
 For [registry-checked unlit output](../1cm-materials.md), supply the
 content owner's `RegistryKey` and 256 RGBA entries to `CmMaterialTable::new`.
 Pass the immutable upload and table together to `CmMaterialPass::new`

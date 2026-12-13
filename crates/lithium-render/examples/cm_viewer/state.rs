@@ -46,6 +46,22 @@ pub(super) fn count(size: UVec2, limits: &wgpu::Limits) -> Result<usize> {
     Ok(n as usize)
 }
 
+/// Presentation choice retained while diagnostic colors are visible.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lighting {
+    Unlit,
+    Directional,
+}
+
+impl Lighting {
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Unlit => Self::Directional,
+            Self::Directional => Self::Unlit,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct View {
     pub pose: Pose,
@@ -56,7 +72,57 @@ pub(super) struct View {
     pub bar: bool,
     pub missing: bool,
     pub material: bool,
+    pub lighting: Lighting,
     pub alternate: bool,
+}
+
+/// Remember only enough of a rejected view to handle redraws and range
+/// retries. The frame owner retains the last accepted camera and image.
+#[derive(Default)]
+pub(super) struct Recovery {
+    rejected: Option<(UVec2, f64)>,
+}
+
+impl Recovery {
+    pub fn active(&self) -> bool {
+        self.rejected.is_some()
+    }
+
+    pub fn clear(&mut self) {
+        self.rejected = None;
+    }
+
+    /// A resized surface can require several explicit range reductions.
+    /// A rejected movement at the accepted size always rolls back fully.
+    pub fn shorten(&self, next: &mut View) {
+        if let Some((size, range)) = self.rejected
+            && size != next.size
+        {
+            next.range_cm = next.range_cm.min(range);
+        }
+        next.range_cm = (next.range_cm - 50.0).max(60.0);
+    }
+
+    /// An expose after rejection presents the retained image without
+    /// testing the same resize again. A new size or input retries it.
+    pub fn prepare(&mut self, next: &mut View, accepted: View, size: UVec2) {
+        if let Some((rejected_size, _)) = self.rejected {
+            if size != rejected_size {
+                self.clear();
+            } else if *next == accepted {
+                return;
+            }
+        }
+        next.size = size;
+    }
+
+    /// Roll back every proposed change together. Report each distinct
+    /// attempted size and range once while the failure persists.
+    pub fn reject(&mut self, next: &mut View, accepted: View) -> bool {
+        let attempt = (next.size, next.range_cm);
+        *next = accepted;
+        self.rejected.replace(attempt) != Some(attempt)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +144,7 @@ impl View {
             bar: true,
             missing: false,
             material: false,
+            lighting: Lighting::Unlit,
             alternate: false,
         })
     }
@@ -101,6 +168,7 @@ impl View {
         } else if self.material != old.material || self.alternate != old.alternate {
             Work::Recolor
         } else {
+            // A light change selects another presenter over the same textures.
             Work::Present
         }
     }
@@ -126,6 +194,72 @@ mod tests {
             internal_size(UVec2::new(1, u32::MAX)),
             Some(UVec2::new(1, 360))
         );
+    }
+
+    #[test]
+    fn rejected_resize_can_be_shortened_across_separate_redraws() -> Result<()> {
+        use crate::camera::PoseError;
+        use glam::IVec3;
+        use lithium_render::cm_camera::CameraRayError;
+        use lithium_render::cm_gpu::Q12_TICKS_PER_CM;
+
+        // A horizontal lens has 224 cm of headroom. A wide image fits
+        // at full range, but a tall one contains near-vertical rays.
+        let mut accepted = View::initial(UVec2::new(33, 3))?;
+        accepted.pose.ticks = IVec3::new(512, 800, 512) * Q12_TICKS_PER_CM as i32;
+        accepted.pose.lens.pitch = 0.0;
+        let portrait = UVec2::new(3, 33);
+        let mut packets = Vec::with_capacity(99);
+        let mut fill = |v: View| {
+            v.pose
+                .fill(v.window, v.size, v.range_cm, v.work, &mut packets)
+        };
+        fill(accepted)?;
+        let mut next = accepted;
+        let mut recovery = Recovery::default();
+        for range in [410.0, 360.0, 310.0, 260.0] {
+            recovery.prepare(&mut next, accepted, portrait);
+            assert_eq!(next.range_cm, range);
+            assert!(matches!(
+                fill(next),
+                Err(PoseError::Camera(CameraRayError::Endpoint { axis: 1 }))
+            ));
+            assert!(recovery.reject(&mut next, accepted));
+            assert_eq!(next, accepted);
+
+            // An intervening expose must neither retry nor lose progress.
+            recovery.prepare(&mut next, accepted, portrait);
+            assert_eq!(next.due(accepted), Work::Present);
+            assert!(recovery.active());
+            recovery.shorten(&mut next);
+        }
+        recovery.prepare(&mut next, accepted, portrait);
+        assert_eq!(next.size, portrait);
+        assert_eq!(next.range_cm, 210.0);
+        assert_eq!(next.due(accepted), Work::Upload);
+        fill(next)?;
+        Ok(())
+    }
+
+    #[test]
+    fn restoring_the_accepted_size_clears_the_rejection_and_retry_range() -> Result<()> {
+        let accepted = View::initial(UVec2::new(65, 49))?;
+        let mut next = View {
+            size: UVec2::new(49, 65),
+            range_cm: 260.0,
+            material: true,
+            bar: false,
+            ..accepted
+        };
+        let mut recovery = Recovery::default();
+        assert!(recovery.reject(&mut next, accepted));
+        assert_eq!(next, accepted);
+        recovery.prepare(&mut next, accepted, accepted.size);
+        assert!(!recovery.active());
+        assert_eq!(next.due(accepted), Work::Present);
+        recovery.shorten(&mut next);
+        assert_eq!(next.range_cm, 360.0);
+        Ok(())
     }
 
     #[test]
@@ -168,6 +302,17 @@ mod tests {
         assert_eq!(initial.due(unlit), Work::Recolor);
         assert_eq!(unlit.due(unlit), Work::Present);
         assert!(!unlit.needs_snapshot(initial));
+        assert_eq!(unlit.lighting, Lighting::Unlit);
+        let shaded = View {
+            lighting: unlit.lighting.toggled(),
+            ..unlit
+        };
+        assert_eq!(shaded.lighting, Lighting::Directional);
+        assert_eq!(shaded.lighting.toggled(), Lighting::Unlit);
+        assert_eq!(shaded.due(unlit), Work::Present);
+        assert_eq!(unlit.due(shaded), Work::Present);
+        assert_eq!(shaded.due(initial), Work::Recolor);
+        assert!(!shaded.needs_snapshot(unlit));
 
         let alternate = View {
             alternate: true,

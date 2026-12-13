@@ -78,9 +78,13 @@ The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
 segments on the CPU when packet inputs change. A full update uploads 48
 bytes per pixel, traces one ray per pixel, converts the hits and presents
 one fullscreen triangle. Geometry edits skip packet generation, palette
-changes also skip tracing and idle views sleep. Selecting unlit output
+changes also skip tracing and idle views sleep. Selecting material output
 adds one point reconstruction per newly consumed trace and one material
 resolve per change of points or table. The diagnostic path skips both.
+Switching directional lighting changes only the fullscreen draw. It
+requires a second material presentation pipeline and binding on first
+use. The fragment cost scales with physical surface area, bounded by
+16,777,216 pixels. It adds no per-pixel storage or compute dispatch.
 At capacity the host packet vector holds 8,294,400 logical bytes. GPU
 buffers, textures and palettes total 17,972,224 bytes initially and
 24,885,248 after first material use. The immutable upload, swapchain and

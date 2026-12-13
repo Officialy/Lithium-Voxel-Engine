@@ -68,6 +68,15 @@ fn capture(
         };
         assert_eq!(raw[4 * i..4 * i + 4], expected.rgba, "raw at {pos}");
         assert_eq!(status[i], expected.status_flags, "status at {pos}");
+        if v.material && v.lighting == Lighting::Directional && hit.kind() == Some(CmStatus::Hit) {
+            crate::present::assert_shaded(
+                &output[4 * i..4 * i + 4],
+                expected.rgba,
+                hit.normal,
+                pos,
+            );
+            continue;
+        }
         let presented = if hit.kind() == Some(CmStatus::Hit) {
             expected.rgba
         } else {
@@ -102,6 +111,17 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
     assert_eq!(first.hits, original.hits);
     assert_ne!(first.output, original.output);
     let points = f.batch.material().unwrap().points_buffer().clone();
+    let shaded = View {
+        lighting: Lighting::Directional,
+        ..unlit
+    };
+    assert!(f.shaded.is_none());
+    let lit = draw(&mut f, shaded, Work::Present)?;
+    assert_eq!(lit.hits, first.hits);
+    assert_eq!(lit.points, first.points);
+    assert_ne!(lit.output, first.output);
+    assert_eq!(draw(&mut f, unlit, Work::Present)?, first);
+    assert!(f.scratch.is_empty());
 
     // A table from a different namespace must fail before resizing or editing.
     let other = CmMaterialTable::new(lithium_core::cm_store::RegistryKey([0; 32]), [[9; 4]; 256]);
@@ -122,6 +142,13 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
     ));
     assert_eq!(f.current(), unlit);
     assert_eq!(capture(device, queue, &f, &old)?, first);
+    assert_eq!(draw(&mut f, shaded, Work::Present)?, lit);
+    assert!(matches!(
+        f.submit(device, queue, &old.view, bad),
+        Err(SubmitError::Rejected(_))
+    ));
+    assert_eq!(f.current(), shaded);
+    assert_eq!(capture(device, queue, &f, &old)?, lit);
     f.tables[1] = saved;
 
     f.scratch.clear();
@@ -129,6 +156,16 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
     assert_eq!(first.points, colored.points);
     assert_eq!(first.hits, colored.hits);
     assert_ne!(first.output, colored.output);
+    let lit_alt = View {
+        alternate: true,
+        ..shaded
+    };
+    let recolored = draw(&mut f, lit_alt, Work::Present)?;
+    assert_eq!(recolored.hits, first.hits);
+    assert_eq!(recolored.points, first.points);
+    assert_ne!(recolored.output, lit.output);
+    assert_eq!(draw(&mut f, shaded, Work::Recolor)?, lit);
+    assert_eq!(draw(&mut f, lit_alt, Work::Recolor)?, recolored);
     let diagnostic = draw(
         &mut f,
         View {
@@ -172,6 +209,11 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
             .iter()
             .all(|h| h.kind() == Some(CmStatus::Pending))
     );
+    let pending_lit = View {
+        missing: true,
+        ..shaded
+    };
+    assert_eq!(draw(&mut f, pending_lit, Work::Present)?, pending);
     let limited = draw(&mut f, View { work: 1, ..unlit }, Work::Upload)?;
     assert!(
         limited
@@ -195,6 +237,12 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
         },
         Work::Recolor,
     )?;
+    // The hidden shaded binding must also point at the grown targets.
+    let grown_view = View {
+        size: big.size,
+        ..shaded
+    };
+    draw(&mut f, grown_view, Work::Present)?;
     let grown = f.batch.material().unwrap().points_buffer().clone();
     assert_ne!(grown, points);
     draw(
@@ -206,8 +254,32 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
         Work::Upload,
     )?;
     assert_eq!(draw(&mut f, unlit, Work::Upload)?, first);
+    assert_eq!(draw(&mut f, shaded, Work::Present)?, lit);
     assert_eq!(f.batch.material().unwrap().points_buffer(), &grown);
+
+    // Recreate both material pipelines on a format change, without
+    // changing the accepted trace or the active material textures.
+    let other_format = if format.is_srgb() {
+        TextureFormat::Rgba8Unorm
+    } else {
+        TextureFormat::Bgra8UnormSrgb
+    };
+    f.change_format(device, other_format);
+    let other = target(device, view.size, other_format);
+    assert_eq!(f.submit(device, queue, &other.view, shaded)?, Work::Present);
+    let switched = capture(device, queue, &f, &other)?;
+    assert_eq!(switched.hits, first.hits);
+    assert_eq!(switched.points, first.points);
+    f.change_format(device, format);
+    assert_eq!(draw(&mut f, unlit, Work::Present)?, first);
     assert_eq!(draw(&mut f, view, Work::Recolor)?, original);
+
+    // V and L may both be queued before the first material draw.
+    let mut direct = Frame::new(device, format, view)?;
+    draw(&mut direct, view, Work::Upload)?;
+    assert_eq!(draw(&mut direct, shaded, Work::Recolor)?, lit);
+    assert!(direct.unlit.is_none());
+    assert_eq!(draw(&mut direct, unlit, Work::Present)?, first);
     Ok(())
 }
 

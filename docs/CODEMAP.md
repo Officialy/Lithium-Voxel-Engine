@@ -615,10 +615,10 @@ module converts hit records into GPU color/status textures. See
 | `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
 | `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
 | `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
-| `examples/cm_hardware_check.rs` | Opt-in native Q12 surface parity on one named discrete Vulkan adapter | Requires exclusive access and `SHADER_INT64` |
+| `examples/cm_hardware_check.rs` | Opt-in native Q12 and material parity on one named discrete Vulkan adapter | Exclusive access and `SHADER_INT64`, separate isolated CPU Vulkan fixture test |
 | `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
-| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery and fullscreen diagnostic and unlit presentation | `Viewer`, `Display`, `Presenter`, CPU Vulkan format test |
-| `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `View::due`, `Scene::stage` |
+| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
+| `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `Recovery`, `Lighting`, `View::due`, `Scene::stage` |
 | `examples/cm_viewer/frame.rs`, `frame_tests.rs`, `unlit_tests.rs` | Upload, reuse, resize and submit one view per encoder | `SnapshotGpu::with_snapshot`, `Frame::submit`, GPU edit, rejection and resize checks |
 
 | File | Responsibility | Key items |
@@ -935,8 +935,9 @@ active byte ranges to this same shader without changing traversal.
 explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
 flags through `cm_diagnostic_main`. Its source is exposed by
 `diagnostic_shader_source`; it imports neither world nor tracing code.
-`cm_present.wgsl` reads that color texture in diagnostic mode. Its unlit
-entries read material color and status at the same nearest texel.
+`cm_present.wgsl` reads that color texture in diagnostic mode. The unlit
+and shaded entries read material color and status at the same nearest
+texel. Only the shaded entries apply the six signed-face gains.
 `cm_surface.wgsl` reads matched Q12 packets and hits and emits 32-byte
 point records through `cm_surface_main`. Its arithmetic comes from
 `cm_surface_int64.wgsl` on devices with `SHADER_INT64` enabled and

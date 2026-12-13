@@ -23,7 +23,7 @@ use cm_preview::Result;
 use display::Display;
 use frame::Frame;
 use glam::UVec2;
-use state::{View, internal_size};
+use state::{Lighting, Recovery, View, internal_size};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -45,7 +45,7 @@ struct Viewer {
     last: Instant,
     captured: bool,
     occluded: bool,
-    rejected: bool,
+    recovery: Recovery,
     title_dirty: bool,
 }
 
@@ -65,7 +65,7 @@ impl Viewer {
             last: Instant::now(),
             captured: false,
             occluded: false,
-            rejected: false,
+            recovery: Recovery::default(),
             title_dirty: true,
         })
     }
@@ -115,7 +115,7 @@ impl Viewer {
             KeyCode::Escape => self.capture(false),
             KeyCode::KeyR => {
                 self.input.clear();
-                self.rejected = false;
+                self.recovery.clear();
                 self.next.pose = camera::Pose::default();
                 self.next.range_cm = camera::RANGE_CM;
             }
@@ -129,8 +129,11 @@ impl Viewer {
                 }
             }
             KeyCode::KeyV => self.next.material = !self.next.material,
+            KeyCode::KeyL if self.next.material => {
+                self.next.lighting = self.next.lighting.toggled();
+            }
             KeyCode::KeyP => self.next.alternate = !self.next.alternate,
-            KeyCode::BracketLeft => self.next.range_cm = (self.next.range_cm - 50.0).max(60.0),
+            KeyCode::BracketLeft => self.recovery.shorten(&mut self.next),
             KeyCode::BracketRight => self.next.range_cm = (self.next.range_cm + 50.0).min(1010.0),
             KeyCode::F5 => self.display.discard_surface(),
             _ => return,
@@ -147,6 +150,7 @@ impl Viewer {
             return Ok(());
         }
         if !display::drawable(size, self.display.device.limits().max_texture_dimension_2d) {
+            self.recovery.clear();
             self.window
                 .set_title("Lithium · 1 cm   |   Surface too large. Reduce window size.");
             self.title_dirty = true;
@@ -176,25 +180,24 @@ impl Viewer {
             let now = Instant::now();
             self.next.pose = self.input.propose(self.next.pose, now - self.last);
             self.last = now;
-            self.title_dirty |= internal != self.next.size;
-            self.next.size = internal;
+            let accepted = frame.current();
+            self.title_dirty |= internal != self.next.size || self.recovery.active();
+            self.recovery.prepare(&mut self.next, accepted, internal);
             match frame.submit(device, queue, &target, self.next) {
-                // An expose or key release alone must not erase a rejection.
-                Ok(state::Work::Present) => {}
-                Ok(_) => {
-                    self.title_dirty |= self.rejected;
-                    self.rejected = false;
-                }
+                // A lighting switch or deferred bar edit can be accepted
+                // even when only presentation was required.
+                Ok(_) if self.next != accepted => self.recovery.clear(),
+                Ok(_) => {}
                 Err(frame::SubmitError::Rejected(error)) => {
-                    self.next = frame.current();
+                    let range = self.next.range_cm;
                     self.input.clear();
-                    if !self.rejected {
+                    if self.recovery.reject(&mut self.next, accepted) {
                         eprintln!("View rejected: {error}. Last accepted image retained.");
                         self.window.set_title(&format!(
-                            "Lithium · View rejected · {error} · [ shorter range · R reset"
+                            "Lithium · View rejected · {range} cm · {error} · \
+                             [ shorter range · R reset"
                         ));
                     }
-                    self.rejected = true;
                 }
                 Err(error) => return Err(error.into()),
             }
@@ -205,9 +208,13 @@ impl Viewer {
             .frame
             .as_ref()
             .is_some_and(|f| self.next != f.current());
-        if self.title_dirty && !self.rejected && !pending {
+        if self.title_dirty && !self.recovery.active() && !pending {
             let v = self.next;
-            let mode = if v.material { "unlit" } else { "diagnostic" };
+            let mode = match (v.material, v.lighting) {
+                (false, _) => "diagnostic",
+                (true, Lighting::Unlit) => "unlit · L shade",
+                (true, Lighting::Directional) => "shaded · L unlit",
+            };
             let palette = if v.alternate { 2 } else { 1 };
             let grab = if self.captured {
                 "Esc release"
@@ -333,7 +340,7 @@ fn main() -> Result<()> {
     env_logger::init();
     eprintln!(
         "{TITLE}\nArrows look, -/= widen/narrow, [/] range, T bar, M missing, B budget, \
-         V diagnostic/unlit, P palette 1/2, F5 recreate surface."
+         V diagnostic/material, L lighting in material mode, P palette 1/2, F5 recreate surface."
     );
     let mut app = App::default();
     EventLoop::new()?.run_app(&mut app)?;

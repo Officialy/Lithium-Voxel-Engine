@@ -79,9 +79,19 @@ boundary before all four corner directions, so the check covers every
 sample. With capacity C and N active pixels the GPU allocations above
 use `96C + 8N + 1024` logical bytes initially and `128C + 16N + 2048`
 after enabling materials. Both modes select the same nearest source pixel.
-Unlit presentation reads status there and preserves diagnostic patterns
-for non-hits. UNORM takes display bytes directly. An sRGB store requires
-decoding RGB to linear first.
+Material presentation reads status there and preserves diagnostic
+patterns for non-hits. Unlit UNORM takes display bytes directly.
+An sRGB store requires decoding RGB to linear first.
+
+For optional directional shading let `s = (-2,3,-1)/sqrt(14)` point
+toward the light. For each of the six outward unit axes `n`, compute
+`g(n) = 0.25 + 0.75 max(0, dot(n,s))` once at pipeline creation. The
+fragment selects that gain only for a valid hit with a single entry
+face. Initial and tied hits use gain one. The shaded linear color is
+`g(n) * sRGB_decode(rgb)`. A plain UNORM target takes the forward sRGB
+transfer of the result. sRGB and float targets take the linear value.
+Alpha passes through unchanged. This uses neither rounded positions
+nor a reconstructed ray direction to choose a face.
 
 These experimental modules remain separate from the active legacy WGSL
 tracer documented below. Its inverse-projection direction reconstruction

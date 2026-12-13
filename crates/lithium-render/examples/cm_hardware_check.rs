@@ -1,22 +1,29 @@
-//! Explicit native Q12 parity check. Run with exclusive access and the exact
+//! Native Q12 and material parity check. Run with exclusive access and the exact
 //! discrete Vulkan adapter name. This blocking capture measures no timings.
 
 #[path = "support/cm_capture.rs"]
 mod cm_capture;
+#[path = "support/cm_colors.rs"]
+mod cm_colors;
 #[path = "support/cm_pack.rs"]
 mod cm_pack;
 #[path = "support/cm_perspective.rs"]
 mod cm_perspective;
 #[path = "support/cm_fixture.rs"]
 mod cm_preview;
+#[cfg(test)]
+#[path = "support/cm_software.rs"]
+mod cm_software;
 
 use cm_preview::Result;
 use glam::UVec2;
 use lithium_core::centimetres::RegionKey;
 use lithium_core::cm_tree::ExportWindow;
 use lithium_render::cm_gpu::{
-    CmStatus, CmSurfacePass, CmSurfacePoint, Q12Batch, SnapshotGpu, surface_point,
+    CmHit, CmImageBatch, CmMaterialTable, CmStatus, CmSurfacePoint, SnapshotGpu, material_pixel,
+    surface_point,
 };
+use lithium_render::readback::{read_texture_rgba8, read_texture_u32};
 
 fn hardware_device(name: &str) -> Result<(wgpu::Device, wgpu::Queue)> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -65,10 +72,16 @@ fn main() -> Result<()> {
         return Err("usage: cm_hardware_check <exact discrete Vulkan adapter name>".into());
     };
     let (device, queue) = hardware_device(&name)?;
+    verify_fixture(&device, &queue)
+}
+
+// Keep the CLI's discrete adapter selection separate from the isolated CPU
+// test. Both exercise the same fixture, native arithmetic and readbacks.
+fn verify_fixture(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<()> {
     let (world, _) = cm_preview::checked_world()?;
     let snapshot = world.snapshot();
     let window = ExportWindow::new(RegionKey::new([0; 3])?, [2; 3])?;
-    let upload = SnapshotGpu::new(&device, &cm_pack::pack(&snapshot, window)?)?;
+    let upload = SnapshotGpu::new(device, &cm_pack::pack(&snapshot, window)?)?;
     let size = UVec2::new(81, 61);
     let camera = cm_perspective::camera(window, [360, 675, 340], [0.125, 0.25, 0.5], size, 550.0)?;
     let mut samples = Vec::with_capacity((size.x * size.y) as usize);
@@ -79,17 +92,26 @@ fn main() -> Result<()> {
     }
     let packets: Vec<_> = samples.iter().map(|sample| sample.input).collect();
     let count = packets.len();
-    let mut batch = Q12Batch::new(&device, &upload, count, count)?;
-    let surface = CmSurfacePass::new(&device, &batch)?;
+    let mut batch = CmImageBatch::new(device, &upload, size, count)?;
     let mut encoder = device.create_command_encoder(&Default::default());
-    let receipt = surface.write_and_record(&mut batch, &queue, &mut encoder, &packets)?;
+    let receipt = batch.write_and_record(queue, &mut encoder, &packets)?;
     if !receipt.belongs_to(&upload) || receipt.count() != count {
-        return Err("hardware trace receipt does not match the uploaded fixture".into());
+        return Err("trace receipt does not match the uploaded fixture".into());
     }
     queue.submit([encoder.finish()]);
-    let hits = cm_capture::hits(&device, &queue, batch.hits_buffer(), count)?;
-    let points =
-        cm_capture::records::<CmSurfacePoint>(&device, &queue, surface.points_buffer(), count)?;
+    let hit_buffer = batch.hits_buffer().clone();
+    let hits = cm_capture::hits(device, queue, &hit_buffer, count)?;
+    let [first, second] =
+        cm_colors::colors().map(|rgba| CmMaterialTable::new(snapshot.registry(), rgba));
+    let (point_buffer, points) = check_table(device, queue, &mut batch, &upload, &first, &hits)?;
+    let (reused, after) = check_table(device, queue, &mut batch, &upload, &second, &hits)?;
+    if batch.hits_buffer() != &hit_buffer
+        || point_buffer != reused
+        || points != after
+        || hits != cm_capture::hits(device, queue, batch.hits_buffer(), count)?
+    {
+        return Err("changing the material table changed the retained trace or points".into());
+    }
     let mut wide_products = 0;
     let mut hit_count = 0;
     for (index, sample) in samples.iter().enumerate() {
@@ -115,7 +137,57 @@ fn main() -> Result<()> {
         return Err("fixture did not exercise products exceeding u32".into());
     }
     eprintln!(
-        "Verified {count} hardware Q12 results and surface records against the CPU, including {hit_count} hits and {wide_products} component products exceeding u32."
+        "Verified {count} Q12 results and surface records against the CPU, including \
+         {hit_count} hits and {wide_products} component products exceeding u32. \
+         Verified {} color/status pairs across two material tables.",
+        2 * count
     );
     Ok(())
+}
+
+fn check_table(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    batch: &mut CmImageBatch,
+    upload: &SnapshotGpu,
+    table: &CmMaterialTable,
+    hits: &[CmHit],
+) -> Result<(wgpu::Buffer, Vec<CmSurfacePoint>)> {
+    batch.prepare_material(device, table)?;
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let receipt = batch.record_materials(&mut encoder)?;
+    if !receipt.belongs_to(upload)
+        || receipt.registry() != table.registry()
+        || receipt.count() != hits.len()
+    {
+        return Err("material receipt does not match the traced fixture".into());
+    }
+    queue.submit([encoder.finish()]);
+
+    let output = batch.material().ok_or("missing material output")?;
+    let buffer = output.points_buffer();
+    let points = cm_capture::records::<CmSurfacePoint>(device, queue, buffer, hits.len())?;
+    let rgba = read_texture_rgba8(device, queue, output.color_texture())?;
+    let flags = read_texture_u32(device, queue, output.status_texture())?;
+    if rgba.len() != hits.len() * 4 || flags.len() != hits.len() {
+        return Err("material capture does not cover the active trace".into());
+    }
+    for (i, &hit) in hits.iter().enumerate() {
+        let expected = material_pixel(hit, points[i], table);
+        if rgba[4 * i..4 * i + 4] != expected.rgba || flags[i] != expected.status_flags {
+            return Err(format!("material mismatch at sample {i}").into());
+        }
+    }
+    Ok((buffer.clone(), points))
+}
+
+#[test]
+#[ignore = "requires an isolated CPU Vulkan driver with SHADER_INT64"]
+fn native_fixture_on_software_vulkan() -> Result<()> {
+    let required = wgpu::Features::SHADER_INT64;
+    let (device, queue) = cm_software::software_device(required)?;
+    let enabled = device.features().contains(required);
+    eprintln!("CPU Vulkan fixture SHADER_INT64 enabled: {enabled}");
+    assert!(enabled);
+    verify_fixture(&device, &queue)
 }

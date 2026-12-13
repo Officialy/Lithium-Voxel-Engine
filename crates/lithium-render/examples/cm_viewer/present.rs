@@ -1,17 +1,37 @@
 //! Fullscreen presentation of display-referred diagnostic and material images.
 
+use crate::state::Lighting;
+use glam::DVec3;
 use lithium_render::present::composite_encodes_srgb;
 use wgpu::TextureFormat;
 
 const SOURCE: &str = include_str!("../../shaders/cm_present.wgsl");
 
-fn fragment_entry(format: TextureFormat, material: bool) -> &'static str {
-    match (composite_encodes_srgb(format), material) {
-        (true, false) => "fs_display",
-        (false, false) => "fs_linear",
-        (true, true) => "fs_material_display",
-        (false, true) => "fs_material_linear",
+fn fragment_entry(format: TextureFormat, lighting: Option<Lighting>) -> &'static str {
+    match (composite_encodes_srgb(format), lighting) {
+        (true, None) => "fs_display",
+        (false, None) => "fs_linear",
+        (true, Some(Lighting::Unlit)) => "fs_material_display",
+        (false, Some(Lighting::Unlit)) => "fs_material_linear",
+        (true, Some(Lighting::Directional)) => "fs_shaded_display",
+        (false, Some(Lighting::Directional)) => "fs_shaded_linear",
     }
+}
+
+// The fixture light points from the surface towards the source. Evaluate
+// ambient + Lambert once per signed axis when creating the shaded pipeline.
+fn face_gains() -> [(&'static str, f64); 6] {
+    let sun = DVec3::new(-2.0, 3.0, -1.0).normalize();
+    let ambient = 0.25;
+    let gain = |normal: DVec3| ambient + (1.0 - ambient) * normal.dot(sun).max(0.0);
+    [
+        ("CM_NEG_X", gain(-DVec3::X)),
+        ("CM_POS_X", gain(DVec3::X)),
+        ("CM_NEG_Y", gain(-DVec3::Y)),
+        ("CM_POS_Y", gain(DVec3::Y)),
+        ("CM_NEG_Z", gain(-DVec3::Z)),
+        ("CM_POS_Z", gain(DVec3::Z)),
+    ]
 }
 
 /// Each pipeline binds only the inputs used by its fragment entry point.
@@ -30,22 +50,25 @@ impl Presenter {
         Self::create(device, format, color, None)
     }
 
-    /// Present unlit hits, using the independent status image for all diagnostics.
+    /// Present the selected material style and preserve status overlays.
     pub(super) fn material(
         device: &wgpu::Device,
         format: TextureFormat,
         color: &wgpu::TextureView,
         status: &wgpu::TextureView,
+        lighting: Lighting,
     ) -> Self {
-        Self::create(device, format, color, Some(status))
+        Self::create(device, format, color, Some((status, lighting)))
     }
 
     fn create(
         device: &wgpu::Device,
         format: TextureFormat,
         color: &wgpu::TextureView,
-        status: Option<&wgpu::TextureView>,
+        material: Option<(&wgpu::TextureView, Lighting)>,
     ) -> Self {
+        let (status, lighting) = material.unzip();
+        let gains = (lighting == Some(Lighting::Directional)).then(face_gains);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("cm present"),
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
@@ -64,8 +87,11 @@ impl Presenter {
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &module,
-                entry_point: Some(fragment_entry(format, status.is_some())),
-                compilation_options: Default::default(),
+                entry_point: Some(fragment_entry(format, lighting)),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: gains.as_slice().as_flattened(),
+                    ..Default::default()
+                },
                 targets: &[Some(format.into())],
             }),
             multiview_mask: None,
@@ -137,6 +163,41 @@ fn bind(
     }
 }
 
+// Independent reference from the original hit normal, without decoding
+// the GPU flag word or consulting the pipeline constants.
+#[cfg(test)]
+pub(super) fn assert_shaded(actual: &[u8], rgba: [u8; 4], normal: [i32; 3], pixel: glam::UVec2) {
+    if normal.iter().filter(|&&n| n != 0).count() != 1 {
+        assert_eq!(actual, rgba, "initial or tied hit at {pixel}");
+        return;
+    }
+    let [x, y, z] = normal;
+    let dot = f64::from(-2 * x + 3 * y - z) / 14.0_f64.sqrt();
+    let gain = 0.25 + 0.75 * dot.max(0.0);
+    for i in 0..3 {
+        let value = f64::from(rgba[i]) / 255.0;
+        let linear = if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        };
+        let lit = linear * gain;
+        let display = if lit <= 0.0031308 {
+            12.92 * lit
+        } else {
+            1.055 * lit.powf(1.0 / 2.4) - 0.055
+        };
+        let expected = (display * 255.0).round() as u8;
+        // Allow one byte step for f32 pow and hardware sRGB conversion.
+        assert!(
+            actual[i].abs_diff(expected) <= 1,
+            "lighting at {pixel}, {normal:?}, channel {i}: {} vs {expected}",
+            actual[i]
+        );
+    }
+    assert_eq!(actual[3], rgba[3], "alpha at {pixel}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +210,23 @@ mod tests {
     };
     use lithium_render::readback::read_texture_rgba8;
     use wgpu::{TextureFormat as F, TextureUsages as U, util::DeviceExt};
+
+    #[test]
+    fn gains_follow_outward_faces_in_packed_status_order() {
+        let expected = [
+            ("CM_NEG_X", 2.0),
+            ("CM_POS_X", 0.0),
+            ("CM_NEG_Y", 0.0),
+            ("CM_POS_Y", 3.0),
+            ("CM_NEG_Z", 1.0),
+            ("CM_POS_Z", 0.0),
+        ];
+        for ((key, gain), (face, projection)) in face_gains().into_iter().zip(expected) {
+            assert_eq!(key, face);
+            let reference = 0.25 + 0.75 * projection / 14.0_f64.sqrt();
+            assert!((gain - reference).abs() < 1e-12, "{face}");
+        }
+    }
 
     #[test]
     fn shader_validates_and_surface_formats_select_the_transfer() {
@@ -172,8 +250,17 @@ mod tests {
             } else {
                 "fs_material_linear"
             };
-            for (material, name) in [(false, expected), (true, unlit)] {
-                assert_eq!(fragment_entry(format, material), name);
+            let shaded = if expected == "fs_display" {
+                "fs_shaded_display"
+            } else {
+                "fs_shaded_linear"
+            };
+            for (lighting, name) in [
+                (None, expected),
+                (Some(Lighting::Unlit), unlit),
+                (Some(Lighting::Directional), shaded),
+            ] {
+                assert_eq!(fragment_entry(format, lighting), name);
                 assert!(
                     module
                         .entry_points
@@ -262,7 +349,6 @@ mod tests {
     #[test]
     #[ignore = "requires an isolated Vulkan CPU adapter"]
     fn material_status_uses_source_texels_and_preserves_hit_alpha() -> cm_preview::Result<()> {
-        let (device, queue) = crate::cm_software::software_device(wgpu::Features::empty())?;
         // Each row spans both halves of the widest (8x8) diagnostic checker.
         let hit = CmStatus::Hit as u32;
         let rows = [
@@ -278,8 +364,54 @@ mod tests {
             hit | DIAGNOSTIC_MALFORMED,
             7,
         ];
+        let cases = rows.map(|flags| (flags, [0; 3]));
+        check_rows(Lighting::Unlit, &cases, UVec2::new(31, 19))
+    }
+
+    #[test]
+    #[ignore = "requires an isolated Vulkan CPU adapter"]
+    fn directional_light_preserves_every_tie_and_diagnostic_class() -> cm_preview::Result<()> {
+        let mut cases = Vec::new();
+        for x in -1..=1 {
+            for y in -1..=1 {
+                for z in -1..=1 {
+                    let normal = [x, y, z];
+                    let record = CmHit {
+                        status: CmStatus::Hit as u32,
+                        material: 1,
+                        normal,
+                        t_num: u32::from(normal != [0; 3]),
+                        t_den: 2,
+                        ..CmHit::zeroed()
+                    };
+                    let flags = diagnostic_pixel(record, UVec2::ZERO, &[[0; 4]; 256]).status_flags;
+                    cases.push((flags, normal));
+                }
+            }
+        }
+        let malformed = CmStatus::Hit as u32 | DIAGNOSTIC_MALFORMED;
+        for flags in [
+            CmStatus::Miss as u32,
+            CmStatus::Pending as u32,
+            CmStatus::Budget as u32,
+            CmStatus::InvalidSnapshot as u32,
+            CmStatus::InvalidRay as u32,
+            DIAGNOSTIC_UNKNOWN_STATUS,
+            malformed,
+            malformed | (1 << DIAGNOSTIC_FACE_SHIFT),
+        ] {
+            cases.push((flags, [0; 3]));
+        }
+        check_rows(Lighting::Directional, &cases, UVec2::new(31, 61))
+    }
+
+    fn check_rows(
+        lighting: Lighting,
+        rows: &[(u32, [i32; 3])],
+        scaled: UVec2,
+    ) -> cm_preview::Result<()> {
+        let (device, queue) = crate::cm_software::software_device(wgpu::Features::empty())?;
         let size = UVec2::new(17, rows.len() as u32);
-        let scaled = UVec2::new(31, 19);
         let upload = |format, data: &[u8]| {
             device
                 .create_texture_with_data(
@@ -295,8 +427,8 @@ mod tests {
             .map(|i| [10u8, 11, 191, if i.is_multiple_of(2) { 0 } else { 137 }])
             .collect();
         let flags: Vec<_> = rows
-            .into_iter()
-            .flat_map(|row| std::iter::repeat_n(row, size.x as usize))
+            .iter()
+            .flat_map(|&(flags, _)| std::iter::repeat_n(flags, size.x as usize))
             .collect();
         let color = upload(F::Rgba8Unorm, texels.as_flattened());
         let status = upload(F::R32Uint, bytemuck::cast_slice(&flags));
@@ -313,7 +445,7 @@ mod tests {
                 format,
                 U::RENDER_ATTACHMENT | U::COPY_SRC,
             ));
-            let presenter = Presenter::material(&device, format, &color, &status);
+            let presenter = Presenter::material(&device, format, &color, &status, lighting);
             let mut encoder = device.create_command_encoder(&Default::default());
             presenter.record(&mut encoder, &output.create_view(&Default::default()));
             queue.submit([encoder.finish()]);
@@ -324,7 +456,12 @@ mod tests {
                 let pixel = (out * 2 + UVec2::ONE) * size / (scaled * 2);
                 let index = (pixel.x + pixel.y * size.x) as usize;
                 let raw = flags[index] & DIAGNOSTIC_STATUS_MASK;
-                let expected = if raw == hit && flags[index] & DIAGNOSTIC_MALFORMED == 0 {
+                let valid = raw == CmStatus::Hit as u32 && flags[index] & DIAGNOSTIC_MALFORMED == 0;
+                if valid && lighting == Lighting::Directional {
+                    assert_shaded(actual, texels[index], rows[pixel.y as usize].1, pixel);
+                    continue;
+                }
+                let expected = if valid {
                     texels[index]
                 } else {
                     // A hit with a zero denominator is a malformed diagnostic.

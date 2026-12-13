@@ -210,10 +210,12 @@ surface, camera and editable fixture. It accepts only complete bounded
 images of finite Q12 segments. Same-window edits share compiled query
 pipelines through `SnapshotGpu::with_snapshot` and retrace retained packets
 against a fresh immutable buffer. Both modes share one `CmImageBatch`.
-The default reads diagnostic color alone. The unlit mode lazily adds
+The default reads diagnostic color alone. Material mode lazily adds
 [registry-checked material output](docs/1cm-materials.md) and reads its
-color and status together. The viewer preserves diagnostic patterns for
-unresolved pixels. A clean redraw presents the retained image directly.
+color and status together. An optional directional light uses the signed
+face in that status during presentation. Initial and tied hits stay
+unlit. Unresolved pixels keep their diagnostic patterns. The raw images,
+query pipeline and exact geometry are independent of the lighting choice.
 No windowing dependency enters the renderer library.
 
 ### 3.1 Threads and the work pool
