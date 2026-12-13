@@ -2436,6 +2436,22 @@ the offline example. See [the implemented system](atmosphere.md),
 
 ### Sound: categories, voices, acoustics, events
 
+The experimental atmosphere crate also exposes a separate
+`lightning::thunder::prepared` boundary. On a worker, choose model/kind/seed keys
+and a supported output rate for `PreparedThunderBank`, with explicit source and
+bank limits. Build `TextureEmission` descriptors and a listener snapshot, then
+prepare `PreparedThunderEvent` with propagation/count/byte limits. Its
+`render_add` borrows immutable samples into an existing stereo buffer at an
+integer event-relative frame address. It does not normalize playback or create
+threads/devices. Keep physical source clustering independent of visual detail.
+
+This preferred B-model path retains its external Apache-2.0 attribution and
+explicit source revision. It is not registered in the current `AudioEngine` or
+content pack. A future adapter must define clock mapping, global live/retired
+budgets, fixed or moving listener behavior, publication and off-callback
+destruction. Do not infer these from an allocation-free borrowed render call.
+See the [prepared thunder checkpoint](../atmosphere/thunder-prepared-r04.md).
+
 The sound engine is presentation only ([audio.md](audio.md)): it reads the world after `Session::update` and never writes it, so
 everything here may differ between clients. A pack configures it with
 `sounds.toml`; code adds what data cannot say.

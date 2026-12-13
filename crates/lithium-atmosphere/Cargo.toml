@@ -13,3 +13,7 @@ categories.workspace = true
 
 [dependencies]
 thiserror.workspace = true
+
+[dev-dependencies]
+# The debug integration guard rejects both allocations and deallocations.
+assert_no_alloc = "=1.1.2"

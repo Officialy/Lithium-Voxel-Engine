@@ -10,6 +10,9 @@ use std::mem::size_of;
 
 use thiserror::Error;
 
+pub mod prepared;
+mod source;
+
 const HARD_PATCH_LIMIT: usize = 4096;
 const HARD_PLAN_BYTES: usize = 16 * 1024 * 1024;
 const MAX_EVENT_TIME_US: u64 = 128_000_000;

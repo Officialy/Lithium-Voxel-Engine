@@ -17,10 +17,12 @@ weather or add a save/network format. Live cloud lighting, runtime channel rende
 Vulkan compute/ray queries, voxel attachment validation, material acoustics and
 production audio scheduling remain integration work.
 
-The user rejected the R02 thunder capture as unrecognizable. The
-[R03 listening experiments](../atmosphere/thunder-audition-r03.md) are separate
-offline candidates with explicit provenance, not accepted replacements for
-`ThunderPlan`. Signal-integrity checks do not establish perceptual realism.
+The user rejected R02's thunder and preferred B in the
+[R03 listening comparison](../atmosphere/thunder-audition-r03.md), describing A
+as wobbly/wind-like. The [R04 prepared path](../atmosphere/thunder-prepared-r04.md)
+now preserves B's source character in bounded Rust preparation and a
+fixed-listener block renderer. New variants still need listening feedback.
+Signal-integrity checks alone do not establish perceptual realism.
 
 ## Implemented components
 
@@ -33,6 +35,8 @@ offline candidates with explicit provenance, not accepted replacements for
 | Current pulses | `lightning::pulse::{HeidlerPulse, MtlePulse}` | Numerically peak-normalized envelopes and bounded interval integrals; per-pulse arclength propagation |
 | Visual refinement | `lightning::refinement::RefinedChannel` | Bounded curves with exact macro endpoints, stable dyadic IDs, nested detail and separate physical/visual coordinates |
 | Thunder reference | `lightning::thunder::ThunderPlan` | Immutable physical patches, causal straight-path delays, finite procedural kernels and ordinary stereo panning |
+| Prepared thunder bank | `lightning::thunder::prepared::PreparedThunderBank` | Unique model/kind/seed source cache, bounded fallible synthesis and rational FIR resampling on a worker |
+| Prepared thunder event | `lightning::thunder::prepared::PreparedThunderEvent` | Fixed-listener arrival/pan, optional owned distance-filtered copies and allocation-free borrowed block playback |
 
 Paths are under `crates/lithium-atmosphere/src/`. Public input errors are typed;
 the crate forbids unsafe code. All metric coordinates are local to the event.
@@ -131,7 +135,53 @@ still has to provide clock mapping, motion smoothing, event admission, lifecycle
 plan reclamation and final limiting. Count/byte limits are per plan; callers
 must account for overlapping and retired plans together.
 
-## Laboratory example
+## Prepared thunder source and playback
+
+The preferred B source is an attributed Apache-2.0 adaptation of the pinned
+Thoralf-M/thunder-synth model. Native 22,050 Hz, soft-knee limiting and
+PCM16-equivalent float samples preserve the selected sound. No recording is
+used. Source generation retains its tuned clap/roll construction while adding
+fallible capacity admission and a shared iteration cap for random-event loops.
+Its [origin and modification notice](../../crates/lithium-atmosphere/src/lightning/thunder/source/ORIGIN.md)
+separates upstream provenance from Lithium verification.
+
+`PreparedThunderBank` prepares unique source keys sequentially, resampling to
+22.05/44.1/48/96 kHz with a centered Kaiser FIR and integer rational phase
+addressing. It validates the complete minimum retained requirement before
+synthesis and rechecks actual capacities. Source keys remain independent of
+visual detail; callers retain model revision and rate with kind/seed identity.
+
+`TextureEmission` supplies a source key, physical local position, event-relative
+microsecond time and fixed gain. `PreparedThunderEvent` validates all sources,
+listener/propagation settings and complete memory requirements before allocating.
+It stores travel delay as a frame offset. Unfiltered PCM is borrowed from the
+bank; only distance-filtered copies allocate new waveform storage. Arrival
+rounds upward by less than one computed output-frame interval. Panning remains
+constant for that fixed listener snapshot.
+
+`render_add` adds intersecting cached source samples in stable input order.
+It has no synthesis, allocation, deallocation, locks, normalization, pan
+modulation or resource retirement. Output overflow is rejected before writes;
+arbitrary block partitions produce identical samples. Caller-owned buffers,
+mix headroom and final limiting stay with the host. The debug allocator guard
+checks both allocation and deallocation, including borrowed/filtered sources,
+onsets, endings and invalid timestamp rejection.
+
+Run the prepared listening example:
+
+```sh
+cargo run --release -p lithium-atmosphere --example thunder_prepared_reference -- /tmp/lithium-thunder-r04 29
+```
+
+It writes B preserved through the Rust pipeline, a seed variant, and an authored
+cloud-source fixture, with exact physical and trimmed timing, per-source cost,
+memory and one constant capture gain. No current host adapter, moving listener,
+graph-to-source clustering, voxel occlusion, acoustic reflections or asynchronous
+retirement protocol is implemented. Owners must remain alive for the borrowed
+renderer and be destroyed outside playback. See [R04](../atmosphere/thunder-prepared-r04.md)
+for the exact source revision, waveform comparison and reproduction details.
+
+## Electrical and visual laboratory example
 
 From the repository root:
 
@@ -151,7 +201,7 @@ checks final-field convergence and exports:
 | `refined_channel.csv` | Stable point/edge IDs, positions, canonical coordinates, separate physical/visual arclength and birth times |
 | `lightning.svg` | Projection of the refined presentation geometry with the same electrical branches |
 | `pulse.csv` | Samples of the configured current envelope |
-| `thunder.wav` | Six-second, 48 kHz stereo PCM24 listening capture |
+| `thunder.wav` | Six-second PCM24 capture of the older R02 source, rejected by the user; retained as a numerical coupling reference |
 | `report.json` | Seed, stopping reason, topology, final solver residual/charge, visual detail/counts, separate lengths, allocation accounting, source count, pressure-weight sum, raw capture peak, listening gain and measured offline wall times |
 
 The example shares the generated topology and event timing across its exports.
@@ -196,11 +246,22 @@ their wall time is not a gameplay frame-time claim.
 | Refinement defaults | Depth 4, 262,144 segments and 64 MiB; flat edge/point buffers, no retained graph copy; example uses depth 5 |
 | Thunder plan | Caller patch/byte caps; hard limits of 4,096 patches and 16 MiB per plan, including supplied vector capacity |
 | Thunder defaults | 512 patches and 1 MiB plan cap; finite source duration and maximum source distance |
-| PCM output | Caller-owned buffer, separately budgeted; example allocates six seconds of stereo float samples before WAV encoding |
+| B native source preparation | Cumulative vector-capacity default 64 MiB/hard 256 MiB; random-event iteration default 8,192/hard 65,536; explicit error on exhaustion |
+| Prepared bank | Default 16 sources/16 MiB; hard 64/128 MiB; complete admission before synthesis, actual retained capacities checked; resampler allowance 128 KiB |
+| Prepared event | Default 16 descriptors/16 MiB; hard 64/128 MiB excluding shared bank; only filtered copies own PCM, travel silence is an offset |
+| Prepared playback | Work is bounded by admitted descriptors plus overlapping source frames; no sample-time allocation or synthesis; host owns concurrency and final limiting |
+| PCM output | Caller-owned buffer, separately budgeted; legacy laboratory captures six seconds, prepared listening examples cap each capture at twenty seconds |
 
-These binary64 CPU buffers must not be confused with the R0.2 design's f32 GPU
-allocation arithmetic. Each growth step can perform many field sweeps, and
-thunder sampling visits every retained patch. No per-frame GPU cost, real-time
+Field and geometry metric data use binary64 CPU storage, while prepared PCM is
+binary32. These allocations are separate from the R0.2 design's GPU accounting.
+Each growth step can perform many field sweeps, and
+legacy thunder sampling visits every retained patch. The six-source prepared
+example retains 3,451,168 bank bytes; an unfiltered three-component event adds
+400 bytes, and the filtered cloud fixture adds 3,854,624 bytes. Its configured
+preparation bound is 80.125 MiB, conservatively counting cumulative source
+allocation rather than measuring peak memory. One shared-host release capture
+prepared the bank in 729.5 ms and rendered 8.3 s of cached B audio in 1.70 ms;
+these observations are not target-device benchmarks. No per-frame GPU cost, real-time
 audio deadline or target RTX performance has been established by these APIs.
 The example reports actual host wall times for its own fixture only.
 
@@ -216,6 +277,7 @@ cargo test -p lithium-atmosphere lightning::growth
 cargo test -p lithium-atmosphere lightning::pulse
 cargo test -p lithium-atmosphere --test refinement
 cargo test -p lithium-atmosphere lightning::thunder
+cargo test -p lithium-atmosphere --test thunder_no_alloc
 cargo test -p lithium-atmosphere --test transport
 cargo test -p lithium-atmosphere --example lightning_reference
 ```
@@ -225,7 +287,13 @@ semantics, graph rerooting, pulse normalization/interval partitioning, acoustic
 causality/seeking/coherent subdivision, source continuity/spectral balance,
 dyadic detail/append stability, refinement resource admission, homogeneous
 transport and the example's physical-source invariance and raw pressure response
-to doubled peak current. Binary PCM tests decode actual header/sample bytes. See
+to doubled peak current. Binary PCM tests decode actual header/sample bytes.
+The prepared path adds cumulative work/capacity failure tests, a SciPy-derived
+FIR reference fixture, causal fixed-pan/block-partition tests and an allocation/
+deallocation guard. Same-host native comparison preserves all baseline source
+samples; the full B capture differs from R03 by at most one PCM24 step. These
+tests preserve the selected source; new listening fixtures remain subject to
+user feedback. See
 [the session handoff](../atmosphere-next-steps.md) for executed verification and
 remaining work. Repository-wide acceptance also requires `scripts/check.sh`.
 

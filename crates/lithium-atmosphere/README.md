@@ -5,7 +5,22 @@ lightning channels, bounded visual refinement, engineering current pulses and di
 thunder. This crate is an independent L0/reference foundation. The active
 engine renderer and audio backend do not invoke it.
 
-## Run the laboratory
+## Run the prepared thunder capture
+
+The user preferred R03 B's sound over the original channel experiment. The
+bounded Rust source bank and fixed-listener renderer now preserve that B model:
+
+```sh
+cargo run --release -p lithium-atmosphere --example thunder_prepared_reference -- /tmp/lithium-thunder-r04 29
+```
+
+This writes `preserved_b.wav`, `seed_variant.wav`, `intracloud.wav` and a report
+with provenance, memory, arrival times and capture gains. Synthesis/resampling
+and optional distance filtering happen during preparation; `render_add` reads
+cached PCM into caller buffers. It does not install a live engine audio adapter.
+See the [R04 checkpoint](../../docs/atmosphere/thunder-prepared-r04.md).
+
+## Run the electrical and visual laboratory
 
 From the repository root, with the workspace Rust toolchain:
 
@@ -18,7 +33,9 @@ the electrical `channel.csv`, `macro_lightning.svg`, `refined_channel.csv`,
 refined `lightning.svg`, `pulse.csv`, `thunder.wav` and `report.json`.
 The refined projection adds detail while retaining the macro endpoints and
 branches. The WAV is a six-second, 48 kHz stereo PCM24 procedural listening
-capture with a smooth broadband source. One capture-wide normalization gain is recorded
+capture with the older R02 source, which the user rejected as unrecognizable
+thunder. Keep it as a numerical coupling reference; use the prepared example
+above for the selected sound model. One capture-wide normalization gain is recorded
 in the report. Neither the capture nor the pressure weights have calibrated SPL.
 Keep generated outputs outside tracked repository files.
 
@@ -42,6 +59,7 @@ preserve this example's sound.
 - `lightning::pulse`: normalized Heidler envelopes, MTLE-inspired propagation and physical-time integrals.
 - `lightning::refinement`: immutable macro endpoints, ancestor-only Hermite curves, stable dyadic detail, separate physical/visual coordinates and count/byte caps.
 - `lightning::thunder`: bounded acoustic patches, causal random-access kernels, distance filtering and stereo panning.
+- `lightning::thunder::prepared`: immutable B-model source bank, bounded worker preparation, optional fixed-listener filtering and allocation-free caller-buffer playback.
 
 Inputs and limits are documented on public Rust items. Distances use local
 metres; graph anchors retain integer centimetres. Node/source timestamps use
@@ -74,6 +92,9 @@ Those are later integration stages with explicit resource and correctness gates.
 - [Frozen R0.2 design](../../docs/atmosphere/specification-r0.2.md)
 - [Current handoff and next steps](../../docs/atmosphere-next-steps.md)
 
-Licensed under the workspace's Apache-2.0 terms. The numerical implementation,
-fixture and procedural kernels are original; no implementation/assets from the
-unlicensed visual references are included.
+Licensed under the workspace's Apache-2.0 terms. Field, graph, pulse, refinement,
+transport and older reference kernels are original. The selected B source is an
+explicitly attributed Apache-2.0 adaptation of Thoralf-M/thunder-synth; its
+[origin and changes](src/lightning/thunder/source/ORIGIN.md) and full upstream
+license are retained. No implementation/assets from the unlicensed visual
+references are included.

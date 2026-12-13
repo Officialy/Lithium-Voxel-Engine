@@ -358,6 +358,82 @@ These are signal properties, not proof of perceptual realism.
 
 ## 7. Bounds and verification
 
+### Prepared B source and fixed-listener playback
+
+The preferred B source now has a separate implementation under
+`src/lightning/thunder/{source,prepared}/`. The source is an attributed
+Apache-2.0 adaptation, not the analytic R02 kernel described in section 6.
+[R04](../atmosphere/thunder-prepared-r04.md) records provenance and comparison
+evidence. The selected source preserves its native 22,050 Hz float synthesis,
+soft-knee limiter, truncating signed PCM16 conversion and division by 32768.
+It does not claim more source precision or calibrated acoustic pressure.
+
+For output rate `F` and native rate `F0`, reduce `U=F/gcd(F,F0)` and
+`D=F0/gcd(F,F0)`. The original worker resampler uses a centered odd FIR with
+`H=10*max(U,D)`, cutoff `1/max(U,D)` relative to Nyquist, and a Kaiser window of
+beta 5. Its sinc/window coefficients are normalized to sum to `U`. Output frame
+`m` is the sum `x[k] * h[H + m*D - k*U]` over valid input/kernel indices; values
+beyond either finite input boundary are zero. The output length is
+`ceil(N*U/D)`. Coefficients and accumulation use binary64, followed by one
+binary32 store. Native-rate preparation transfers the original sample vector.
+Integer phase addressing avoids accumulated streaming phase error. Supported
+rates are 22.05, 44.1, 48 and 96 kHz; the largest kernel is 12,801 coefficients.
+
+An emission has integer time `t_us`, range `r`, gain `g` and immutable source
+key. To preserve integer event time before adding floating geometric travel,
+compute `n=t_us*F`, then arrival frame
+`J=floor(n/1_000_000) + ceil((n mod 1_000_000)/1_000_000 + r*F/c)`.
+The computed travel/fractional term must be finite and at most `2^40` frames;
+all integer multiplication/addition and final support arithmetic are checked.
+Rounding upward contributes less than one output-frame quantization. Source
+support starts at `J`; no travel-time zero buffer is allocated.
+
+Let `d` be the unit vector toward the source and `right` the normalized
+listener-right vector. Set `pan=clamp(dot(d,right),-1,1)`, with zero pan for
+coincident positions. Regularized pressure gain is `p=g*near/max(r,near)` and
+left/right gains are `p*sqrt((1-pan)/2)` and `p*sqrt((1+pan)/2)`. These gains
+remain fixed throughout this prepared event. The renderer adds sample `i-J`
+only when it lies in the stored source support, in stable descriptor order.
+Consequently arbitrary output block partitioning preserves the floating-point
+addition sequence per frame. Overflow of the requested frame interval is
+rejected before any output sample changes.
+
+Optional authored distance coloring is bypassed for `r<=near`. Otherwise its
+cutoff is `f=clamp(base*near/r,80,0.45*F)` Hz. Worker preparation applies the
+one-pole recurrence `y=x+a*(y_previous-x)`, `a=exp(-2*pi*f/F)`, starting at zero.
+The filter receives `ceil(tail_seconds*F)` additional zero-input samples,
+where enabled tails are in `[0.05,2]` seconds. The minimum tail covers more than
+25 decay constants at the minimum cutoff; the final sample is set to exact
+zero. This color rule is not a physical atmospheric absorption law, reflection
+model or changing-listener filter. Filtered copies are owned by the event;
+unfiltered samples are borrowed from the immutable bank.
+
+Every native-source vector capacity is charged cumulatively, with no credits
+when temporaries drop: `A=sum(capacity_j*sizeof(T_j))`. All requests are checked
+before fallible reservation and actual capacities are checked afterward. Random
+event loops charge a shared work allowance, including terminating attempts;
+exhaustion returns an error instead of a shortened source. These limits bound
+work/storage, not elapsed time on a contended worker.
+
+Bank preparation validates every key, duplicates, source count and complete
+minimum retained size before synthesis. Sequential preparation has conservative
+payload/struct bound `bank_byte_limit + source_allocation_limit + 128 KiB`.
+That is 80.125 MiB at defaults; it excludes allocator metadata, fixed stack and
+static tables. The event similarly preflights every descriptor and complete
+filtered-copy requirement before allocation, counting actual retained capacity.
+Its byte report excludes borrowed bank storage. A host must additionally account
+for concurrent banks/events and owners awaiting retirement.
+
+`render_add` borrows its immutable plan and caller-owned output. It does not
+allocate, deallocate, initialize source filters, advance random streams or change
+ownership. The debug allocator test checks both allocation and deallocation.
+Native source and whole-capture parity checks establish preservation of B;
+they do not establish realism of arbitrary new events. Live epoch mapping,
+source-cluster derivation, moving reception paths, asynchronous lifetime and
+final limiting remain host contracts.
+
+### Common reference bounds
+
 Field dimensions, cell products, scale factors and finite values are checked
 before allocation/use. Graph growth is bounded by node count, finite domain and
 caller solve budget. Visual refinement checks depth, segment count and retained

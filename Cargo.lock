@@ -1859,6 +1859,7 @@ dependencies = [
 name = "lithium-atmosphere"
 version = "0.1.0"
 dependencies = [
+ "assert_no_alloc",
  "thiserror 2.0.21",
 ]
 

@@ -115,6 +115,14 @@ Refinement owns separate presentation buffers; immutable macro topology and
 physical coordinates remain the authority for current and acoustic sources.
 Its dyadic samples retain shared endpoints and existing positions across detail
 levels, and complete edge blocks remain stable after graph appends.
+The selected procedural thunder source has a separate bounded worker path:
+`thunder::prepared` caches attributed B-model PCM, prepares fixed-listener
+arrival/panning and optional filtered copies, then renders by borrowing immutable
+samples into caller-owned blocks. It adds no device or engine dependency.
+Source generation and resource destruction stay outside playback. Live source
+publication, clock mapping, global event budgets and retirement remain host
+adapter contracts; the borrowed reference API does not establish those protocols.
+See the [R04 source and playback checkpoint](docs/atmosphere/thunder-prepared-r04.md).
 The existing sky/cloud renderer
 and `lithium-audio` retain their current ownership. Host adapters, live cloud
 lighting, exact voxel impacts, audio scheduling and a serialized event format
