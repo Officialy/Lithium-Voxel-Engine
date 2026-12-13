@@ -2,7 +2,8 @@
 
 `lithium-atmosphere` is an independent experimental crate containing an
 analytic medium-transport reference, an electrical field and branching model,
-current-pulse integrals, and distributed procedural thunder. Its implementation
+current-pulse integrals, deterministic visual refinement and distributed
+procedural thunder. Its implementation
 is the L0/reference foundation for the
 [R0.2 atmosphere design](../atmosphere/specification-r0.2.md). The
 [mathematics page](atmosphere-math.md) specifies the implemented numerical
@@ -12,7 +13,7 @@ inventory.
 The crate has no engine-crate, GPU, audio-device or window dependency. The
 application does not call it. It changes neither the existing cloud renderer
 nor `lithium-audio`, and it does not mutate world geometry, schedule authoritative
-weather or add a save/network format. Live cloud lighting, fine channel rendering,
+weather or add a save/network format. Live cloud lighting, runtime channel rendering,
 Vulkan compute/ray queries, voxel attachment validation, material acoustics and
 production audio scheduling remain integration work.
 
@@ -25,6 +26,7 @@ production audio scheduling remain integration work.
 | Channel topology | `lightning::graph::ChannelGraph` | Append-only tree with stable event-local serials, local metre positions, integer-centimetre anchor and birth times |
 | Sequential branching | `lightning::growth::SequentialGrowth` | One accepted frontier node per bounded converged field solve; explicit terminal reasons |
 | Current pulses | `lightning::pulse::{HeidlerPulse, MtlePulse}` | Numerically peak-normalized envelopes and bounded interval integrals; per-pulse arclength propagation |
+| Visual refinement | `lightning::refinement::RefinedChannel` | Bounded curves with exact macro endpoints, stable dyadic IDs, nested detail and separate physical/visual coordinates |
 | Thunder reference | `lightning::thunder::ThunderPlan` | Immutable physical patches, causal straight-path delays, finite procedural kernels and ordinary stereo panning |
 
 Paths are under `crates/lithium-atmosphere/src/`. Public input errors are typed;
@@ -68,6 +70,33 @@ solves and transcendental functions are not promised bit-identical across
 architectures. Persist an accepted graph for authoritative replay; the current
 CSV is a diagnostic export, not a versioned persistence or network schema.
 
+## Continuous presentation geometry
+
+`RefinedChannel` derives a worker-built polyline for every accepted macro edge.
+An ancestor-only Hermite backbone rounds corners, and seeded transverse detail
+adds smaller scales. Original nodes and junctions retain their exact positions,
+identities and birth times. The input electrical tree is immutable. At a fixed
+detail level, appending descendants or side branches leaves all existing edge
+blocks exactly unchanged. Finer dyadic levels retain the old point identities,
+positions and physical coordinates on the same platform; they insert points
+between them rather than moving the old samples.
+
+Each sample exposes canonical edge coordinate, seed-rooted physical macro
+arclength, edge-local sampled visual arclength and integer birth time. Pulse
+propagation and physical source measure use the macro coordinate. A pulse from
+another origin needs its own rerooted macro-distance mapping. The visual length
+changes with detail and must not drive current propagation, energy or sound.
+The example keeps one acoustic patch per physical edge at every visual level.
+
+The underlying finite curves share endpoint derivatives with respect to physical
+macro distance at non-root junctions;
+their exported line segments are position-continuous. The fixed-depth detail
+envelope bounds displacement from the Hermite backbone, not excursion from the
+macro chord. Arbitrary turns can overshoot or cross. This is presentation
+derived from field-driven topology, with no subcell field solve, new electrical
+branches, collision guarantee or voxel attachment validation. The accepted
+coarse lattice remains visible in the large-scale topology.
+
 ## Pulse and sound relationship
 
 `HeidlerPulse` validates its shape, caches a numerical peak normalization and
@@ -81,6 +110,11 @@ tessellation. Each patch supplies its position, emission time, pressure weight
 and stable procedural seed. Sampling evaluates a causal finite kernel at a
 retarded time using the listener's reception position. It applies regularized
 distance spreading and three independently attenuated source components.
+The source uses a smooth, DC-rejecting random lattice with audible low/mid/high
+body components and a seed-varied bipolar onset. It is continuously evaluable
+without streaming state or a per-sample allocation. Its smooth spectral rolloff
+is not an ideal anti-alias filter, and short configured attacks require a host
+sampling policy before production use.
 The scalar sampling API supports a new listener position at each query;
 the buffer-rendering helpers hold a listener pose fixed for that buffer.
 
@@ -108,10 +142,12 @@ checks final-field convergence and exports:
 | File | Contents |
 |---|---|
 | `channel.csv` | Canonical node/parent positions, birth times, polarity, seed-rooted arclength and branch-share proxy |
-| `lightning.svg` | Static projection of the actual macro graph; debug colour distinguishes polarity |
+| `macro_lightning.svg` | Static projection of the accepted electrical graph; debug colour distinguishes polarity |
+| `refined_channel.csv` | Stable point/edge IDs, positions, canonical coordinates, separate physical/visual arclength and birth times |
+| `lightning.svg` | Projection of the refined presentation geometry with the same electrical branches |
 | `pulse.csv` | Samples of the configured current envelope |
-| `thunder.wav` | Six-second, 48 kHz stereo PCM listening capture |
-| `report.json` | Seed, stopping reason, topology, final solver residual/charge, allocation accounting, source count, pressure-weight sum, raw capture peak, listening gain and measured offline wall times |
+| `thunder.wav` | Six-second, 48 kHz stereo PCM24 listening capture |
+| `report.json` | Seed, stopping reason, topology, final solver residual/charge, visual detail/counts, separate lengths, allocation accounting, source count, pressure-weight sum, raw capture peak, listening gain and measured offline wall times |
 
 The example shares the generated topology and event timing across its exports.
 It integrates the propagated squared current over a fixed physical-time window
@@ -123,13 +159,16 @@ normalized per event, and the current waveform is not resampled into PCM.
 This is an explicit engineering coupling, not a validated conversion of
 electrical energy into acoustic pressure.
 
-There is one acoustic patch per macro edge. Fine visual tessellation must reuse
+There is one acoustic patch per macro edge. Fine visual tessellation reuses
 the same plan; changing the electrical graph subdivision is not guaranteed to
-preserve sound. The SVG is a macro-topology projection, not cloud rendering or
-fine channel tessellation.
+preserve sound. The default laboratory refines each edge into 32 segments. Its
+SVG shows the curve geometry without cloud rendering or pulse-exposure shading.
 
 The WAV uses one capture-wide listening normalization gain, recorded in the
-report. It preserves relative contributions within that capture but does not
+report. Its uncompressed 24-bit encoding retains quiet source tails with a
+maximum half-step rounding error within the representable signed PCM range;
+positive full scale saturates at the largest positive code. It preserves relative
+contributions within that capture but does not
 provide calibrated sound pressure or comparable absolute loudness across
 independently normalized captures. The library sampling functions themselves
 do not normalize or limit output. Generated captures and reports belong outside
@@ -148,6 +187,8 @@ their wall time is not a gameplay frame-time claim.
 | Graph | Caller capacity, capped at 65,536 nodes; fixed-capacity append storage |
 | Growth | Bounded field, graph, cell maps and frontier scratch; `allocated_bytes()` reports owned retained storage |
 | Pulse integration | At most 4,096 panels of sixteen quadrature evaluations per integral |
+| Visual refinement | Caller segment/byte caps; absolute depth 10, 1,048,576 segments and 256 MiB; requested counts checked before allocation, retained capacities checked after fallible reservation |
+| Refinement defaults | Depth 4, 262,144 segments and 64 MiB; flat edge/point buffers, no retained graph copy; example uses depth 5 |
 | Thunder plan | Caller patch/byte caps; hard limits of 4,096 patches and 16 MiB per plan, including supplied vector capacity |
 | Thunder defaults | 512 patches and 1 MiB plan cap; finite source duration and maximum source distance |
 | PCM output | Caller-owned buffer, separately budgeted; example allocates six seconds of stereo float samples before WAV encoding |
@@ -168,6 +209,7 @@ cargo test -p lithium-atmosphere lightning::field
 cargo test -p lithium-atmosphere lightning::graph
 cargo test -p lithium-atmosphere lightning::growth
 cargo test -p lithium-atmosphere lightning::pulse
+cargo test -p lithium-atmosphere --test refinement
 cargo test -p lithium-atmosphere lightning::thunder
 cargo test -p lithium-atmosphere --test transport
 cargo test -p lithium-atmosphere --example lightning_reference
@@ -175,8 +217,10 @@ cargo test -p lithium-atmosphere --example lightning_reference
 
 The tests exercise analytic fields, floating-conductor superposition, stopping
 semantics, graph rerooting, pulse normalization/interval partitioning, acoustic
-causality/seeking/coherent subdivision, homogeneous transport and the example's
-raw pressure response to doubled peak current. See
+causality/seeking/coherent subdivision, source continuity/spectral balance,
+dyadic detail/append stability, refinement resource admission, homogeneous
+transport and the example's physical-source invariance and raw pressure response
+to doubled peak current. Binary PCM tests decode actual header/sample bytes. See
 [the session handoff](../atmosphere-next-steps.md) for executed verification and
 remaining work. Repository-wide acceptance also requires `scripts/check.sh`.
 

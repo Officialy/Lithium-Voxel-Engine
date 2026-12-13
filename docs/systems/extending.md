@@ -2414,14 +2414,19 @@ are reaction rows in `reactions.toml`.
 
 `lithium-atmosphere` is a separate CPU/reference crate, not a replacement for
 the active sky renderer or audio engine. A laboratory or worker can configure
-`FieldConfig`, `GrowthConfig`, `HeidlerConfig`, `MtleConfig` and `ThunderConfig`
+`FieldConfig`, `GrowthConfig`, `RefinementConfig`, `HeidlerConfig`, `MtleConfig` and `ThunderConfig`
 directly, build a `ChannelGraph`, and evaluate transport or acoustic outputs.
 All limits and units are explicit in those Rust types. There is no atmosphere
 TOML file, automatic weather hook or registered world command in this slice.
 
 Preserve accepted graph identities and per-pulse origins when developing an
-adapter. A local electrical attachment is not a validated voxel impact; world
-changes still need the normal authoritative command/revision path. Keep field
+adapter. Refine that immutable graph with `RefinedChannel` on a worker, retaining its
+count and byte limits. Reuse edge blocks after graph appends and old dyadic
+samples across visual detail changes. Keep pulse/energy/audio coordinates on
+the physical macro graph; sampled visual length is presentation metadata.
+The curve does not validate solid clearance. A local electrical attachment is
+not a validated voxel impact; world changes still need the normal authoritative
+command/revision path. Keep field
 solving, graph construction, plan allocation and pulse quadrature off render and
 audio callbacks. The pure thunder sampling functions allocate no output buffer,
 but a production mixer still needs global budgets, clock/lifecycle handling,
@@ -2950,7 +2955,7 @@ Every library crate warns on `missing_docs` and `unreachable_pub` (an item that 
 | `lithium-sim` | `Simulation`, `SimConfig`, `Rule`, `RuleRegistry`, `RuleMode`, `ChangeSink`, `SimView`, `SimRng`, `RulesFile`, `GrowthSource`, `TerrainGrowth` | the active set (`SimState`), the timer wheel |
 | `lithium-stream` | `Streamer`, `StreamerConfig`, `StreamerStats` | none |
 | `lithium-content` | `ContentPack`, `PackId`, `PackSource`, `ContentError` | none |
-| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `ThunderPlan`, their configs and typed errors | none; experimental reference APIs have no live host adapter or stable serialization schema |
+| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, refinement, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `RefinedChannel`, `ThunderPlan`, their configs and typed errors | none; experimental reference APIs have no live host adapter or stable serialization schema |
 | `lithium-net` | `Server`, `ServerConfig`, `Client`, `ClientConfig`, `NetHost`, `NetPeer`, `NetWorld`, `CommandPolicy`, `DefaultPolicy`, `NetIdentity`, `ServerLink`, `ClientLink`, `LocalNet`, `HeadlessWorld`, `Predictor` | the protocol's messages and codec (public for tools and tests) |
 | `lithium-render` | `GpuContext`, `Renderer`, `RenderTarget`, `RenderSettings`, `Camera`, `ShaderLoader`, `DebugView`, `Atmosphere`, `TraceBackendChoice` | `GpuWorld`, the passes, the acceleration structures, the G-buffer |
 | `lithium-app` | `settings` (`MachineSettings`, `PresetTable`, `Preset`, `DetectRule`, detection, `SettingsFile`), `run` | everything else is the reference client's private code |

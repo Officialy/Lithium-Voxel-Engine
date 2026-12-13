@@ -46,7 +46,7 @@ the next session's concrete tasks live in
 The independent `lithium-atmosphere` crate provides
 [CPU reference models and a laboratory](systems/atmosphere.md), with
 [numerical contracts](systems/atmosphere-math.md) for medium transport,
-electrical branching, pulse propagation and distributed procedural thunder.
+electrical branching, stable visual refinement, pulse propagation and distributed procedural thunder.
 It does not yet replace the active clouds or connect to live audio/world
 simulation. The [R0.2 specification](atmosphere/specification-r0.2.md) records
 the broader proposed design. Executed checks and the next implementation slice

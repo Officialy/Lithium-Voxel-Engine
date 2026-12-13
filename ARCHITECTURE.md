@@ -110,7 +110,12 @@ The experimental `lithium-atmosphere` crate has no engine-crate, GPU, window or
 audio-device dependency and is not called by the active application. It owns
 bounded CPU reference buffers and plain channel/source data, not an engine
 clock, world mutation path or scene resources. Its laboratory runs sequential
-field-driven growth and offline sound capture. The existing sky/cloud renderer
+field-driven growth, bounded visual refinement and offline sound capture.
+Refinement owns separate presentation buffers; immutable macro topology and
+physical coordinates remain the authority for current and acoustic sources.
+Its dyadic samples retain shared endpoints and existing positions across detail
+levels, and complete edge blocks remain stable after graph appends.
+The existing sky/cloud renderer
 and `lithium-audio` retain their current ownership. Host adapters, live cloud
 lighting, exact voxel impacts, audio scheduling and a serialized event format
 are later gates. See the [implemented atmosphere reference](docs/systems/atmosphere.md)

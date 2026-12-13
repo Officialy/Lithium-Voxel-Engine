@@ -1,5 +1,10 @@
 //! Reproducible CPU laboratory: a branching channel, pulse CSV and stereo thunder.
 
+#[path = "lightning_reference/audio_capture.rs"]
+mod audio_capture;
+#[path = "lightning_reference/visual_capture.rs"]
+mod visual_capture;
+
 use std::error::Error;
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -12,6 +17,7 @@ use lithium_atmosphere::lightning::growth::{
     ConductorMode, GrowthConfig, GrowthStop, SequentialGrowth,
 };
 use lithium_atmosphere::lightning::pulse::{HeidlerConfig, HeidlerPulse, MtleConfig, MtlePulse};
+use lithium_atmosphere::lightning::refinement::{RefinedChannel, RefinementConfig};
 use lithium_atmosphere::lightning::thunder::{AcousticPatch, ThunderConfig, ThunderPlan};
 
 const SIDE: usize = 19;
@@ -19,6 +25,7 @@ const SPACING_M: f64 = 40.0;
 const MAX_NODES: usize = 192;
 const SAMPLE_RATE: u32 = 48_000;
 const CAPTURE_SECONDS: usize = 6;
+const VISUAL_DEPTH: u8 = 5;
 const LISTENER_M: [f64; 3] = [100.0, 2.0, 500.0];
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -67,9 +74,27 @@ fn main() -> Result<(), Box<dyn Error>> {
     let first_arrival = plan
         .earliest_arrival_s(LISTENER_M)
         .ok_or("no admitted sound sources")?;
+    let refinement_start = Instant::now();
+    let refined = RefinedChannel::new(
+        graph,
+        RefinementConfig {
+            depth: VISUAL_DEPTH,
+            seed,
+            ..RefinementConfig::default()
+        },
+    )?;
+    let refinement_ms = refinement_start.elapsed().as_secs_f64() * 1000.0;
 
     write_graph(&output.join("channel.csv"), graph, &distances, &shares)?;
-    write_svg(&output.join("lightning.svg"), graph, &shares, seed)?;
+    write_svg(&output.join("macro_lightning.svg"), graph, &shares, seed)?;
+    visual_capture::write_csv(&output.join("refined_channel.csv"), &refined)?;
+    visual_capture::write_svg(
+        &output.join("lightning.svg"),
+        graph,
+        &refined,
+        &shares,
+        seed,
+    )?;
     write_pulse(&output.join("pulse.csv"), &pulse)?;
 
     let audio_start = Instant::now();
@@ -107,13 +132,43 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(report, "{{")?;
     writeln!(
         report,
-        "  \"model\": \"lithium-lightning-cpu-reference-v1\","
+        "  \"model\": \"lithium-lightning-cpu-reference-v2\","
     )?;
     writeln!(report, "  \"seed\": {seed},")?;
     writeln!(report, "  \"stop\": \"{stop:?}\",")?;
     writeln!(report, "  \"grid_nodes_per_axis\": {SIDE},")?;
     writeln!(report, "  \"spacing_m\": {SPACING_M},")?;
     writeln!(report, "  \"graph_nodes\": {},", graph.nodes().len())?;
+    writeln!(report, "  \"visual_depth\": {VISUAL_DEPTH},")?;
+    writeln!(
+        report,
+        "  \"visual_segments\": {},",
+        refined.segment_count()
+    )?;
+    writeln!(report, "  \"visual_points\": {},", refined.points().len())?;
+    writeln!(
+        report,
+        "  \"refinement_allocated_bytes\": {},",
+        refined.allocated_bytes()
+    )?;
+    writeln!(
+        report,
+        "  \"physical_channel_length_m\": {},",
+        refined
+            .edges()
+            .iter()
+            .map(|edge| edge.macro_length_m)
+            .sum::<f64>()
+    )?;
+    writeln!(
+        report,
+        "  \"visual_channel_length_m\": {},",
+        refined
+            .edges()
+            .iter()
+            .map(|edge| edge.visual_length_m)
+            .sum::<f64>()
+    )?;
     writeln!(report, "  \"branch_points\": {forks},")?;
     writeln!(report, "  \"positive_nodes\": {positive},")?;
     writeln!(report, "  \"negative_nodes\": {negative},")?;
@@ -160,10 +215,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         pulse.integral_current_squared(0.0, 0.02)?
     )?;
     writeln!(report, "  \"capture_sample_rate\": {SAMPLE_RATE},")?;
+    writeln!(report, "  \"capture_pcm_bits\": 24,")?;
     writeln!(report, "  \"capture_seconds\": {CAPTURE_SECONDS},")?;
     writeln!(report, "  \"capture_raw_peak\": {peak},")?;
     writeln!(report, "  \"capture_master_gain\": {capture_gain},")?;
     writeln!(report, "  \"generation_wall_ms\": {generation_ms},")?;
+    writeln!(report, "  \"refinement_wall_ms\": {refinement_ms},")?;
     writeln!(report, "  \"offline_audio_wall_ms\": {audio_ms},")?;
     writeln!(report, "  \"gpu_used\": false,")?;
     writeln!(report, "  \"production_audio_integrated\": false")?;
@@ -348,7 +405,7 @@ fn write_svg(
 <text x="60" y="94" font-size="17" fill="#96aabe">CPU field-driven topology · seed {seed} · stable 3D channel projection</text>
 <text x="60" y="826" font-size="17" fill="#91cfff">Positive leader</text>
 <text x="250" y="826" font-size="17" fill="#e4aaff">Negative leader</text>
-<text x="60" y="858" font-size="15" fill="#96aabe">Debug projection; no cloud renderer, fine visual refinement or voxel attachment in this fixture.</text>
+<text x="60" y="858" font-size="15" fill="#96aabe">Accepted electrical tree; refined presentation is exported separately. No cloud rendering or voxel attachment.</text>
 </g>"##
     )?;
     let project = |p: [f64; 3]| {
@@ -384,37 +441,62 @@ fn write_svg(
 }
 
 fn write_wav(path: &Path, samples: &[[f32; 2]], gain: f32) -> Result<(), Box<dyn Error>> {
-    let data_bytes = u32::try_from(samples.len().checked_mul(4).ok_or("WAV length overflow")?)?;
     let mut file = BufWriter::new(File::create(path)?);
-    file.write_all(b"RIFF")?;
-    file.write_all(
-        &data_bytes
-            .checked_add(36)
-            .ok_or("RIFF length overflow")?
-            .to_le_bytes(),
-    )?;
-    file.write_all(b"WAVEfmt ")?;
-    file.write_all(&16_u32.to_le_bytes())?;
-    file.write_all(&1_u16.to_le_bytes())?;
-    file.write_all(&2_u16.to_le_bytes())?;
-    file.write_all(&SAMPLE_RATE.to_le_bytes())?;
-    file.write_all(&(SAMPLE_RATE * 4).to_le_bytes())?;
-    file.write_all(&4_u16.to_le_bytes())?;
-    file.write_all(&16_u16.to_le_bytes())?;
-    file.write_all(b"data")?;
-    file.write_all(&data_bytes.to_le_bytes())?;
-    for frame in samples {
-        for sample in frame {
-            let pcm = (sample * gain).clamp(-1.0, 1.0) * f32::from(i16::MAX);
-            file.write_all(&(pcm.round() as i16).to_le_bytes())?;
-        }
-    }
+    audio_capture::write_stereo_pcm24(&mut file, samples, SAMPLE_RATE, gain)?;
     Ok(file.flush()?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visual_lod_preserves_physical_patches_and_raw_audio() {
+        let mut graph = ChannelGraph::new([0; 3], [0.0, 600.0, 0.0], 0, 4).unwrap();
+        let stem = graph
+            .append(NodeId(0), [40.0, 600.0, 0.0], 500, LeaderPolarity::Positive)
+            .unwrap();
+        graph
+            .append(stem, [40.0, 640.0, 0.0], 1000, LeaderPolarity::Positive)
+            .unwrap();
+        graph
+            .append(stem, [40.0, 600.0, 40.0], 1500, LeaderPolarity::Positive)
+            .unwrap();
+        let distances = graph.distances_from(NodeId(0)).unwrap();
+        let shares = branch_shares(&graph);
+        let pulse = HeidlerPulse::new(HeidlerConfig {
+            peak_current_a: 30_000.0,
+            rise_time_s: 2.0e-6,
+            decay_time_s: 50.0e-6,
+            exponent: 3.0,
+        })
+        .unwrap();
+        let baseline = thunder_plan(&graph, &distances, &shares, pulse, 20_000, 7).unwrap();
+        let times = [1.8, 1.9, 2.01, 2.1, 2.5, 3.2];
+        let baseline_samples = times.map(|time| baseline.sample_mono(time, LISTENER_M));
+        assert!(baseline_samples.iter().any(|sample| *sample != 0.0));
+        for depth in [0, 2, 5, 8] {
+            let visual = RefinedChannel::new(
+                &graph,
+                RefinementConfig {
+                    depth,
+                    seed: 13,
+                    ..RefinementConfig::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(visual.segment_count(), 3 << depth);
+            // Physical source placement/weights use the accepted macro graph,
+            // even when a presentation curve has a different metric length.
+            let plan = thunder_plan(&graph, &distances, &shares, pulse, 20_000, 7).unwrap();
+            assert_eq!(baseline.patches(), plan.patches());
+            assert_eq!(
+                baseline_samples,
+                times.map(|time| plan.sample_mono(time, LISTENER_M))
+            );
+            assert_eq!(visual.edges().len(), plan.patches().len());
+        }
+    }
 
     #[test]
     fn pulse_peak_scales_raw_thunder_pressure_without_event_normalization() {

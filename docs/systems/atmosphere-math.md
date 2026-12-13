@@ -151,6 +151,67 @@ Code: `src/lightning/{graph,growth}.rs`. Tests include rerooting, capacity,
 polarity, stalled/nonconverged growth, reproducible accepted topology and
 explicit attachment semantics.
 
+### 4.1. Continuous presentation refinement
+
+`RefinedChannel` leaves the accepted graph immutable. For physical edge
+$e=(p,n)$ of chord length $L_e$, its cubic Hermite backbone has exact endpoints
+$x_p,x_n$ and derivatives $L_e\tau t_p,L_e\tau t_n$, with
+$0\leq\tau\leq1$. Each non-root node tangent is the normalized incoming chord;
+the root uses the current edge direction. Tangents depend only on immutable
+ancestors, so appending children cannot change existing edge curves. Scaled
+normalization avoids reciprocal overflow for tiny/subnormal finite chords.
+Adjacent edge derivatives match with respect to physical macro distance at
+non-root junctions. The sampled polylines themselves are only $C^0$.
+
+At refinement depth $d$, each edge has $2^d$ segments. Interior samples at
+$u=i/2^d$ use seeded transverse bubbles for levels $k=0,\ldots,d-1$:
+
+$$
+x_e(u)=H_e(u)+\sum_{k=0}^{d-1}L_e\rho\delta^k
+B(\operatorname{frac}(2^k u))\,v_{e,k,\lfloor2^k u\rfloor},
+\qquad B(q)=16q^2(1-q)^2.
+$$
+
+The transverse frame is determined by the least-aligned coordinate axis;
+hashed coefficient vectors have norm at most one. Their identity uses the
+detail seed, child node serial, level and interval. The permitted roughness
+is $0\leq\rho\leq0.25$, decay $0\leq\delta<1$, and depth at most ten.
+The analytic detail displacement from the Hermite backbone is bounded by
+$L_e\rho\sum_{k=0}^{d-1}\delta^k$. This excludes backbone excursion and numerical
+roundoff; it is not a collision bound. Only finite-depth continuity is claimed.
+
+Integer dyadic interval addressing skips exactly zero higher-level bubbles at
+old knots. Old points therefore evaluate the same nonzero terms in the same
+order at finer LOD, retaining exact positions on the same platform. Interior
+IDs reduce the dyadic fraction to an odd numerator, keyed by edge; endpoints
+retain `NodeId`. Complete edge blocks ordered by child serial are an exact
+prefix after graph appends at a fixed depth.
+
+Physical coordinates and birth times remain separate from sampled visual length:
+
+$$
+s_e(u)=s_p+uL_e,\qquad
+t_e(i)=t_p+\left\lfloor\frac{(t_n-t_p)i}{2^d}\right\rfloor.
+$$
+
+The timestamp product uses `u128` before conversion to `u64`. Visual length is
+the sum of sampled Euclidean segment lengths; it changes with LOD and is never
+the source measure or pulse delay coordinate. A pulse rooted at another graph
+node uses its own endpoint distances from `distances_from`, interpolated along
+the edge, including edges where distance decreases in parent-to-child order.
+Physical interval measure is $L_e\Delta u$, so refining presentation alone does
+not add physical length, pulse energy or acoustic patches.
+
+The result preflights $E2^d$ segments, $E(2^d+1)$ points and buffer bytes with
+checked arithmetic, uses fallible reservations and checks actual capacities.
+Finite arithmetic may collapse adjacent visual samples; consumers must tolerate
+zero-length presentation segments. Arbitrary turns may overshoot or cross.
+No displaced point is validated against the field or world geometry.
+
+Code: `src/lightning/refinement.rs`; tests: `tests/refinement.rs` cover endpoints,
+shared identities, exact nested detail, append prefixes, seed separation,
+full-span timestamps, physical-measure conservation and resource rejection.
+
 ## 5. Pulse envelopes and physical interval integrals
 
 For $t>0$, `HeidlerPulse` uses:
@@ -217,8 +278,31 @@ $$
 
 Here $r_0$ regularizes near-field pressure spreading and $\alpha_b$ is amplitude
 absorption in nepers per metre. Source duration and shock/noise envelopes are
-artistic engineering approximations. Smooth hashed noise provides repeatable
-random-access texture; it is not an ideal brick-wall band-limited process.
+artistic engineering approximations. A derivative-of-cubic-B-spline random
+lattice provides repeatable, smooth band-pass texture. For local phase $q$,
+four seeded lattice values use derivative weights
+$[-(1-q)^2/2,\;3q^2/2-2q,\;-3q^2/2+q+1/2,\;q^2/2]$.
+Their zero sum rejects a constant lattice input. Dividing the weighted noise
+by twice the weight-vector norm normalizes phase-dependent variance. Value and
+first derivative match at lattice boundaries, without streaming filter state.
+This is a soft spectral rolloff, not ideal brick-wall band limiting.
+
+With attack $a$, support $T$, rise $r=(1-e^{-u/a})^2$ and
+end envelope $f=(1-u/T)^2$, the sustained body is
+$R=rf\,e^{-3u/T}$ and short crack is $C=rf\,e^{-u/(12a)}$.
+A seeded onset scale $b\in[0.8,1.2]$ sets $z=u/(ab)$ and
+$S=z^2(1-z/3)e^{-z}f$. The three components are:
+
+$$
+[\,0.85R N_{240},\quad 0.60R N_{960},\quad
+0.55S+(0.22R+0.55C)N_{3840}\,].
+$$
+
+The subscripts are lattice rates per second, not exact frequency cutoffs or
+centre frequencies. Squared endpoint envelopes join silence with zero slope.
+Independent source seeds vary the onset width while coherent split patches
+keep the same waveform. Very short allowed attacks can still alias at a
+chosen sample rate; a production host needs an oversampling/resampling policy.
 
 The sample-time query uses the receiver's supplied position directly. It does
 not freeze delay at flash time, but it also does not implement a production
@@ -263,12 +347,16 @@ or comparable absolute loudness between independently normalized captures.
 Code: `src/lightning/thunder.rs`. Tests check arrival at configured sound speed,
 finite support, reception-position delay, inverse-distance pressure scaling,
 coherent subdivision, seeking, stereo direction and count/byte rejection.
+Source regressions check lattice value/slope continuity, zero-slope joins to
+silence and limited sub-20 Hz energy for four default one-patch captures.
+These are signal properties, not proof of perceptual realism.
 
 ## 7. Bounds and verification
 
 Field dimensions, cell products, scale factors and finite values are checked
 before allocation/use. Graph growth is bounded by node count, finite domain and
-caller solve budget. Pulse quadrature has a fixed maximum evaluation count.
+caller solve budget. Visual refinement checks depth, segment count and retained
+bytes before generating points. Pulse quadrature has a fixed maximum evaluation count.
 Thunder plans count vector capacity, not merely active length, against their
 byte cap. They do not own the caller's output buffer or enforce a global
 multi-event resource pool.

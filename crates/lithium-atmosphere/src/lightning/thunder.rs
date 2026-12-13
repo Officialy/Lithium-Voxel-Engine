@@ -3,6 +3,8 @@
 //! Source patches are physical quadrature points, not visual vertices. This
 //! module has no audio-device, geometry-query or production callback integration.
 //! It uses finite procedural kernels and straight paths in a uniform atmosphere.
+//! The source is an authored, spectrally shaped approximation, not a shock-wave
+//! solution or a perceptually validated substitute for recorded thunder.
 
 use std::mem::size_of;
 
@@ -41,8 +43,11 @@ pub struct ThunderConfig {
     /// Finite source-kernel support in seconds, at most twenty seconds.
     pub source_duration_s: f64,
     /// Bipolar attack time constant in seconds.
+    ///
+    /// Kernels have a soft spectral rolloff, not an ideal frequency cutoff.
+    /// Very short custom attacks need oversampling before device-rate playback.
     pub attack_s: f64,
-    /// Calibrated reference pressure scale in [0, 1]; not physical pascals.
+    /// Reference pressure scale in [0, 1]; not physical pascals.
     pub source_gain: f64,
     /// Amplitude absorption in nepers per metre for low, mid and high bands.
     pub absorption_nepers_per_m: [f64; 3],
@@ -359,29 +364,53 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 // Finite source with independently attenuated low, mid and high components.
-// Smooth interpolated noise has controlled bandwidth, not an ideal brick-wall
-// spectrum. The laboratory renders at >=16 kHz; no shock-CFD claim is made.
+// Squared end envelopes and a quadratic bipolar onset join silence with zero
+// slope. Seeded onset widths avoid identical pressure impulses across unrelated
+// patches while coherent subdivisions still share exactly the same waveform.
 fn source_bands(seed: u64, time: f64, attack: f64, duration: f64) -> [f64; 3] {
     let attack_phase = time / attack;
-    let fade_in = -(-attack_phase).exp_m1();
+    let rise = -(-attack_phase).exp_m1();
+    let fade_in = rise * rise;
     let remaining = (1.0 - time / duration).max(0.0);
     let fade_out = remaining * remaining;
     let roll = fade_in * fade_out * (-3.0 * time / duration).exp();
     let crack = fade_in * fade_out * (-time / (12.0 * attack)).exp();
-    let shock = attack_phase * (1.0 - 0.5 * attack_phase) * (-attack_phase).exp() * fade_out;
+    let shock_scale = 1.0 + 0.2 * hash_noise(seed ^ 0x006f_6e73_6574, 0);
+    let shock_phase = attack_phase / shock_scale;
+    let shock =
+        shock_phase * shock_phase * (1.0 - shock_phase / 3.0) * (-shock_phase).exp() * fade_out;
     [
-        0.85 * roll * smooth_noise(seed ^ 0x006c_6f77, time * 32.0),
-        0.40 * roll * smooth_noise(seed ^ 0x006d_6964, time * 220.0),
-        0.80 * shock + 0.60 * crack * smooth_noise(seed ^ 0x6869_6768, time * 2_200.0),
+        0.85 * roll * band_noise(seed ^ 0x006c_6f77, time * 240.0),
+        0.60 * roll * band_noise(seed ^ 0x006d_6964, time * 960.0),
+        0.55 * shock
+            + (0.22 * roll + 0.55 * crack) * band_noise(seed ^ 0x6869_6768, time * 3_840.0),
     ]
 }
 
-fn smooth_noise(seed: u64, coordinate: f64) -> f64 {
+// Derivative of a cubic B-spline random lattice, using four hash values at any
+// queried time. Zero-sum derivative weights suppress slow drift, and their
+// variance normalization removes regular gain changes between lattice knots.
+// Value and first derivative are continuous; the band-pass spectrum has a soft
+// rolloff rather than an ideal cutoff. No streaming filter or noise buffer is
+// needed, so seeking and source splitting do not alter the texture.
+fn band_noise(seed: u64, coordinate: f64) -> f64 {
     let index = coordinate.floor() as u64;
     let phase = coordinate - index as f64;
-    let blend = phase * phase * (3.0 - 2.0 * phase);
-    let first = hash_noise(seed, index);
-    first + (hash_noise(seed, index.wrapping_add(1)) - first) * blend
+    let squared = phase * phase;
+    let weights = [
+        -0.5 * (1.0 - phase) * (1.0 - phase),
+        1.5 * squared - 2.0 * phase,
+        -1.5 * squared + phase + 0.5,
+        0.5 * squared,
+    ];
+    let mut value = 0.0;
+    let mut variance = 0.0;
+    for (offset, weight) in weights.into_iter().enumerate() {
+        let knot = index.wrapping_sub(1).wrapping_add(offset as u64);
+        value += weight * hash_noise(seed, knot);
+        variance += weight * weight;
+    }
+    0.5 * value / variance.sqrt()
 }
 
 fn hash_noise(seed: u64, index: u64) -> f64 {
@@ -395,125 +424,5 @@ fn hash_noise(seed: u64, index: u64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn patch(range: f64) -> AcousticPatch {
-        AcousticPatch {
-            position_m: [range, 0.0, 0.0],
-            emission_time_us: 0,
-            pressure_weight: 1.0,
-            seed: 42,
-        }
-    }
-
-    fn no_absorption() -> ThunderConfig {
-        ThunderConfig {
-            absorption_nepers_per_m: [0.0; 3],
-            ..ThunderConfig::default()
-        }
-    }
-
-    #[test]
-    fn direct_sound_is_causal_at_configured_speed() {
-        let plan = ThunderPlan::new(no_absorption(), vec![patch(343.0)]).unwrap();
-        assert_eq!(plan.earliest_arrival_s([0.0; 3]), Some(1.0));
-        assert_eq!(plan.sample_mono(0.99, [0.0; 3]), 0.0);
-        assert_eq!(plan.sample_mono(1.0, [0.0; 3]), 0.0);
-        assert!(plan.sample_mono(1.002, [0.0; 3]).abs() > 1.0e-6);
-        assert_eq!(
-            plan.sample_mono(1.0 + plan.config().source_duration_s, [0.0; 3]),
-            0.0
-        );
-    }
-
-    #[test]
-    fn reception_position_controls_delay_and_pressure_spreading() {
-        let plan = ThunderPlan::new(no_absorption(), vec![patch(686.0)]).unwrap();
-        let source_age = 0.01;
-        let far = plan.sample_mono(2.0 + source_age, [0.0; 3]);
-        let near = plan.sample_mono(1.0 + source_age, [343.0, 0.0, 0.0]);
-        assert!(far.abs() > 1.0e-7);
-        assert!((near / far - 2.0).abs() < 1.0e-10);
-        assert_eq!(plan.sample_mono(1.01, [0.0; 3]), 0.0);
-        assert!(plan.sample_mono(1.01, [343.0, 0.0, 0.0]).abs() > 1.0e-7);
-    }
-
-    #[test]
-    fn coherent_subdivision_preserves_pressure_exactly() {
-        let one = ThunderPlan::new(no_absorption(), vec![patch(343.0)]).unwrap();
-        let half = AcousticPatch {
-            pressure_weight: 0.5,
-            ..patch(343.0)
-        };
-        let two = ThunderPlan::new(no_absorption(), vec![half, half]).unwrap();
-        for sample in 0..1000 {
-            let time = 1.0 + sample as f64 / 1000.0;
-            assert_eq!(
-                one.sample_mono(time, [0.0; 3]),
-                two.sample_mono(time, [0.0; 3])
-            );
-        }
-    }
-
-    #[test]
-    fn seeked_capture_matches_the_same_timeline_slice() {
-        let plan = ThunderPlan::new(no_absorption(), vec![patch(343.0)]).unwrap();
-        let mut full = vec![0.0_f32; 2048];
-        let mut slice = vec![0.0_f32; 1024];
-        plan.render_mono_into(&mut full, 1.0, 48_000, [0.0; 3])
-            .unwrap();
-        plan.render_mono_into(&mut slice, 1.0 + 1024.0 / 48_000.0, 48_000, [0.0; 3])
-            .unwrap();
-        for (a, b) in full[1024..].iter().zip(slice) {
-            assert!((a - b).abs() < 1.0e-7);
-        }
-        let time = 1.1;
-        let expected = plan.sample_mono(time, [0.0; 3]);
-        let _ = plan.sample_mono(1.9, [0.0; 3]);
-        assert_eq!(expected, plan.sample_mono(time, [0.0; 3]));
-    }
-
-    #[test]
-    fn sources_and_capacity_are_bounded_and_invalid_input_is_silent() {
-        let tiny = ThunderConfig {
-            max_patches: 1,
-            ..no_absorption()
-        };
-        assert!(matches!(
-            ThunderPlan::new(tiny, vec![patch(1.0); 2]),
-            Err(ThunderError::PatchBudget)
-        ));
-        let mut oversized = Vec::with_capacity(128);
-        oversized.push(patch(1.0));
-        let cap = ThunderConfig {
-            max_plan_bytes: size_of::<ThunderPlan>() + size_of::<AcousticPatch>(),
-            ..tiny
-        };
-        assert!(matches!(
-            ThunderPlan::new(cap, oversized),
-            Err(ThunderError::MemoryBudget)
-        ));
-        assert!(matches!(
-            ThunderPlan::new(tiny, vec![patch(f64::NAN)]),
-            Err(ThunderError::InvalidPatch)
-        ));
-        let plan = ThunderPlan::new(no_absorption(), vec![patch(0.0)]).unwrap();
-        assert!(plan.sample_mono(0.01, [0.0; 3]).is_finite());
-        assert_eq!(plan.sample_mono(f64::NAN, [0.0; 3]), 0.0);
-        assert_eq!(plan.sample_mono(1.0, [f64::NAN, 0.0, 0.0]), 0.0);
-    }
-
-    #[test]
-    fn emission_timestamp_and_stereo_direction_are_preserved() {
-        let source = AcousticPatch {
-            emission_time_us: 250_000,
-            ..patch(343.0)
-        };
-        let plan = ThunderPlan::new(no_absorption(), vec![source]).unwrap();
-        assert_eq!(plan.earliest_arrival_s([0.0; 3]), Some(1.25));
-        let stereo = plan.sample_stereo(1.26, [0.0; 3], [1.0, 0.0, 0.0]);
-        assert_eq!(stereo[0], 0.0);
-        assert!((stereo[1] - plan.sample_mono(1.26, [0.0; 3])).abs() < 1.0e-12);
-    }
-}
+#[path = "thunder_tests.rs"]
+mod tests;

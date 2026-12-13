@@ -58,7 +58,7 @@ Quick lookup:
 | The overlay | `crates/lithium-app/src/overlay.rs`, `overlay/lighting.rs`, `overlay/levels.rs`, `overlay/plot.rs`, `overlay/settings.rs`, `edit_overlay.rs`; the A/B panel `overlay/ab.rs` and `ab/` |
 | Machine settings, quality presets, `settings.toml` | `crates/lithium-app/src/settings/` ([systems/settings.md](systems/settings.md)) |
 | Sound: ambience, acoustics, events, output | `crates/lithium-audio/src/` ([systems/audio.md](systems/audio.md)); the client side `crates/lithium-app/src/audio.rs`, `audio_offline.rs`; data: a pack's `sounds.toml` and any sample files it ships under `sounds/`; what the world did `crates/lithium-core/src/observe.rs` |
-| Experimental atmosphere/lightning reference | `crates/lithium-atmosphere/src/transport.rs`, `src/lightning/{field,graph,growth,pulse,thunder}`; laboratory `examples/lightning_reference.rs` within that crate; [implemented contracts](systems/atmosphere.md), [maths](systems/atmosphere-math.md) and [handoff](atmosphere-next-steps.md); no active renderer/audio host adapter |
+| Experimental atmosphere/lightning reference | `crates/lithium-atmosphere/src/transport.rs`, `src/lightning/{field,graph,growth,pulse,refinement,thunder}`; laboratory `examples/lightning_reference.rs` and export helpers in `examples/lightning_reference/` within that crate; [implemented contracts](systems/atmosphere.md), [maths](systems/atmosphere-math.md) and [handoff](atmosphere-next-steps.md); no active renderer/audio host adapter |
 | Heat field and reactions | sim `crates/lithium-sim/src/heat/` (`mod.rs` the field and its recount, `step.rs` the due cells' step, `reach.rs` the sphere each source reaches, its wakes and `HeatRead`, `settings.rs` `[heat]` and `reach_voxels`), `crates/lithium-sim/src/rules/reactions.rs` (the `[[reaction]]` rows, the snow and ice melt among them, and the `reactions` rule), `view.rs` (`SimView::temperature_at`, `brick_temperatures`); save section `crates/lithium-core/src/save/sim.rs`; steam puffs `crates/lithium-core/src/observe.rs`, `crates/lithium-sim/src/particles/`; data: a pack's `reactions.toml` (the tests' copy `crates/lithium-sim/tests/data/reactions.toml`) ([systems/heat.md](systems/heat.md)) |
 | The held view: tools and the torch drawn in the hands, their voxel models and animations (`viewmodels.toml`; presentation only) | data and poses `crates/lithium-core/src/viewmodel.rs` and `viewmodel/{model,anim,file}.rs`; the client `crates/lithium-app/src/view_model.rs` (`HeldView`, `--view-model`); the pass `crates/lithium-render/src/view_model.rs`, `passes/view_model.rs`, `crates/lithium-render/shaders/view_model.wgsl`; a pack's `viewmodels.toml` ([systems/view-model.md](systems/view-model.md)) |
 | Particles: falling remnants, leaves, dust, spray | `crates/lithium-sim/src/particles/` ([systems/destruction.md](systems/destruction.md#falling-remnants-and-the-burn-out-settle)); the points `crates/lithium-core/src/particle.rs`; remnants from `destruct/post.rs` and `destruct/settle.rs` through `observe.rs`; landing `command/deposit.rs`; drawn by `crates/lithium-render/shaders/spray.wgsl`, `passes/spray.rs`; the app glue `crates/lithium-app/src/particles.rs`; data: a pack's `particles.toml` |
@@ -163,9 +163,12 @@ null, capture), `sounds.toml`, samples. No GPU; its tests need no audio device.
 CPU models: homogeneous RGB transport (`transport.rs`), bounded Poisson field
 and floating conductor (`lightning/field/`), persistent channel tree and
 sequential six-neighbour growth (`graph.rs`, `growth.rs`), normalized current
-pulses (`pulse.rs`) and distributed random-access sound (`thunder.rs`).
-`examples/lightning_reference.rs` exports graph/pulse CSV, a debug SVG, stereo
-WAV and a report. This crate does not replace the current cloud renderer or
+pulses (`pulse.rs`), stable bounded presentation curves (`refinement.rs`) and
+distributed random-access sound (`thunder.rs`). The refinement integration tests
+exercise exact nested detail, append stability, physical measure and budgets.
+`examples/lightning_reference.rs` exports macro/refined graph and pulse CSV,
+comparison SVGs, PCM24 stereo WAV and a report; its `lightning_reference/` helpers
+own binary audio and refined-geometry exports. This crate does not replace the current cloud renderer or
 connect to the production mixer; no engine clock, world mutation, serialized
 save/network event or content-pack schema is installed. Its reference tests run
 headlessly. See [atmosphere.md](systems/atmosphere.md).

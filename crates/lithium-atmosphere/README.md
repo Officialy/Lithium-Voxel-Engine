@@ -1,7 +1,7 @@
 # lithium-atmosphere
 
 Experimental CPU references for homogeneous atmosphere transport, field-driven
-lightning channels, engineering current pulses and distributed procedural
+lightning channels, bounded visual refinement, engineering current pulses and distributed procedural
 thunder. This crate is an independent L0/reference foundation. The active
 engine renderer and audio backend do not invoke it.
 
@@ -14,9 +14,11 @@ cargo run --release -p lithium-atmosphere --example lightning_reference -- /tmp/
 ```
 
 Arguments are output directory and integer seed. The example writes
-`channel.csv`, `lightning.svg`, `pulse.csv`, `thunder.wav` and `report.json`.
-The SVG projects the actual macro graph; the WAV is a six-second, 48 kHz stereo
-procedural listening capture. One capture-wide normalization gain is recorded
+the electrical `channel.csv`, `macro_lightning.svg`, `refined_channel.csv`,
+refined `lightning.svg`, `pulse.csv`, `thunder.wav` and `report.json`.
+The refined projection adds detail while retaining the macro endpoints and
+branches. The WAV is a six-second, 48 kHz stereo PCM24 procedural listening
+capture with a smooth broadband source. One capture-wide normalization gain is recorded
 in the report. Neither the capture nor the pressure weights have calibrated SPL.
 Keep generated outputs outside tracked repository files.
 
@@ -27,7 +29,7 @@ Current amplitude, pulse shape, attenuation and branch allocation therefore
 affect raw pressure. There is no per-event source normalization; the report
 records the pressure-weight sum and raw capture peak before the final listening
 gain. This is an engineering proxy without calibrated acoustic efficiency, and
-the current waveform is not resampled into PCM. Fine visual tessellation must
+the current waveform is not resampled into PCM. Fine visual tessellation does
 reuse the acoustic plan; arbitrary electrical graph subdivision does not
 preserve this example's sound.
 
@@ -38,6 +40,7 @@ preserve this example's sound.
 - `lightning::graph`: persistent append-only channel tree and per-origin arclength.
 - `lightning::growth`: sequential six-neighbour, polarity-aware stochastic growth with explicit stop states.
 - `lightning::pulse`: normalized Heidler envelopes, MTLE-inspired propagation and physical-time integrals.
+- `lightning::refinement`: immutable macro endpoints, ancestor-only Hermite curves, stable dyadic detail, separate physical/visual coordinates and count/byte caps.
 - `lightning::thunder`: bounded acoustic patches, causal random-access kernels, distance filtering and stereo panning.
 
 Inputs and limits are documented on public Rust items. Distances use local
@@ -61,7 +64,8 @@ performance or perceptual-realism certification.
 
 The field uses authored charge, scalar permittivity and a six-neighbour grid.
 It does not conserve evolving storm charge or resolve plasma microphysics.
-There is no fine channel renderer, cloud-light integration, Vulkan path, live
+The refined geometry has no subcell field or solid-clearance validation. There
+is no runtime channel renderer, cloud-light integration, Vulkan path, live
 audio scheduler, voxel impact validation or serialized/network event schema.
 Those are later integration stages with explicit resource and correctness gates.
 
