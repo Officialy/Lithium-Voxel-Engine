@@ -3005,6 +3005,13 @@ initial and tied faces and branch on status before consuming a point.
 Call `rebind` after a count change, batch switch or growth. The interactive
 viewer uses the diagnostic-only path.
 
+For [registry-checked unlit output](../1cm-materials.md), supply the
+content owner's `RegistryKey` and 256 RGBA entries to `CmMaterialTable::new`.
+Pass the immutable upload and table together to `CmMaterialPass::new`
+or `rebind_snapshot`. Use `update_table` and `record_materials` for a
+visual change within that registry. Consume `color_view` and `status_view`
+in queue order. Only a fresh paired trace can authorize a new upload.
+
 `CmDiagnostic::new` binds the hit buffer, dimensions, an explicit
 `DiagnosticPalette` and a logical pixel allowance. Its `record` method
 converts a complete active image into RGBA8 and R32Uint status/face

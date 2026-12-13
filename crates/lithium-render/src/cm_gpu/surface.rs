@@ -101,6 +101,16 @@ impl CmSurfacePass {
         if self.matches(batch) {
             return Ok(());
         }
+        *self = self.rebound(device, batch)?;
+        Ok(())
+    }
+
+    // Stage new bindings for an atomic resize of a complete material image.
+    pub(super) fn rebound(
+        &self,
+        device: &wgpu::Device,
+        batch: &Q12Batch,
+    ) -> Result<Self, CmGpuError> {
         let bytes = output_bytes(&device.limits(), batch.capacity(), batch.active_count())?;
         let (points, bindings) = validated(device, "cm surface rebind", || {
             let points = if self.points.size() < bytes {
@@ -111,12 +121,15 @@ impl CmSurfacePass {
             let bindings = bind(device, &self.layout, batch, &points);
             (points, bindings)
         })?;
-        self.points = points;
-        self.bindings = bindings;
-        self.rays = batch.rays_buffer().clone();
-        self.hits = batch.hits_buffer().clone();
-        self.count = batch.active_count();
-        Ok(())
+        Ok(Self {
+            pipeline: self.pipeline.clone(),
+            layout: self.layout.clone(),
+            bindings,
+            rays: batch.rays_buffer().clone(),
+            hits: batch.hits_buffer().clone(),
+            points,
+            count: batch.active_count(),
+        })
     }
 
     /// Upload, trace and reconstruct in order. Reject stale bindings and

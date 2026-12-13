@@ -5,7 +5,7 @@ use glam::UVec2;
 use wgpu::util::DeviceExt;
 
 #[path = "frame/capture.rs"]
-mod capture;
+pub(super) mod capture;
 #[path = "frame/diagnostic.rs"]
 mod diagnostic;
 #[path = "frame/ownership.rs"]

@@ -9,7 +9,7 @@ const Q: i32 = Q12_TICKS_PER_CM as i32;
 
 // Keep baseline coverage on every CPU ICD. CI repeats these same tests
 // with native arithmetic required, so a fallback cannot mask a regression.
-fn surface_software() -> Software {
+pub(super) fn surface_software() -> Software {
     let native = std::env::var_os("LITHIUM_CM_TEST_INT64").is_some();
     let software = if native {
         software_with_features(wgpu::Features::SHADER_INT64)
@@ -102,7 +102,7 @@ impl Capture {
     }
 }
 
-fn check_point(ray: CmRayQ12, hit: CmHit, point: CmSurfacePoint) {
+pub(super) fn check_point(ray: CmRayQ12, hit: CmHit, point: CmSurfacePoint) {
     assert_eq!(point, surface_point(ray, hit), "{ray:?} -> {hit:?}");
     assert_eq!(point.status, hit.status);
     if hit.kind() != Some(CmStatus::Hit) {
@@ -133,7 +133,7 @@ fn check_point(ray: CmRayQ12, hit: CmHit, point: CmSurfacePoint) {
     }
 }
 
-fn perspective(window: ExportWindow, size: UVec2) -> Vec<CmRayQ12> {
+pub(super) fn perspective(window: ExportWindow, size: UVec2) -> Vec<CmRayQ12> {
     let origin = RayOrigin::new(point(window, [512, 512, 864]), [0.5, 0.25, 0.75]).unwrap();
     let camera = crate::Camera {
         fov_x: 60.0_f32.to_radians(),

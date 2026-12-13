@@ -1,8 +1,11 @@
 //! Viewer-only edits of the shared, CPU-checked frame and bars.
 
+#[path = "../support/cm_pack.rs"]
+mod cm_pack;
+
 use super::cm_preview::{self, Result};
-use lithium_core::cm_tree::{ExportLimits, ExportWindow, TreeSnapshot, TreeWorld};
-use lithium_render::cm_gpu::PackedSnapshot;
+pub(super) use cm_pack::pack;
+use lithium_core::cm_tree::{TreeSnapshot, TreeWorld};
 
 /// The writer stages proposals. The frame owner holds the last accepted snapshot.
 pub(super) struct Scene {
@@ -37,26 +40,11 @@ impl Scene {
     }
 }
 
-/// Bound the intermediate export and the final upload independently.
-pub(super) fn pack(snapshot: &TreeSnapshot, window: ExportWindow) -> Result<PackedSnapshot> {
-    let export = snapshot.export(
-        window,
-        ExportLimits {
-            roots: 8,
-            branches: 256,
-            child_refs: 4096,
-            leaves: 1024,
-            leaf_bytes: 128 << 10,
-        },
-    )?;
-    Ok(PackedSnapshot::new(&export, 65_536)?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use lithium_core::centimetres::{RegionKey, WorldVoxel};
-    use lithium_core::cm_tree::{CellBox, Query};
+    use lithium_core::cm_tree::{CellBox, ExportWindow, Query};
 
     #[test]
     fn bar_edit_is_exact_across_the_region_seam_and_restores_the_export() -> Result<()> {

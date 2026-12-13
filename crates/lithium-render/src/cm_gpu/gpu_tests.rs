@@ -16,6 +16,8 @@ mod codecs;
 mod corruption;
 #[path = "gpu_tests/frame.rs"]
 mod frame;
+#[path = "gpu_tests/material.rs"]
+mod material;
 #[path = "gpu_tests/q12.rs"]
 mod q12;
 #[path = "gpu_tests/surface.rs"]

@@ -45,3 +45,6 @@ Run the [interactive centimetre viewer](1cm-viewer.md) to explore the
 checked fixture, edit a bar, and inspect missing-data and budget states.
 The [surface-position contract](1cm-surface.md) covers the optional
 point output and the exact checks performed by the frame preview.
+The [material preview](1cm-materials.md) applies two unlit tables to
+one trace and verifies registry and image ownership. The same guide
+includes the opt-in discrete Vulkan surface check.

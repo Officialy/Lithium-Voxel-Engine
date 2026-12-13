@@ -1,0 +1,123 @@
+# Registry-checked centimetre materials
+
+The optional `lithium_render::cm_gpu::CmMaterialPass` pairs the actual
+[Q12 surface](1cm-surface.md) and exact hit with an immutable appearance
+table. It produces an unlit RGBA8 image and an independent R32Uint
+status image. The [viewer](1cm-viewer.md) still presents diagnostic
+colors. The active game still uses the legacy renderer.
+
+## Try two appearances on one trace
+
+With an isolated [CPU Vulkan driver](1cm-gpu-snapshot.md) run
+
+```sh
+cargo run --locked --release -p lithium-render --example cm_material_preview -- target/cm-material.png
+```
+
+The left side shows the checked frame and bars. The right side uses
+different RGBA entries for the same five material IDs. The second
+submission reuses the first submission's exact hit and point buffers.
+The example checks both images, each status word, the original rays,
+geometry and buffer identity before saving the 640×240 PNG. It requests
+`SHADER_INT64` when supported. The material shader itself uses baseline
+WGSL and accepts the same records from either surface variant.
+
+## Registry and source identity
+
+Supply a complete `[[u8; 4]; 256]` table with the world's full 32-byte
+`RegistryKey`. The world owner controls the mapping. The key identifies
+the meaning of each ID, so changing display colors alone can retain the
+key. A different ID namespace needs its own key. A matching key cannot
+detect an incorrectly labelled table. No legacy ID translation occurs.
+
+```rust,ignore
+let table = CmMaterialTable::new(content_registry, rgba);
+let mut image = CmMaterialPass::new(device, &upload, &table, size, pixel_budget)?;
+let mut encoder = device.create_command_encoder(&Default::default());
+let receipt = image.write_and_record(queue, &mut encoder, &packets)?;
+let submission = queue.submit([encoder.finish()]);
+// Retain receipt, submission and the applied table together for capture.
+```
+
+The pass privately owns the query batch and point pass. It never accepts
+a caller's old receipt as permission to recolor mutable storage. A source
+change compares immutable upload identity even if registry, revision,
+window and every ID match. An incoming table must match the registry of
+the proposed upload. Rejection precedes any queue write, encoder change
+or replacement of the previous usable state.
+
+| Change | Operation |
+|---|---|
+| First image, camera, FOV, range or work allowance | Generate checked packets and call `write_and_record` |
+| Same-window edit or different registry | `rebind_snapshot(device, &upload, &table)` then `record_uploaded` to retrace retained packets |
+| New window | Rebind the upload and table, then supply new packets |
+| New dimensions, including equal-area reshapes | `resize` then supply new packets and rebind downstream image views |
+| Appearance only | `update_table(device, &table)` then `record_materials` |
+| No change | Retain the image. Repeating `record_materials` on a clean pair records no dispatch |
+
+Submit each recorded encoder before reusing the owner. A discarded
+encoder invalidates the caller's ordering guarantee. Keep separate owners
+for simultaneous views. Read exposed buffers and textures in queue order
+and never write them externally. A `Q12TraceReceipt` identifies geometry
+only. It cannot prove completion, identify the appearance version or
+preserve an old image. Copy before reuse when historical bytes matter.
+The previous texture contents stay in place until a new resolve writes
+them or a successful resize replaces the targets.
+
+## Output contract
+
+The color is the table's unmodified RGBA8 value, without lighting or
+automatic sRGB conversion. Alpha can be zero on a hit. Use the
+[status word](1cm-gpu-frame.md#status-encoding-and-colors) for classification.
+
+- Miss, pending, exhausted budget, invalid snapshot and invalid ray use
+  transparent black and retain classes 0, 2, 3, 4 and 5. Unknown status
+  maps to 255. These branches skip the material lookup.
+- A valid hit has ID 1–255. Hit and point status, material and signed
+  faces must agree. For each axis with cell index `c`, the point lies in
+  the closed tick interval `[4096*c, 4096*(c+1)]`. A negative face
+  requires the lower endpoint, a positive face the upper. A secondary
+  axis can round to either boundary. Only the trace determines ownership.
+- Hit class 1 retains the six direction bits in positions 8–13. Bit 14
+  marks the initial interval, bit 15 multiple entry faces. An inconsistent
+  hit writes transparent black and class 1 with bit 16 set. Check that
+  bit before using hit data. Raw records remain available separately.
+
+Each image of N pixels and C reserved slots uses `128*C + 8*N + 1024`
+logical GPU bytes, excluding the shared snapshot, driver overhead,
+in-flight resources and capture copies. The owner also retains a host
+copy of the table. At 320×240 with no spare capacity this is 10,445,824
+GPU bytes. Growth replaces storage, shrink preserves it and binds only
+active records. New targets and bindings are staged before swapping.
+Fixed-size recording has no application-owned allocations or readbacks.
+
+## Verification boundary
+
+This slice addresses G-04, G-07 and R-01 of the [charter](project-bible/architecture/00-charter.md)
+and follows the CPU authority boundary in [proposed ADR 004](project-bible/planning/17-decisions.md).
+The [ray catalog](project-bible/validation/test-catalog.csv) includes
+RAY-002, 006, 007, 010 and 013. The tests compare each active hit with
+the CPU tree, points with signed integer reconstruction and both textures
+with the host mapping. They cover equal IDs in different registries,
+rejections, queued recoloring, an edit, growth, shrink and a shifted window.
+
+```sh
+cargo test --locked -p lithium-render --lib cm_gpu::material
+# Isolate a CPU Vulkan ICD for both runs. The second requires native Int64.
+cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
+LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
+```
+
+For a separate hardware surface check, first reserve exclusive graphics
+access. Use a fresh session without software ICD overrides. Pass the
+exact name of one discrete Vulkan adapter.
+
+```powershell
+cargo run --locked --release -p lithium-render --example cm_hardware_check -- "NVIDIA GeForce RTX 3070 Ti"
+```
+
+This blocking check requires native Int64 and products exceeding 32
+bits. It reports adapter, driver and limits and compares 4,941 rays
+and points against the CPU. It does not measure throughput. See the
+[handoff](1cm-next-steps.md) for actual execution evidence. Omit the
+optional material owner to keep the original diagnostic path.

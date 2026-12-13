@@ -192,6 +192,14 @@ A point's material belongs to the registry of the
 recorded upload. The frame preview validates these records separately
 from the diagnostic image. Lighting, material translation and hardware
 performance remain open integration gates.
+
+The optional [unlit material image](docs/1cm-materials.md) owns a private
+batch and surface pass. It admits an immutable RGBA table only for the
+upload's full registry key. A new upload invalidates the paired results
+even when revision and registry match. Appearance changes reuse both
+outputs and dispatch only the material shader. Its separate status
+texture preserves missing data, errors and signed face classifications.
+
 See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
 and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
 [perspective numerical contract](docs/1cm-perspective.md) and

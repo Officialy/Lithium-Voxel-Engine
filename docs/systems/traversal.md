@@ -66,6 +66,14 @@ recording checks buffer identity and count in constant time, with no
 extra packet upload, mapping or wait. Callers that omit this pass retain
 the original query and image budgets.
 
+The [material owner](../1cm-materials.md) keeps its batch and surface
+pass private. It adds 1,024 bytes for the immutable table and eight bytes
+per active pixel for unlit color and status. Its one additional dispatch
+uses 8×8 groups. Table-only updates reuse the hits and points. A clean
+image needs no dispatch. The CPU compares a 32-byte registry key and up
+to 1,024 color bytes on table changes. Fixed-size recording takes constant
+host work beyond packet upload and never waits for completion.
+
 The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
 segments on the CPU when packet inputs change. A full update uploads 48
 bytes per pixel, traces one ray per pixel, converts the hits and presents

@@ -64,6 +64,13 @@ quotient using three base-512 digits. On a crossed plane the residual
 is exactly zero. Rounding another
 axis onto a plane does not add a face or change the hit cell.
 
+The [unlit pass](../1cm-materials.md) checks each unsigned material ID
+against the V1 range 1–255 before lookup. For hit cell c the signed tick
+offset `p - 4096*c` must lie in [0,4096], equal to 0 for a negative
+entry face and 4096 for a positive one. All tied axes satisfy this test
+independently. Unresolved queries bypass the table. A valid entry's RGBA
+bytes survive the UNORM store, including zero alpha. Status stays separate.
+
 The [viewer](../1cm-viewer.md) stores local signed ticks `t`. The split
 origin is `anchor_cm + t.div_euclid(4096)` and `t.rem_euclid(4096)/4096`
 per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and

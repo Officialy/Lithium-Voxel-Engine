@@ -5,7 +5,7 @@ use bytemuck::{Pod, Zeroable};
 
 const MAX_TICKS: u32 = 1024 * Q12_TICKS_PER_CM;
 
-/// Storage ABI twin of `CmSurfacePoint` in `cm_surface.wgsl` (32 bytes).
+/// Storage ABI twin of `CmSurfacePoint` in `cm_surface.wgsl` and `cm_material.wgsl` (32 bytes).
 /// Interpret the local coordinates and material using the window and registry
 /// of the matching trace. Keep the original [`CmHit`] for exact cell ownership.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]

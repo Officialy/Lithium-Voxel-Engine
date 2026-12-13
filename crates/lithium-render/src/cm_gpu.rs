@@ -10,6 +10,7 @@ mod batch;
 mod diagnostic;
 mod dispatch;
 mod layout;
+mod material;
 mod q12;
 mod snapshot;
 mod surface;
@@ -35,6 +36,7 @@ pub use diagnostic::{
 };
 pub use dispatch::SnapshotGpu;
 pub use layout::{CmHit, CmRay, CmStatus};
+pub use material::{CmMaterialPass, CmMaterialTable, material_pixel, material_shader_source};
 pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
 pub use snapshot::PackedSnapshot;
 pub use surface::{CmSurfacePass, surface_shader_source};
@@ -83,6 +85,20 @@ pub enum CmGpuError {
     /// Query storage or its active range changed since the point pass was bound.
     #[error("rebind the centimetre surface pass to the current Q12 batch and active count")]
     SurfaceBinding,
+    /// The immutable table belongs to a different material namespace.
+    #[error("centimetre material table registry {table:?} differs from snapshot {snapshot:?}")]
+    MaterialRegistry {
+        /// Full registry key of the incoming table.
+        table: lithium_core::cm_store::RegistryKey,
+        /// Full registry key of the source upload.
+        snapshot: lithium_core::cm_store::RegistryKey,
+    },
+    /// No paired hit and point results are available for the current source.
+    #[error("trace the current centimetre image before recording materials alone")]
+    MaterialUninitialized,
+    /// The shared color and status texture contract rejected this image.
+    #[error(transparent)]
+    Image(#[from] DiagnosticError),
     /// A storage buffer or dispatch would exceed an actual device limit.
     #[error("centimetre GPU batch exceeds device limits: {0}")]
     DeviceLimit(&'static str),

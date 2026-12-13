@@ -140,6 +140,37 @@ impl Q12Batch {
         &self.rays
     }
 
+    // Stage an image resize without mutating a live frame. A change of
+    // dimensions invalidates even an equal-length packet sequence. This
+    // temporary alias stays private until the owner swaps all three passes.
+    pub(super) fn resized_image(
+        &self,
+        device: &wgpu::Device,
+        count: usize,
+    ) -> Result<Self, CmGpuError> {
+        let capacity = self.capacity.max(count);
+        let bytes = check_batch(&device.limits(), capacity, count)?;
+        let (rays, hits) = if capacity > self.capacity {
+            buffers(device, bytes)
+        } else {
+            (self.rays.clone(), self.hits.clone())
+        };
+        Ok(Self {
+            snapshot: self.snapshot.clone(),
+            layout: self.layout.clone(),
+            pipeline: self.pipeline.clone(),
+            bindings: bind(device, &self.layout, &self.snapshot, &rays, &hits, count),
+            rays,
+            hits,
+            window: self.window,
+            registry: self.registry,
+            revision: self.revision,
+            capacity,
+            active_count: count,
+            uploaded_count: 0,
+        })
+    }
+
     /// Change the exact binding range without replacing either buffer.
     /// The same count is a no-op; rejection leaves the previous state intact.
     /// A smaller range can reuse the prefix of the last uploaded packets.
