@@ -112,7 +112,7 @@ impl ChunkData {
 
     /// Check the mask invariant. Intended for tests and debug asserts.
     pub fn invariant_holds(&self) -> bool {
-        (0..CHUNK_BRICK_COUNT).all(|i| self.is_occupied(i) == !self.bricks[i].is_empty())
+        (0..CHUNK_BRICK_COUNT).all(|i| self.is_occupied(i) != self.bricks[i].is_empty())
     }
 }
 

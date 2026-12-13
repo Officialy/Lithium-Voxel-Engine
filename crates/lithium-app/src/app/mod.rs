@@ -920,7 +920,7 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(false) => self.set_grab(false),
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key
-                    && !(egui_consumed && !self.grabbed)
+                    && (!egui_consumed || self.grabbed)
                 {
                     self.key(code, event.state == ElementState::Pressed, event.repeat);
                 }
