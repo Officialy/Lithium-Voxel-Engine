@@ -1,125 +1,97 @@
 # Centimetre development — next steps and session handoff
 
-Keep this page current at the end of each development session. The closing
-chat response should state the next concrete steps and point to this page.
-Record completed work and its evidence before listing the next task, so a
-later session can continue from the actual implementation boundary.
-
-## Current checkpoint
+## Current checkpoint · 13 December 2026
 
 | Item | State |
 |---|---|
-| Branch | `hard-fork/1cm-foundation` |
-| Implementation | [`e8206d7`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e8206d7474a98f4131c09a1d987af7e76e37ba31), published to the existing draft PR |
-| Session completed | 12 December 2026 |
-| Execution evidence | [GPU frame checkpoint](1cm-frame-checkpoint.md) and [successful hosted run](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/48907846491) |
-| Current work | Reusable bounded Q12 query batches and a GPU diagnostic image pass |
-| Current slice validation | Local and hosted gates passed: 1,704 workspace tests / 0 failed / 87 ignored, 9 explicit GPU suites, 61 standalone tests and 55 Metal checks; all three capture hashes match |
-| Remaining implementation changes | None; the close-out only updates the execution checkpoint and this handoff |
-| Source and acceptance plan | [Frame integration source audit](1cm-frame-next-slice.md) |
+| Development branch | `hard-fork/1cm-foundation` |
+| Implementation | [`db461d7b8379b8086a662b67d8eb2cb1ab442e44`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/db461d7b8379b8086a662b67d8eb2cb1ab442e44), tree `cd067ea8a0f9f2873f8f285f1a6969b80801d62d`, committed and pushed to the existing [draft PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) |
+| Latest milestone | [Interactive viewer, controls and bounds](1cm-viewer.md) |
+| Evidence | [Viewer checkpoint](1cm-viewer-checkpoint.md) and [hosted run 49133347859](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49133347859) |
+| Workspace | No unrelated changes. Only this handoff and the viewer checkpoint belong to the evidence-only follow-up. Generated images, binaries and logs stay ignored in `target/` |
+| Access | Git and draft PR access worked. No merge, force-push or independent VoxelFluids changes |
 
-The implemented boundary includes immutable centimetre snapshots, exact
-bounded GPU queries, explicit Q12 perspective sampling, reusable GPU query
-batches and diagnostic images, and checked offscreen captures. The
-application's primary renderer still uses the legacy world. The [perspective contract](1cm-perspective.md) describes the
-ray authority, rounding, bounds, and remaining integration boundaries.
+## What is implemented
 
-## Completed this session
+```sh
+cargo run --release --locked -p lithium-render --example cm_viewer
+```
 
-The reusable batch, GPU diagnostic pass and GPU-composed preview are
-implemented and published. The new ownership/reuse suites and full local
-and hosted gates passed. Both completed hosted logs identify `e8206d7`;
-the evidence-only close-out leaves that executable source unchanged.
-The two software-Vulkan environments produced identical frame,
-perspective and orthographic captures. The new preview checks all 153,600
-final hits and color/status pixels against the CPU oracles.
+The example opens the checked frame and bars. WASD and E/Q move, arrows
+or captured mouse look, Escape releases, `=` and `-` adjust FOV, brackets
+change range and R resets the camera. T removes/restores the 4 cm bar, M
+selects missing data, B switches the probe budget, P changes palette and
+F5 recreates the surface.
 
-The implementation contract records active-range admission, snapshot
-identity, retained queued resources, growth/rebinding and submission
-order. The repository agent guide now requires this handoff and a closing
-next-steps summary after every session. No current-slice gate remains
-pending. The [pull request](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1)
-remains in draft. Windows interaction, target-device performance and Apple
-runtime checks have not been executed; they remain separate acceptance
-work for the following milestones.
+The viewer validates all finite Q12 packets before publishing a changed
+view. It preserves the last accepted image on rejection. Same-window
+geometry updates retrace retained GPU packets against a new immutable
+upload. Palette changes reconvert only, and idle views sleep. Rendering
+is capped at 480×360 internal pixels with explicit growth and rebinding.
+The [frame contract](1cm-gpu-frame.md), [perspective contract](1cm-perspective.md)
+and [legacy consumer audit](1cm-frame-next-slice.md) remain relevant.
+The game still uses the legacy 16-cells-per-metre renderer.
 
-## Next session: an isolated interactive centimetre viewer
+## Execution summary
 
-The next useful implementation is one bounded viewer example that
-presents `CmDiagnostic::color_view()` through a small textured fullscreen
-pass. Keep the checked fixture, exact Q12 ray authority, explicit status
-output and declared resource limits.
+The [checkpoint](1cm-viewer-checkpoint.md) gives exact commands, devices,
+capture hashes, timing conditions and the scope of each check.
 
-1. **Add GPU presentation and a window owner.** Use the lifecycle pattern
-   in `lithium-app/src/app/mod.rs` and the surface setup in
-   `lithium-app/src/gfx.rs::Gfx::create`, with a separate owner that does not
-   construct the legacy world/renderer. The render crate can use the
-   workspace's existing winit version as a dev-dependency for a viewer
-   example. Reuse `present.rs::choose_surface_format` and the fullscreen
-   triangle pattern, with a new narrow texture binding. Specify how
-   diagnostic UNORM bytes map to an sRGB fallback surface.
-2. **Give the viewer explicit camera and work state.** Retain window-local
-   Q12 integer ticks as the authoritative camera position, construct
-   `RayOrigin` through integer division/remainder, and use `Camera` for
-   orientation/FOV. Declare movement/range bounds and reject a proposed
-   camera state if any finite ray leaves the exported window; preserve
-   the previous usable frame and show why. Reuse packet storage, release
-   held input on focus loss, and make cursor capture reversible.
-3. **Exercise live geometry and resizing.** Keep a mutable fixture world
-   and toggle a known bar/cell through revision-checked `edit` or
-   `fill_box`. Upload the new immutable snapshot, rebind, and retrace
-   existing packets when the window is unchanged. Pause at zero window
-   size. For accepted internal dimensions, check the pixel budget,
-   grow/rebind explicitly when needed, resize diagnostic targets and
-   regenerate camera packets. Expose a missing-root fixture and a reduced
-   work allowance to demonstrate pending/budget output.
-4. **Validate before treating it as interactive integration.** Headlessly,
-   test the camera/dirty-state transitions, texture presentation shader,
-   edit/restore images, odd sizes, growth followed by shrink, and exact
-   hit/status preservation on software Vulkan. Run Metal translation and
-   the full repository gate. On the target Windows machine, separately
-   verify the real window, mouse capture, DPI, minimize/restore and surface
-   recovery. Record hardware performance only from an exclusive measured
-   target run.
+- Windows `cargo build --locked --release`, release viewer build, targeted
+  Clippy and `cargo test --locked -p lithium-render --example cm_viewer`
+  passed. The host run passed 14 tests and left 3 for explicit CPU Vulkan.
+- WSL `scripts/check.sh` passed formatting, all-target Clippy, 1,718
+  workspace tests / 0 failed / 90 ignored and the separate default-pack
+  check. Standalone script formatting and 61 foundation tests passed.
+- On WSL llvmpipe, `cm_gpu::gpu_tests` and the ignored viewer tests
+  passed 9 + 3 suites serially. All three captures matched the earlier
+  hashes. `python3 scripts/metal_check.py` passed 56 checks.
+- Release windows ran on Windows SwiftShader and X11 llvmpipe.
+  SwiftShader also passed all 9 existing and 3 viewer CPU Vulkan suites.
+  The first X11 automation attempt lacked working window-manager shortcuts
+  and timed out at exit. A corrected repeat passed, including minimize and
+  restore. Serial release mean / p99 was 32.254 / 33.832 ms on llvmpipe
+  and 181.329 / 259.938 ms on SwiftShader, including a blocking poll.
+- Hosted [run 49133347859](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49133347859)
+  passed on the exact implementation SHA. Both job logs were inspected.
+  Hosted test totals, capture hashes and Metal counts match the local
+  checks. The evidence-only follow-up changes no executable source.
 
-The viewer's invalidation rules should be explicit: camera/FOV/size/range/
-work/window changes regenerate packets and trace; same-window geometry
-changes retrace existing packets; palette changes only reconvert; unchanged
-inputs retain the GPU image. Submit a batch's encoder before reusing its
-input buffer. Use `cm_frame_preview.rs::View` as the current ownership
-starting point, not as an already implemented general frame scheduler.
+## Ordered next actions and acceptance
 
-## Later integration boundaries
+1. **Complete target evidence when exclusive access is available.** Run
+   the release viewer on Windows hardware, record the actual adapter,
+   backend and driver, move between monitors with different DPI, test
+   capture/release and resize/recreate while edited, and verify reset and
+   restoration. Accept only if the view remains usable, no held inputs
+   survive focus loss and the restored fixture matches the original.
+   Keep RTX measurement separate from the CPU-only tests. Revisit the
+   [R0 baseline](1cm-fork-preparation.md) before runtime scale changes.
+2. **Next implementation milestone — validate a surface-position contract
+   in isolation.** Define how the emitted Q12 origin, displacement and
+   rational hit time determine a local surface point. Specify precision
+   bounds against the CPU oracle, material/registry association and explicit
+   initial, multi-face and unresolved states before connecting lighting.
+   Keep the existing hit ABI, exact ticks and legacy path intact.
+3. **Acceptance for that milestone.** Demonstrate CPU/GPU agreement over
+   the same packets at odd sizes, region boundaries, after edits and after
+   grow/shrink. Check pending, budget and both invalid states never produce
+   a fabricated lit point. Preserve all three capture regressions and the
+   viewer tests, run the full workspace, Metal and CPU Vulkan gates, and
+   verify CI on the new source SHA before updating this page.
 
-A legacy G-buffer bridge requires a shared ray/surface-position contract:
-existing lighting reconstructs positions from inverse-projection
-directions, whereas centimetre hits belong to emitted Q12 packets. It
-also needs declared material/registry and unavailable-data mappings.
+There is no pending design decision for the current viewer. The RTX was
+already in use by other applications. Exclusive hardware time, a mixed-DPI
+setup and an Apple GPU runtime remain needed for those checks. Actual
+driver-loss recovery was not injected. The F5 check recreates the surface
+on the same device. Streaming, persistence and global scale migration
+remain open.
 
-Metre-camera adaptation, jitter, wider windows, streaming and target-device
-performance each need their own contract or measurement. They are not
-implied by the diagnostic image or the planned viewer. The
-[frame source audit](1cm-frame-next-slice.md) records the concrete legacy
-consumer differences.
+## End-of-session record
 
-## End-of-session update template
-
-Replace the current checkpoint and immediate steps above with the actual
-state before ending a session. Keep this compact record in the close-out:
-
-| Field | What to record |
-|---|---|
-| Implementation identity | Branch, implementation commit or exact uncommitted source state, and whether it has been published |
-| Delivered behavior | The concrete user-visible or API change, with its contract/checkpoint links |
-| Verification | Commands actually executed, pass/fail/ignored totals where relevant, software/hardware adapter identity, and links to retained evidence |
-| Pending checks | Each unexecuted or failed gate and the concrete reason |
-| Remaining workspace changes | Files still in progress and their owner/purpose, without discarding unrelated changes |
-| Next action | The smallest useful implementation or verification task and its acceptance oracle |
-| Decisions or blockers | Only decisions that need user input, and any unavailable environment or capability |
-
-Use **passed**, **failed**, **running**, or **not run** consistently.
-Separate an implementation commit from later evidence-only documentation.
-Do not carry forward an earlier test result as proof for newly changed
-source. Software Vulkan and generated MSL establish their stated checks;
-target Windows/RTX performance and Apple runtime behavior require separate
-execution evidence.
+Update this handoff every session. Record the branch, exact implementation
+revision, commit and push status, actual commands and results, unrun or
+failed checks and why, remaining workspace changes, decisions and ordered
+next actions with acceptance criteria. Link the checkpoint for that source
+and distinguish later evidence-only commits. Include the next steps in
+the closing response.
