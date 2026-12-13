@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/lithium-atmosphere",
     "crates/lithium-core",
     "crates/lithium-gen",
     "crates/lithium-render",
@@ -27,6 +28,7 @@ keywords = ["voxel", "ray-tracing", "game-engine", "wgpu", "gamedev"]
 categories = ["game-engines", "rendering::engine", "graphics"]
 
 [workspace.dependencies]
+lithium-atmosphere = { path = "crates/lithium-atmosphere", version = "0.1.0" }
 lithium-core = { path = "crates/lithium-core", version = "0.1.0" }
 lithium-gen = { path = "crates/lithium-gen", version = "0.1.0" }
 lithium-render = { path = "crates/lithium-render", version = "0.1.0" }

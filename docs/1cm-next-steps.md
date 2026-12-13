@@ -5,7 +5,26 @@ chat response should state the next concrete steps and point to this page.
 Record completed work and its evidence before listing the next task, so a
 later session can continue from the actual implementation boundary.
 
-## Current checkpoint
+## Current workstream checkpoint
+
+Development on 13 December 2026 continues on the new
+`feat/atmosphere-lightning` branch, forked from the unchanged
+`hard-fork/1cm-foundation` head `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
+The first slice adds an independent atmosphere/lightning CPU reference crate
+and a reproducible graph/current/thunder laboratory. See the
+[atmosphere handoff](atmosphere-next-steps.md) for implemented behavior,
+executed verification and immediate next steps. The active application's
+rendering and audio have no atmosphere adapter yet.
+
+Current verification: 42 atmosphere all-target tests and 1,745 workspace tests
+passed, with zero failures; 87 workspace tests remain ignored. The full release
+build passed. The standalone default-pack gate is still running at this
+implementation checkpoint; the atmosphere handoff records its final close-out.
+
+The earlier centimetre viewer plan below remains a separate workstream.
+Its historical GPU evidence must not be used as evidence for atmosphere code.
+
+## Previous centimetre checkpoint
 
 | Item | State |
 |---|---|
@@ -24,7 +43,7 @@ batches and diagnostic images, and checked offscreen captures. The
 application's primary renderer still uses the legacy world. The [perspective contract](1cm-perspective.md) describes the
 ray authority, rounding, bounds, and remaining integration boundaries.
 
-## Completed this session
+## Previous centimetre session
 
 The reusable batch, GPU diagnostic pass and GPU-composed preview are
 implemented and published. The new ownership/reuse suites and full local
@@ -43,7 +62,7 @@ remains in draft. Windows interaction, target-device performance and Apple
 runtime checks have not been executed; they remain separate acceptance
 work for the following milestones.
 
-## Next session: an isolated interactive centimetre viewer
+## Separate centimetre workstream: an isolated interactive viewer
 
 The next useful implementation is one bounded viewer example that
 presents `CmDiagnostic::color_view()` through a small textured fullscreen

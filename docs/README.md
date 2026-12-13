@@ -40,3 +40,14 @@ separate from the application's frame loop. The
 integration decisions behind that slice. Current work, pending checks and
 the next session's concrete tasks live in
 [next steps and session handoff](1cm-next-steps.md).
+
+## Experimental atmosphere and lightning
+
+The independent `lithium-atmosphere` crate provides
+[CPU reference models and a laboratory](systems/atmosphere.md), with
+[numerical contracts](systems/atmosphere-math.md) for medium transport,
+electrical branching, pulse propagation and distributed procedural thunder.
+It does not yet replace the active clouds or connect to live audio/world
+simulation. The [R0.2 specification](atmosphere/specification-r0.2.md) records
+the broader proposed design. Executed checks and the next implementation slice
+are recorded in the [atmosphere handoff](atmosphere-next-steps.md).

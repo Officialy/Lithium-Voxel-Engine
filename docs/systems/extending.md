@@ -14,6 +14,7 @@ A game configures the engine through content packs first and through the Rust AP
 | `lithium-sim` | The tick simulation: `Simulation`, the `Rule` trait and `RuleRegistry`, the built-in rules, data rules from `rules.toml`, `GrowthSource` | No |
 | `lithium-content` | `ContentPack`: one directory of materials, generator stages, rules, tools and sounds, with a default pack built in | No |
 | `lithium-audio` | The sound engine: the sound map and virtual emitters, `AmbienceLayer`s and procedural voices, ray-traced reverb and occlusion (`Acoustics`), events (`SoundEvent`), the `AudioBackend` trait with a kira device output, a null output and an offline capture, `sounds.toml` (`SoundTable`) | No |
+| `lithium-atmosphere` | Experimental CPU references: homogeneous transport, electrical fields, persistent channels, current envelopes and offline thunder; explicit Rust configuration, no installed live-engine/content-pack adapter | No |
 | `lithium-net` | Multiplayer: `Server` and `Client` over renet, the `NetHost` and `NetPeer` traits a game implements around them, the `CommandPolicy` that decides what clients may do, the local player's `Predictor`, and `HeadlessWorld` (a world without a window, for a dedicated server or tests) | No |
 | `lithium-render` | The wgpu renderer: context, GPU world mirror, passes, camera, settings, screenshots | Yes |
 | `lithium-app` | The `lithium` reference client (window, input, overlay, CLI) and, as a library, the machine settings and quality presets (`lithium_app::settings`) | Yes |
@@ -2409,6 +2410,25 @@ are reaction rows in `reactions.toml`.
 - **Freezing disturbed water** voxel by voxel works through a
   `reactions.toml` row with `below_c`.
 
+### Experimental atmosphere references
+
+`lithium-atmosphere` is a separate CPU/reference crate, not a replacement for
+the active sky renderer or audio engine. A laboratory or worker can configure
+`FieldConfig`, `GrowthConfig`, `HeidlerConfig`, `MtleConfig` and `ThunderConfig`
+directly, build a `ChannelGraph`, and evaluate transport or acoustic outputs.
+All limits and units are explicit in those Rust types. There is no atmosphere
+TOML file, automatic weather hook or registered world command in this slice.
+
+Preserve accepted graph identities and per-pulse origins when developing an
+adapter. A local electrical attachment is not a validated voxel impact; world
+changes still need the normal authoritative command/revision path. Keep field
+solving, graph construction, plan allocation and pulse quadrature off render and
+audio callbacks. The pure thunder sampling functions allocate no output buffer,
+but a production mixer still needs global budgets, clock/lifecycle handling,
+spatialization ownership and real-time measurements. Do not infer those from
+the offline example. See [the implemented system](atmosphere.md),
+[mathematics](atmosphere-math.md) and [current handoff](../atmosphere-next-steps.md).
+
 ### Sound: categories, voices, acoustics, events
 
 The sound engine is presentation only ([audio.md](audio.md)): it reads the world after `Session::update` and never writes it, so
@@ -2930,6 +2950,7 @@ Every library crate warns on `missing_docs` and `unreachable_pub` (an item that 
 | `lithium-sim` | `Simulation`, `SimConfig`, `Rule`, `RuleRegistry`, `RuleMode`, `ChangeSink`, `SimView`, `SimRng`, `RulesFile`, `GrowthSource`, `TerrainGrowth` | the active set (`SimState`), the timer wheel |
 | `lithium-stream` | `Streamer`, `StreamerConfig`, `StreamerStats` | none |
 | `lithium-content` | `ContentPack`, `PackId`, `PackSource`, `ContentError` | none |
+| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `ThunderPlan`, their configs and typed errors | none; experimental reference APIs have no live host adapter or stable serialization schema |
 | `lithium-net` | `Server`, `ServerConfig`, `Client`, `ClientConfig`, `NetHost`, `NetPeer`, `NetWorld`, `CommandPolicy`, `DefaultPolicy`, `NetIdentity`, `ServerLink`, `ClientLink`, `LocalNet`, `HeadlessWorld`, `Predictor` | the protocol's messages and codec (public for tools and tests) |
 | `lithium-render` | `GpuContext`, `Renderer`, `RenderTarget`, `RenderSettings`, `Camera`, `ShaderLoader`, `DebugView`, `Atmosphere`, `TraceBackendChoice` | `GpuWorld`, the passes, the acceleration structures, the G-buffer |
 | `lithium-app` | `settings` (`MachineSettings`, `PresetTable`, `Preset`, `DetectRule`, detection, `SettingsFile`), `run` | everything else is the reference client's private code |

@@ -80,6 +80,7 @@ Lithium-Voxel-Engine/
     lithium-content/          content packs: pack.toml, materials, generator stages, rules, tools, sounds in one directory
       pack/                   the built-in default content pack, embedded in the binary
     lithium-audio/            sound engine: sound map, virtual emitters, procedural voices, ray-traced reverb and occlusion, events, kira output, sounds.toml
+    lithium-atmosphere/       independent experimental CPU references: medium transport, electrical channels, current pulses and procedural thunder
     lithium-entity/           the player entity: `player.toml`, the controller, the entity store, commands and save section
     lithium-net/              multiplayer: protocol, renet transport, server, client, prediction, chunk-hash repair, the headless world
     lithium-server/           binary `lithium-server`: the dedicated server (a headless world, no GPU)
@@ -104,6 +105,18 @@ through a trait it defines (`session::TickSystem`) and plain data
 windowing dependency; it must build and test headless in under a few seconds.
 
 Dependency versions are pinned in the workspace `Cargo.toml`. Rust edition 2024.
+
+The experimental `lithium-atmosphere` crate has no engine-crate, GPU, window or
+audio-device dependency and is not called by the active application. It owns
+bounded CPU reference buffers and plain channel/source data, not an engine
+clock, world mutation path or scene resources. Its laboratory runs sequential
+field-driven growth and offline sound capture. The existing sky/cloud renderer
+and `lithium-audio` retain their current ownership. Host adapters, live cloud
+lighting, exact voxel impacts, audio scheduling and a serialized event format
+are later gates. See the [implemented atmosphere reference](docs/systems/atmosphere.md)
+and [its numerical contract](docs/systems/atmosphere-math.md); the
+[R0.2 specification](docs/atmosphere/specification-r0.2.md) is the broader proposed
+design, not evidence of completed runtime integration.
 
 ## 3. Units, constants and coordinate conventions
 
