@@ -10,6 +10,7 @@ later session can continue from the actual implementation boundary.
 Development on 13 December 2026 continues on the new
 `feat/atmosphere-lightning` branch, forked from the unchanged
 `hard-fork/1cm-foundation` head `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
+The implementation is [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425).
 The first slice adds an independent atmosphere/lightning CPU reference crate
 and a reproducible graph/current/thunder laboratory. See the
 [atmosphere handoff](atmosphere-next-steps.md) for implemented behavior,
@@ -18,8 +19,10 @@ rendering and audio have no atmosphere adapter yet.
 
 Current verification: 42 atmosphere all-target tests and 1,745 workspace tests
 passed, with zero failures; 87 workspace tests remain ignored. The full release
-build passed. The standalone default-pack gate is still running at this
-implementation checkpoint; the atmosphere handoff records its final close-out.
+build and complete `scripts/check.sh` passed, including the separate default-pack
+load. This evidence-only close-out changes documentation; executable source is
+unchanged from the implementation commit. No current-slice source edits or
+required gates remain pending.
 
 The earlier centimetre viewer plan below remains a separate workstream.
 Its historical GPU evidence must not be used as evidence for atmosphere code.

@@ -5,6 +5,8 @@
 | Item | State |
 |---|---|
 | Branch | `feat/atmosphere-lightning` |
+| Implementation commit | [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425) |
+| Separate Clippy cleanup | [`fd56820`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/fd56820541d76ba816488a3833b07023af73f05b) |
 | Base | `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4` |
 | Session | 13 December 2026 |
 | Implementation | Bounded CPU reference crate and reproducible lightning/thunder laboratory |
@@ -106,14 +108,15 @@ udev development files supplied the Linux link dependencies. An initial ALSA
 link failure was corrected in that local setup, without changing repository
 dependencies; a separate link-and-run check verified the correction.
 
-| Command or check | Result at implementation checkpoint |
+| Command or check | Final result |
 |---|---|
+| Complete `scripts/check.sh` | **Passed:** formatting, strict workspace Clippy, workspace tests and standalone default pack |
 | `cargo check -p lithium-app --locked` | **Passed** |
 | `cargo test -p lithium-atmosphere --all-targets --locked` | **Passed:** 42 tests, zero failed/ignored |
 | `cargo clippy -p lithium-atmosphere --all-targets --locked -- -D warnings` | **Passed** |
 | Workspace formatting and Clippy from `scripts/check.sh` | **Passed** |
 | `cargo test --workspace` from `scripts/check.sh` | **Passed:** 1,745 tests, zero failed, 87 ignored |
-| Standalone default-content-pack gate in `scripts/check.sh` | **Running:** rebuilding its narrower feature set |
+| Standalone default-content-pack gate in `scripts/check.sh` | **Passed:** one selected test, zero failures |
 | `cargo build --release --locked` | **Passed** for the complete workspace |
 | Release `lightning_reference` example, seed 7 | **Passed:** graph, pulse, SVG, WAV and report produced |
 | Capture integrity | **Passed:** node/parent chronology, finite samples, PCM16 header/frame count, delayed first sample, completed tail and bounded peak |
@@ -122,8 +125,8 @@ dependencies; a separate link-and-run check verified the correction.
 The 42 atmosphere tests comprise 36 library tests, five transport integration
 tests and one example coupling regression. The workspace total includes the
 first 41; the example regression is additional coverage, not another 42 unique
-workspace cases. The default pack load is a separate command and will be
-recorded separately when its gate completes.
+workspace cases. The standalone default pack load
+passed as a separate command; it is not added to the 1,745 workspace total.
 
 Rust 1.95 Clippy required small expression/iteration/match-guard cleanups in nine
 existing files. They form a separate commit, retain existing assertions and
@@ -137,8 +140,11 @@ an audio device, calibrated sound pressure and RTX 3070 Ti performance were
 this slice. The 87 ignored tests remain ignored; they are not reported as
 passes. Hosted CI was not run for this feature branch.
 
-The final evidence-only close-out records the implementation commit and the
-standalone pack result. No runtime-source changes are planned during close-out.
+The evidence-only close-out changes this handoff and the general centimetre
+handoff. Executable source is unchanged from the implementation commit linked
+above. All required current-slice gates passed; no source edits remain pending.
+The standalone capture package retains the successful test/build logs and
+source identity. Generated captures, logs and build products are not committed.
 
 ## Next implementation: continuous channels and pulse-driven presentation
 
