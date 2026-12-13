@@ -9,53 +9,52 @@ later session can continue from the actual implementation boundary.
 
 Development on 13 December 2026 continues on `feat/atmosphere-lightning`, forked
 from `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
-Runtime implementation remains [`cbdb381`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/cbdb3814297f500c917e9b551ab68c9bece802c7).
-The current audition work starts from documentation checkpoint
-`46fcebf0bbd02ae396a79ff47b7f20e424f8570a`. It adds original offline experiment
-sources and provenance, without changing the Rust workspace, Vulkan shaders,
-electrical graph or runtime audio. Physical source identity remains independent
-of visual detail.
+The current implementation is [63f5444](https://github.com/Officialy/Lithium-Voxel-Engine/commit/63f5444133abefe72727227b18b029a6c2fcfc0c),
+based on listening checkpoint `9935dba699dd6c6ea3ff5054b23d5bdb8c172e4e`.
 
-**The user rejected R02's thunder: "it still sounds nothing like thunder".**
-Its passing FFT/PCM checks do not establish realism. The
-[R03 comparison](atmosphere/thunder-audition-r03.md) now includes original
-channel-shock synthesis (A), separately licensed Rust procedural texture (B),
-and an unchanged CC0 real recording (C). An additional intracloud candidate is
-in the capture package. No recording is mixed into the procedural candidates.
-None is an accepted engine replacement; no agent could hear the files in this
-session. The harness is reproducible in
-[`scripts/atmosphere/thunder_audition`](../scripts/atmosphere/thunder_audition/README.md).
+The user found R03 significantly better, preferred B, and described A as moving/
+wobbly wind. The [R04 prepared Rust path](atmosphere/thunder-prepared-r04.md)
+now preserves B through an attributed Apache-2.0 source adaptation with bounded
+fallible synthesis, an immutable source cache, worker FIR resampling and
+fixed-listener event preparation. Playback adds cached samples into caller-owned
+blocks without allocation or deallocation. Spatial direction and propagation gains remain
+fixed within the plan; the new examples add no stereo modulation.
 
-See the [atmosphere handoff](atmosphere-next-steps.md) for numerical contracts,
-source identity, capture measurements, executed gates and ordered work packages.
-The active application's renderer and audio engine still have no atmosphere
-adapter. The coarse electrical laboratory retains its large-scale grid bias.
+Native comparison matches all 198,150 original B input frames exactly. The
+whole Rust B capture has zero timing shift and at most one PCM24-step decoded
+error. New seed and authored cloud variants are available but still await
+listening feedback. No agent listening assessment was possible. Source precision
+remains native 22.05 kHz/PCM16-equivalent; resampling does not create extra detail.
 
-Current standalone verification: nine arrival-measure/admission tests passed,
-all four original procedural captures passed PCM/onset/tail checks, external
-source provenance matched and C remained byte-identical to its public original.
-The complete repository gate was rerun and passed: formatting, strict all-target
-Clippy, 1,760 workspace tests / zero failures / 87 ignored, and default-pack load.
-Python syntax, standalone Rust-driver formatting, local links and whitespace
-checks passed. Generated captures, reports, logs and bytecode are excluded from Git.
-Prior R02 evidence remains 61 atmosphere all-target tests, 1,760 workspace tests
-and the full release build passing, with 87 workspace tests ignored. Those
-counts are numerical/build evidence, not perceptual acceptance. No hardware
-playback, GPU/Metal suite, Windows/RTX performance or hosted CI was run here.
+Verification: 95 atmosphere all-target tests passed, zero failures/ignored. The
+complete repository gate passed with 1,791 workspace tests, zero failures and
+87 ignored; formatting, strict all-target Clippy and default-pack load passed.
+The full release build and release capture example passed. The debug allocator
+guard verifies both allocation and deallocation for borrowed/filtered playback.
+All captures have complete support and zero clipped codes. See the
+[atmosphere handoff](atmosphere-next-steps.md) for exact counts, source identity,
+resource accounting, provenance, actual timings and remaining limits.
 
-The separate foundation workstream was observed at
-`c765ee8af221fe4e677ac8dee562f16cdd1b356e` during a read-only fetch.
-Its [handoff at that revision](https://github.com/Officialy/Lithium-Voxel-Engine/blob/c765ee8af221fe4e677ac8dee562f16cdd1b356e/docs/1cm-next-steps.md)
-records that work's evidence. Those changes have not been merged here; review
-and integrate them before a viewer-hosted atmosphere adapter, then validate the
-combined source. Do not treat its GPU evidence as validation of this branch.
+The active audio engine has no installed thunder adapter. Physical channel/
+pulse-to-source mapping, simulation/device epoch handling, moving-listener
+propagation, global active/retired budgets, asynchronous owner retirement and
+voxel acoustic queries remain work. The old electrical and visual references
+are unchanged, including their coarse trajectory bias. GPU/Metal execution,
+Windows/RTX performance and hosted CI were not run for this slice.
 
-Immediate next actions are listening acceptance of a source approach, bounded
-Rust worker preparation for that approach, then propagation/mixer integration.
-If neither procedural candidate is usable, try a clearly labelled recorded-source
-hybrid. A physical frame-exposure reference, trajectory fidelity and integration
-with the independent viewer follow. GPU field parity and exact voxel visibility
-remain separate gates, as ordered in the atmosphere handoff.
+The separate foundation was observed at
+`211d415e319ab2d0ca912a209ab8855b26598c78` during a read-only fetch. Its
+[handoff at that revision](https://github.com/Officialy/Lithium-Voxel-Engine/blob/211d415e319ab2d0ca912a209ab8855b26598c78/docs/1cm-next-steps.md)
+owns its evidence. Those changes have not been merged or validated here.
+Reconcile that workstream before a viewer-hosted atmosphere adapter, then test
+the combined source. Do not treat its GPU evidence as validation of this branch.
+
+Next: derive a bounded number of stable sound components from the accepted
+physical graph and current pulses; add bounded prewarming, audio-clock scheduling
+and off-callback lifetime handling; then moving-listener/voxel propagation and
+visual frame exposure. Exact ordering and acceptance contracts are in the
+atmosphere handoff. This closeout edits only these handoffs; executable source
+is the implementation commit above.
 
 The earlier centimetre checkpoint below is retained as history at the fork
 point. Its historical GPU evidence does not validate the new atmosphere code.

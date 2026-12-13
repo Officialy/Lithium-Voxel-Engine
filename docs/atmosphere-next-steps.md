@@ -1,6 +1,99 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint: thunder listening reset
+## Current checkpoint: B-model Rust source and prepared playback
+
+| Item | State |
+|---|---|
+| Branch | `feat/atmosphere-lightning` |
+| Implementation | [63f5444](https://github.com/Officialy/Lithium-Voxel-Engine/commit/63f5444133abefe72727227b18b029a6c2fcfc0c) |
+| Prior listening checkpoint | `9935dba699dd6c6ea3ff5054b23d5bdb8c172e4e` |
+| Session | 13 December 2026 |
+| User feedback | Significantly better; B preferred; A sounded like moving/wobbly wind |
+| Current source/playback contract | [R04 checkpoint](atmosphere/thunder-prepared-r04.md) |
+
+The B source is now an attributed Apache-2.0 Rust adaptation with fallible
+cumulative allocation admission and stochastic-work limits. `PreparedThunderBank`
+prepares and caches unique source keys; `PreparedThunderEvent` prepares fixed
+listener delays, constant panning and optional distance-filtered copies, then
+adds borrowed PCM into caller buffers without allocation or deallocation.
+No source-generation work or resource retirement occurs in `render_add`.
+
+All 198,150 native samples for the three original B inputs match the original
+R03 PCM. The whole Rust B capture has zero alignment shift and at most one
+PCM24-step decoded error. A seed variant and authored six-source cloud fixture
+are also captured. All examples use fixed center pan; A's diffuse-body model
+and recordings are absent. New variants await user listening feedback; no agent
+could listen in this session. Native source precision remains 22.05 kHz/PCM16
+equivalent despite 48 kHz/PCM24 delivery.
+
+The six-source bank retains 3,451,168 bytes. Each unfiltered three-component
+event adds 400 bytes, borrowing source PCM; the filtered cloud event adds
+3,854,624 bytes. Default bank preparation has a conservative 80.125 MiB
+payload/struct bound. One shared-host release run prepared the bank in 729.5 ms
+and rendered an entire 8.3 s B capture in 1.70 ms; these are observations, not
+controlled benchmarks or device-deadline claims.
+
+### Current verification
+
+| Gate | Actual result |
+|---|---|
+| Atmosphere all-target tests | 95 passed, zero failures/ignored |
+| Native B source comparison | 198,150 frames; zero PCM16-equivalent mismatches |
+| End-to-end B waveform comparison | Zero frame shift; max error one PCM24 step; RMS error `8.156237302664683e-9` |
+| Debug render allocator guard | Passed for borrowed and filtered sources; checks both allocation and deallocation |
+| Complete `scripts/check.sh` | Passed: formatting, strict all-target Clippy, workspace tests and default-pack load |
+| Workspace tests in that gate | 1,791 passed, zero failures, 87 ignored |
+| Full `cargo build --release --locked --offline` | Passed |
+| Release prepared-capture example | Passed; all three PCM24 captures have complete support, equal center channels and zero clipped codes |
+| Independent source/resource/docs reviews | No remaining blockers; documentation storage-width clarification incorporated |
+| Staged whitespace and local documentation links | Passed |
+
+The 95 all-target tests are 69 library tests, 12 refinement tests, one debug
+allocation/deallocation test, five transport tests, five legacy-example tests
+and three new-example PCM tests. The workspace count includes the first 87,
+not the eight example tests. The separately executed source-only checker has
+eight tests already included in the library count, not eight additional tests.
+
+No active `AudioEngine` adapter, automatic graph-to-source mapper, simulation/
+device-clock bridge, moving listener, voxel acoustic query, asynchronous owner
+retirement, GPU/Metal execution, Windows/RTX profile or hosted CI is demonstrated.
+The cloud fixture's geometry and source times are authored. Retained-bank and
+per-event limits are not a global concurrent/retired resource pool. The old
+electrical/visual/reference APIs remain unchanged.
+
+The independent foundation was observed at
+`211d415e319ab2d0ca912a209ab8855b26598c78` during a read-only fetch. Its
+[handoff at that source](https://github.com/Officialy/Lithium-Voxel-Engine/blob/211d415e319ab2d0ca912a209ab8855b26598c78/docs/1cm-next-steps.md)
+owns that work's evidence. It has not been merged or validated here.
+
+### Ordered next actions
+
+1. **Derive bounded sound components from the physical event.** Build a stable
+   mapper from accepted channel geometry and current-pulse integrals to a small
+   number of clap/roll regions. Specify energy/pressure weighting and timing;
+   freeze source identity independently of visual tessellation. Avoid one long
+   independent texture per fine channel segment. Validate zero/current scaling,
+   deterministic ordering and unchanged sound across visual detail.
+2. **Add the audio-clock and ownership adapter.** Prewarm a bounded source bank,
+   schedule event-relative arrivals against the device sample counter, and use
+   explicit active/queued/retired event limits. Define publication, completion,
+   missed-budget behavior and off-callback reclamation before installing a
+   dedicated host voice. The present borrowed event API does not implement an
+   asynchronous ownership protocol.
+3. **Extend propagation with separate acceptance gates.** Define moving-listener
+   retiming/crossfade behavior, then exact-centimetre material/occlusion query
+   adapters with explicit unavailable/budget outcomes. Keep source timbre and
+   final mixer limiting separate; verify live output and scheduling on Windows.
+4. **Resume visual/voxel integration.** Add bounded physical frame exposure,
+   improve coarse trajectory fidelity separately, reconcile the independent
+   foundation changes and validate the combined viewer before claiming live
+   cloud/lightning integration.
+
+This closeout changes only the two handoffs. Executable source is the exact
+implementation commit linked above; generated audio, logs and reports are
+outside Git. The complete source/model attribution is kept in the repository.
+
+## R03 checkpoint: historical thunder listening reset
 
 **R02 was rejected by the user: "it still sounds nothing like thunder".**
 The earlier numerical checks must not be treated as perceptual acceptance.
@@ -30,7 +123,7 @@ offline and is not a production memory or callback budget. The files are not
 equal-loudness matched. Audio input is unavailable to this session; no listening
 or realism assessment was performed by an agent.
 
-### Current verification
+### R03 verification (historical)
 
 | Gate | Actual result |
 |---|---|
@@ -52,7 +145,7 @@ The separate foundation was observed at
 [handoff at that source](https://github.com/Officialy/Lithium-Voxel-Engine/blob/c765ee8af221fe4e677ac8dee562f16cdd1b356e/docs/1cm-next-steps.md)
 owns its evidence. It has not been merged or validated here.
 
-### Ordered next actions
+### R03 planned actions (superseded)
 
 1. **Obtain a useful listening comparison.** Ask whether A or B is an acceptable
    starting sound against C. If neither is recognizable enough, prototype a
