@@ -16,7 +16,17 @@
 This checkpoint starts the atmosphere workstream without replacing the
 centimetre geometry workstream. The active renderer still uses the legacy
 world. The new crate is a workspace member but no application runtime calls it.
-The [centimetre handoff](1cm-next-steps.md) retains the earlier viewer plan.
+The [centimetre handoff](1cm-next-steps.md) retains the fork's history.
+
+A final fetch found concurrent foundation work: `hard-fork/1cm-foundation`
+advanced to `72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5`, including bounded
+interactive-viewer code introduced by `db461d7`. Its
+[separate viewer checkpoint](https://github.com/Officialy/Lithium-Voxel-Engine/blob/72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5/docs/1cm-viewer-checkpoint.md)
+is the authoritative record for that work. This atmosphere branch remains
+based on `c38ec36`; the newer viewer/shader changes are outside its validation
+and have not been merged. Before connecting atmosphere to that viewer, review
+and integrate the foundation updates and validate the combined source. The
+independent CPU channel-refinement step can proceed on the current branch.
 
 ## Delivered in this slice
 

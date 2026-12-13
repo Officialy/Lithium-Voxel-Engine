@@ -8,8 +8,8 @@ later session can continue from the actual implementation boundary.
 ## Current workstream checkpoint
 
 Development on 13 December 2026 continues on the new
-`feat/atmosphere-lightning` branch, forked from the unchanged
-`hard-fork/1cm-foundation` head `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
+`feat/atmosphere-lightning` branch, forked from
+`hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
 The implementation is [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425).
 The first slice adds an independent atmosphere/lightning CPU reference crate
 and a reproducible graph/current/thunder laboratory. See the
@@ -24,7 +24,14 @@ load. This evidence-only close-out changes documentation; executable source is
 unchanged from the implementation commit. No current-slice source edits or
 required gates remain pending.
 
-The earlier centimetre viewer plan below remains a separate workstream.
+A final fetch found that the separate foundation workstream has advanced to
+`72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5`, with bounded interactive-viewer
+code from `db461d7`. See its [viewer checkpoint](https://github.com/Officialy/Lithium-Voxel-Engine/blob/72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5/docs/1cm-viewer-checkpoint.md)
+for current viewer evidence and next steps. Those newer changes are not merged
+into this atmosphere branch. Review/integrate them before a viewer-hosted
+atmosphere adapter and validate the combined source.
+
+The earlier viewer plan below is retained as history at the fork point.
 Its historical GPU evidence must not be used as evidence for atmosphere code.
 
 ## Previous centimetre checkpoint
@@ -65,7 +72,7 @@ remains in draft. Windows interaction, target-device performance and Apple
 runtime checks have not been executed; they remain separate acceptance
 work for the following milestones.
 
-## Separate centimetre workstream: an isolated interactive viewer
+## Historical plan at the fork: an isolated interactive viewer
 
 The next useful implementation is one bounded viewer example that
 presents `CmDiagnostic::color_view()` through a small textured fullscreen
