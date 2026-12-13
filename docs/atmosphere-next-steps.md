@@ -5,209 +5,204 @@
 | Item | State |
 |---|---|
 | Branch | `feat/atmosphere-lightning` |
-| Implementation commit | [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425) |
-| Separate Clippy cleanup | [`fd56820`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/fd56820541d76ba816488a3833b07023af73f05b) |
-| Base | `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4` |
+| Implementation commit | [cbdb381](https://github.com/Officialy/Lithium-Voxel-Engine/commit/cbdb3814297f500c917e9b551ab68c9bece802c7) |
+| Previous CPU reference | [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425) |
+| Fork base | `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4` |
 | Session | 13 December 2026 |
-| Implementation | Bounded CPU reference crate and reproducible lightning/thunder laboratory |
-| Design | [Frozen R0.2 specification](atmosphere/specification-r0.2.md) |
-| Implemented contract | [System](systems/atmosphere.md) and [mathematics](systems/atmosphere-math.md) |
+| Implemented slice | Deterministic continuous channel refinement, fuller procedural thunder and PCM24 laboratory capture |
+| Design and contracts | [R0.2 specification](atmosphere/specification-r0.2.md), [system](systems/atmosphere.md), [mathematics](systems/atmosphere-math.md) |
 
-This checkpoint starts the atmosphere workstream without replacing the
-centimetre geometry workstream. The active renderer still uses the legacy
-world. The new crate is a workspace member but no application runtime calls it.
-The [centimetre handoff](1cm-next-steps.md) retains the fork's history.
+The crate remains an independent CPU reference. The application has no live
+atmosphere renderer or audio adapter. This work preserves the original electrical
+field/growth/pulse implementation and extends its presentation reference.
 
-A final fetch found concurrent foundation work: `hard-fork/1cm-foundation`
-advanced to `72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5`, including bounded
-interactive-viewer code introduced by `db461d7`. Its
-[separate viewer checkpoint](https://github.com/Officialy/Lithium-Voxel-Engine/blob/72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5/docs/1cm-viewer-checkpoint.md)
-is the authoritative record for that work. This atmosphere branch remains
-based on `c38ec36`; the newer viewer/shader changes are outside its validation
-and have not been merged. Before connecting atmosphere to that viewer, review
-and integrate the foundation updates and validate the combined source. The
-independent CPU channel-refinement step can proceed on the current branch.
+The separate foundation branch was observed at
+`4052f749b444f2b678b0f78598599e56511326fc`, including Q12 surface reconstruction
+and native 64-bit Vulkan arithmetic after the earlier interactive viewer.
+Its [handoff at that revision](https://github.com/Officialy/Lithium-Voxel-Engine/blob/4052f749b444f2b678b0f78598599e56511326fc/docs/1cm-next-steps.md)
+is authoritative for that work. Those changes have not been merged here and
+are outside this branch's verification. Review and integrate the foundation
+updates before connecting this atmosphere code to its viewer, then validate
+the combined source. Do not overwrite the concurrent workstream.
 
-## Delivered in this slice
+## Delivered
 
-- Analytic scene-linear RGB medium transport, exact zero-extinction limit and
-  ordered near/far radiance/transmittance composition.
-- Bounded binary64 Poisson grid with authored space charge, fixed potentials
-  and a single floating equipotential conductor with a total-charge constraint.
-- Sequential polarity-aware stochastic growth, seeded selection, an append-only
-  channel tree, event-local stable IDs, integer-microsecond birth times and
-  explicit budget, convergence, domain and attachment outcomes.
-- Peak-normalized Heidler current, bounded interval integrals and MTLE-inspired
-  pulse propagation by rerootable graph arclength and declared branch share.
-- Immutable count/byte-bounded acoustic patches, causal reception-position
-  delays, procedural finite kernels, three-component distance filtering and
-  ordinary stereo output into caller-owned buffers.
-- An original intracloud fixture that exports the electrical graph, its debug
-  projection, current waveform, six-second stereo WAV and diagnostic report.
-  Its raw pressure proxy depends on propagated squared-current integration;
-  final listening normalization is separate and reported.
+- `RefinedChannel`: immutable physical graph input, ancestor-only Hermite
+  backbone, seeded transverse dyadic detail and exact original endpoints.
+- Stable point IDs and exact retained samples at finer detail on the same
+  platform. Appending graph nodes preserves existing edge blocks at fixed
+  detail, including their sampled geometry and timing.
+- Separate canonical edge coordinate, physical macro distance, visual sampled
+  arclength and integer birth time. Visual detail does not change pulse energy,
+  physical source placement or acoustic patch identity.
+- Explicit segment/depth/byte admission, checked sizing, fallible reservation
+  and retained-capacity accounting. Defaults are depth 4, 262,144 segments and
+  64 MiB; absolute limits are depth 10, 1,048,576 segments and 256 MiB.
+- A smoother, DC-rejecting, softly band-pass thunder texture with an audible
+  low/mid/high body and seed-varied bipolar onset. Source boundaries join silence
+  with zero slope. Random access, coherent source splitting and causal timing
+  remain intact without sample-time allocation or added plan memory.
+- Standards-scaled signed PCM24 export, decoded-byte tests, macro/refined
+  CSV/SVG comparisons and recorded capture diagnostics.
 
-The example's 19-cubed grid is a coarse topology laboratory. It has visible
-six-neighbour lattice bias. There is no fine channel reconstruction, rendered
-cloud flash, voxel impact, Vulkan acceleration or engine audio scheduling.
-No target-device performance or calibrated sound-pressure claim follows from
-this reference. The implementation and procedural fixture contain no code or
-assets copied from the unlicensed visual references.
+This refinement is presentation derived from the accepted field-driven graph.
+It does not solve electrical growth between grid nodes, remove the large-scale
+six-neighbour lattice bias or validate displaced geometry against solids. The
+sampled polylines are position-continuous; their underlying finite curves match
+endpoint derivatives with respect to physical macro distance at non-root
+junctions. Arbitrary turns may overshoot/cross and finite rounding can collapse
+visual segments. No cloud scattering, GPU field solve, Vulkan ray query, voxel
+impact or production audio callback was added.
 
-## Reproduce the laboratory
+## Thunder feedback and measured revision
 
-From the repository root, using the workspace Rust toolchain:
+The previous listening capture was genuine 48 kHz stereo PCM16, with 22,817
+distinct nonzero codes and no clipped values. Its very-low-frequency noise
+body was a plausible contributor to the reported bitcrushed/artificial sound.
+The primary correction changes the source spectrum and envelopes; exporting
+24-bit PCM separately retains more of the quiet tail.
+
+Both captures were measured over the same six-second window, using the stereo
+channel mean, a Hann window and one-sided Parseval-weighted FFT energy:
+
+| Measurement | Previous capture | Revised capture |
+|---|---:|---:|
+| Energy below 20 Hz | 77.8228% | 1.42781% |
+| Encoding | PCM16 | PCM24 |
+| Sample rate / channels / frames | 48 kHz / 2 / 288,000 | 48 kHz / 2 / 288,000 |
+| Clipped PCM samples | 0 | 0 |
+| First nonzero frame time | 1.8113333333333332 s | 1.8113333333333332 s |
+| Last nonzero frame time | 4.749520833333333 s | 5.090729166666667 s |
+
+The earlier active-window diagnostic was 78.699% below 20 Hz; it uses a
+different analysis window and must not be mixed with the common-window table.
+Longer nonzero tail retention is influenced by both source and encoding changes.
+The two captures use separately reported peak-normalization gains, so they are
+not calibrated loudness comparisons. These numerical checks do not establish
+the cause of every playback impression or perceptual equivalence to recordings.
+No audio-device listening assessment was performed in this environment.
+
+## Reproduce and inspect
 
 ```sh
 cargo test -p lithium-atmosphere --all-targets --locked
 cargo run --release -p lithium-atmosphere --example lightning_reference --locked -- /tmp/lithium-lightning-reference 7
 ```
 
-On Windows, substitute an output path appropriate for that host. The argument
-order is output directory, then seed. Keep generated output outside tracked
-repository files. Inspect `report.json` before interpreting the image or WAV.
+Arguments remain output directory, then integer seed. Keep output outside tracked
+files. The example writes `channel.csv`, `macro_lightning.svg`,
+`refined_channel.csv`, `lightning.svg`, `pulse.csv`, `thunder.wav` and
+`report.json`. The standalone capture package additionally contains the previous
+WAV, measured audio diagnostics, comparison plots, analysis scripts and test logs.
+It does not duplicate repository source.
 
-### Observed seed-7 output
+### Seed-7 evidence
 
 | Measurement | Observed |
 |---|---:|
-| Field lattice | 19 × 19 × 19 nodes, 40 m spacing |
-| Accepted channel | 192 nodes, 191 edges, 54 branch points |
-| Leader polarity | 93 positive nodes, 98 negative nodes, one neutral seed |
-| Stop reason | Declared node budget |
-| Final field residual | 0.04981368507924344 V; requested tolerance 0.05 V |
-| Report freshness | Final field explicitly solved for all 192 exported nodes |
-| Floating charge | 9.825582188149884e-19 C for a requested neutral channel |
-| Retained growth allocation | 415,963 bytes, excluding caller/export buffers |
+| Physical lattice | 19 cubed, 40 m spacing |
+| Electrical graph | 192 nodes, 191 edges, 54 branch points |
+| Leader polarity | 93 positive, 98 negative, one neutral seed |
+| Final field residual | 0.04981368507924344 V at all 192 exported nodes |
+| Floating charge for neutral target | 9.825582188149884e-19 C |
+| Refined presentation | Depth 5; 6,112 segments, 6,303 endpoint-inclusive point records |
+| Retained refinement allocation | 464,592 bytes |
+| Physical macro length | 7,640 m |
+| Sampled visual length | 8,207.700636642168 m; not used for pulse/audio |
+| Retained growth allocation | 415,963 bytes |
 | Acoustic plan | 191 patches, 9,288 retained bytes |
-| First direct acoustic arrival | 1.8112968334585111 s after event epoch |
-| First nonzero PCM frame | 86,944 / 48,000 = 1.8113333333333332 s |
-| Last nonzero PCM frame time | 4.749520833333333 s |
-| Capture | 288,000 stereo frames, 48 kHz, PCM16, six seconds |
-| Generation wall time | 13.301 s on the shared development host |
-| Offline audio wall time | 6.014 s on the same host |
+| Pressure-proxy weight sum | 0.10671860045940376 |
+| First direct acoustic arrival | 1.8112968334585111 s |
+| Raw capture peak / listening gain | 0.00006857605 / 11957.526 |
+| Float PCM buffer | 2,304,000 bytes, owned by the example |
 
-These wall times are single offline observations while other build work was
-running. They are neither controlled benchmarks nor gameplay-frame budgets.
-The float capture separately occupies 2,304,000 bytes before WAV encoding.
-The final listening gain is 9823.657, the raw peak is 0.00008347197, and the
-pressure-weight sum is 0.10671860045940376. These arbitrary reference scales
-are not pascals, electrical-to-acoustic efficiency or comparable absolute
-loudness across independently normalized captures.
+The macro graph and pulse CSV are byte-identical to the first reference capture.
+The refined visual length never replaces physical distance. The pressure proxy
+retains fixed scales and is not pascals or calibrated acoustic efficiency.
 
-Canonical output SHA-256 values from this run:
+The final shared-host capture recorded generation 9.561 s, refinement 79.218 ms
+and offline audio 4.912 s. An earlier run of the same refinement measured
+1.006 ms while other work differed. This scheduling-sensitive spread is not a
+controlled benchmark or an engine/audio deadline claim. No RTX 3070 Ti or Windows
+measurement was performed.
+
+Deterministic output SHA-256 values for this source on this host:
 
 ```text
-channel.csv   2b8142fd0d5cdaea61481bf3325502dad4b75561fa41de2b08b6110466b7a016
-lightning.svg f80ccc56b09f264ddff9c522d41364f04f8a28f6e01afa4f6a46c0365d78d396
-pulse.csv     3e1bb10b52be9edafc2307d34cac0cfb58f111e30d7bd05e744f6f467e5b91cf
-thunder.wav   c5b14ae0f745b72296957ff6c3a81530b964e691ce9d032ca8b817738db1ea0f
+channel.csv         2b8142fd0d5cdaea61481bf3325502dad4b75561fa41de2b08b6110466b7a016
+refined_channel.csv 02f86e3bfbc9f81c3c218ca24b5418acbed408b6ffaad02a04515a7dcacb62aa
+pulse.csv           3e1bb10b52be9edafc2307d34cac0cfb58f111e30d7bd05e744f6f467e5b91cf
+lightning.svg       86afe408f69377168573477df260c3eaa2b65b873b6b3c2507a380ae35e9f344
+thunder.wav         7a2e9d0525191a1fbeb4acfcdcbe346afed3b748cb21c1be14a2700240d8d61d
 ```
 
-The report includes variable wall times, so it is not a deterministic capture
-hash. Floating-point solver and transcendental results are not promised
-bit-identical across architectures. Authoritative replay must retain accepted
-channel data rather than regenerate it independently on every client.
+Report wall times vary. Floating-point solvers/transcendentals are not promised
+bit-identical across architectures; accepted physical graph data remains the
+replay authority. CSVs are diagnostic exports, not a versioned network/save format.
 
-## Verification checkpoint
+## Verification
 
-Executed on Linux x86-64 with Rust 1.95.0. The development/test profiles kept
-the repository's optimisation settings; debug information and incremental
-compilation were disabled, with three build jobs. Temporary userspace ALSA and
-udev development files supplied the Linux link dependencies. An initial ALSA
-link failure was corrected in that local setup, without changing repository
-dependencies; a separate link-and-run check verified the correction.
+Linux x86-64, Rust 1.95.0; repository optimization profiles, three Cargo jobs,
+debug information and incremental compilation disabled. Existing local ALSA/udev
+development dependencies supplied Linux linking without repository changes.
 
-| Command or check | Final result |
+| Gate | Result |
 |---|---|
-| Complete `scripts/check.sh` | **Passed:** formatting, strict workspace Clippy, workspace tests and standalone default pack |
-| `cargo check -p lithium-app --locked` | **Passed** |
-| `cargo test -p lithium-atmosphere --all-targets --locked` | **Passed:** 42 tests, zero failed/ignored |
-| `cargo clippy -p lithium-atmosphere --all-targets --locked -- -D warnings` | **Passed** |
-| Workspace formatting and Clippy from `scripts/check.sh` | **Passed** |
-| `cargo test --workspace` from `scripts/check.sh` | **Passed:** 1,745 tests, zero failed, 87 ignored |
-| Standalone default-content-pack gate in `scripts/check.sh` | **Passed:** one selected test, zero failures |
-| `cargo build --release --locked` | **Passed** for the complete workspace |
-| Release `lightning_reference` example, seed 7 | **Passed:** graph, pulse, SVG, WAV and report produced |
-| Capture integrity | **Passed:** node/parent chronology, finite samples, PCM16 header/frame count, delayed first sample, completed tail and bounded peak |
-| Staged diff whitespace and new local documentation links | **Passed** |
+| `cargo test -p lithium-atmosphere --all-targets --locked` | Passed: 61 tests, zero failed/ignored |
+| Complete `scripts/check.sh` | Passed: formatting, strict Clippy, workspace tests and default pack |
+| Workspace tests inside that script | Passed: 1,760 tests, zero failed, 87 ignored |
+| Standalone default-content-pack gate | Passed: one selected test, zero failures |
+| Final strict workspace all-target Clippy | Passed with `-D warnings` after PCM24 review correction |
+| Final workspace formatting | Passed |
+| `cargo build --release --locked` | Passed |
+| Final release example | Passed; corrected PCM24 encoder used |
+| Capture validation | Passed: unchanged physical graph/pulse, finite ordered points, exact endpoints, valid PCM24, no clipping, delayed onset and completed tail |
+| Independent implementation/integration review | No remaining blockers; PCM scaling and derivative documentation corrections incorporated |
+| Staged whitespace / added local documentation links | Passed |
 
-The 42 atmosphere tests comprise 36 library tests, five transport integration
-tests and one example coupling regression. The workspace total includes the
-first 41; the example regression is additional coverage, not another 42 unique
-workspace cases. The standalone default pack load
-passed as a separate command; it is not added to the 1,745 workspace total.
+The 61 atmosphere tests are 39 library tests, 12 refinement tests, five transport
+tests and five example tests. Workspace `cargo test` includes the first 56; its
+count does not include the five example tests. The final all-target example and
+Clippy checks cover the small PCM export correction made while the unchanged
+library/workspace suite was running. The separate default-pack test is not
+added to the workspace total.
 
-Rust 1.95 Clippy required small expression/iteration/match-guard cleanups in nine
-existing files. They form a separate commit, retain existing assertions and
-selection rules, and introduce no lint allowances. In particular, restore's
-unloaded derived chunk still takes its original no-op path rather than falling
-through into downsampling. The full workspace suite covers those files.
+GPU/Metal suites, hardware audio playback, target-device performance and hosted
+CI were not run. No shader or active host adapter changed. Generated captures,
+scripts, logs and build products remain outside tracked repository files.
 
-GPU runtime suites, Metal translation, interactive Windows checks, playback on
-an audio device, calibrated sound pressure and RTX 3070 Ti performance were
-**not run**. No WGSL shader or production render/audio adapter was added in
-this slice. The 87 ignored tests remain ignored; they are not reported as
-passes. Hosted CI was not run for this feature branch.
+The close-out commit changes only this handoff and the general centimetre
+handoff. Executable source is the implementation commit linked above.
 
-The evidence-only close-out changes this handoff and the general centimetre
-handoff. Executable source is unchanged from the implementation commit linked
-above. All required current-slice gates passed; no source edits remain pending.
-The standalone capture package retains the successful test/build logs and
-source identity. Generated captures, logs and build products are not committed.
+## Ordered next actions
 
-## Next implementation: continuous channels and pulse-driven presentation
+1. **Add a bounded frame-exposure reference.** Integrate each pulse over the
+   real frame interval, use fixed physical macro-edge quadrature, then partition
+   emission by canonical measure across visual detail. Test total emission at
+   multiple frame rates and detail levels; visual midpoint sampling must not
+   change the physical source integration. Keep cloud scattering separate until
+   this oracle is established.
+2. **Improve physical trajectory fidelity in a separate growth revision.**
+   The 40 m, six-neighbour laboratory still has visible large-scale lattice bias.
+   Evaluate richer field-guided/off-grid candidates against bounded electrical
+   fixtures and acceptance criteria. Preserve accepted topology and explicit
+   convergence/resource outcomes; do not treat cosmetic jitter as solved physics.
+3. **Integrate the latest foundation and build a viewer adapter.** Reconcile
+   the separate Q12/viewer work, define integer-centimetre anchor subtraction,
+   pre-exposure, depth/volume ordering and history invalidation, then display the
+   pulse-driven channels in the viewer. Validate combined source before claiming
+   live voxel-engine integration.
+4. **Prepare production thunder on workers and audition it.** Exercise near,
+   distant, intracloud and multiple-return-pulse fixtures. Establish epoch mapping,
+   bounded cached kernels/propagation, active/retired plan caps and allocation-free
+   callbacks. Preserve causal timing, branch/source coherence and separate final
+   limiting. Add moving-listener and exact-centimetre material/occlusion adapters
+   with explicit unavailable/budget outcomes before claiming voxel acoustics.
+5. **Port bounded field work to GPU against the CPU oracle.** Begin with fixed
+   charge/boundaries and floating-conductor parity, explicit f32 tolerances and
+   working-set admission. Record stale-field/batched-growth approximations.
+   Vulkan ray queries serve later geometry visibility; they do not replace the
+   Poisson solve. Shader work requires GPU comparisons and Metal checks.
 
-1. **Add deterministic continuous channel refinement.** Keep the accepted
-   electrical graph and branch identity immutable. Refine each macro edge into
-   a bounded polyline, with shared junctions, endpoint preservation, a seeded
-   local basis and a defined relationship to the solved field. Expose arc
-   length and birth/arrival intervals without changing electrical or acoustic
-   identities. Test endpoint/junction continuity, cap rejection, prefix
-   stability, seed repeatability and refinement-independent event energy.
-   This directly addresses the visible lattice and detail limit of this slice.
-2. **Add a small frame-exposure reference and renderer adapter.** Integrate the
-   pulse over the actual frame interval and distribute emission along the
-   refined channel. Declare metre-to-centimetre anchor conversion, pre-exposure,
-   depth ordering, radiance/transmittance output and history invalidation.
-   Use the existing volume transport oracle before coupling flashes to clouds.
-3. **Port the field solve to bounded GPU compute against this oracle.** Begin
-   with fixed-charge/fixed-boundary and floating-conductor parity fixtures;
-   specify f32 residual/charge tolerances and memory accounting. Establish a
-   bounded 64-cubed working domain only after resource admission is implemented.
-   Keep sequential CPU growth as the reference; approximate GPU growth must
-   report stale-field/batched-step differences. Shader changes require GPU
-   comparisons and Metal translation checks. Vulkan ray queries are a later
-   geometry-visibility capability, not a shortcut for the Poisson solve.
-4. **Connect production thunder through a worker-built plan and host clock.**
-   Define the simulation/audio epoch mapping, listener rebasing, render-block
-   motion handling, queue admission, active/retired-plan limits, callback
-   allocation prohibition and reclamation. Separate source pressure from final
-   limiting. Add exact centimetre occlusion/material adapters with explicit
-   unavailable/budget outcomes before claiming voxel acoustics.
-
-Each step needs its own bounded work package and oracle. Do not combine all
-four into an unreviewable renderer/audio rewrite. Real Windows/RTX 3070 Ti
-measurements follow a working integrated path and exclusive measured runs.
-
-## Other integration boundaries
-
-- Explicit grid attachment targets in the laboratory are not world strikes.
-  Authoritative attachment must validate exact voxel surface, material,
-  snapshot revision and unavailable-data state through the command path.
-- The present floating field accepts authored charge; it does not evolve or
-  conserve meteorological charge reservoirs or resolve streamer physics.
-- Fine visual tessellation must reuse the acoustic plan. Electrical graph
-  subdivision needs a separate physical quadrature/coherence contract; only
-  splitting an identical coherent acoustic patch has an exact current test.
-- One plan's patch/byte cap is not a global event budget. Multiple overlapping,
-  queued and retired plans must be admitted and accounted for together.
-- CPU scalar references intentionally use f64. They are not GPU ABI layouts,
-  callback-safe preparation routines or a cross-platform networking format.
-
-## End-of-session obligations
-
-Keep this page and `docs/1cm-next-steps.md` current. Record actual commands and
-results, source identity, remaining changes and the next smallest acceptance
-slice. Preserve earlier centimetre evidence as historical evidence; do not
-relabel it as validation of new atmosphere or renderer source.
+Keep these as separate reviewable slices. Measure real Windows/RTX 3070 Ti and
+audio callback deadlines only after the relevant integrated path exists.

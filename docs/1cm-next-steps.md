@@ -7,32 +7,43 @@ later session can continue from the actual implementation boundary.
 
 ## Current workstream checkpoint
 
-Development on 13 December 2026 continues on the new
-`feat/atmosphere-lightning` branch, forked from
-`hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
-The implementation is [`2b14a48`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2b14a48cbb032f4b4bd7f7c6df6c23c02b706425).
-The first slice adds an independent atmosphere/lightning CPU reference crate
-and a reproducible graph/current/thunder laboratory. See the
-[atmosphere handoff](atmosphere-next-steps.md) for implemented behavior,
-executed verification and immediate next steps. The active application's
-rendering and audio have no atmosphere adapter yet.
+Development on 13 December 2026 continues on `feat/atmosphere-lightning`, forked
+from `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
+The latest implementation is [`cbdb381`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/cbdb3814297f500c917e9b551ab68c9bece802c7).
+It adds bounded continuous visual refinement with exact shared endpoints and
+stable detail, improves procedural thunder's audible spectral balance, and
+exports PCM24 plus macro/refined comparison geometry. Physical graph/pulse data
+and acoustic source identities remain independent of visual detail.
 
-Current verification: 42 atmosphere all-target tests and 1,745 workspace tests
-passed, with zero failures; 87 workspace tests remain ignored. The full release
-build and complete `scripts/check.sh` passed, including the separate default-pack
-load. This evidence-only close-out changes documentation; executable source is
-unchanged from the implementation commit. No current-slice source edits or
-required gates remain pending.
+See the [atmosphere handoff](atmosphere-next-steps.md) for numerical contracts,
+source identity, capture measurements, executed gates and ordered work packages.
+The active application's renderer and audio engine still have no atmosphere
+adapter. The coarse electrical laboratory retains its large-scale grid bias.
 
-A final fetch found that the separate foundation workstream has advanced to
-`72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5`, with bounded interactive-viewer
-code from `db461d7`. See its [viewer checkpoint](https://github.com/Officialy/Lithium-Voxel-Engine/blob/72f1fd1eeae70d8ffea5e0190edc30e2857cd7a5/docs/1cm-viewer-checkpoint.md)
-for current viewer evidence and next steps. Those newer changes are not merged
-into this atmosphere branch. Review/integrate them before a viewer-hosted
-atmosphere adapter and validate the combined source.
+Verification: 61 atmosphere all-target tests and 1,760 workspace tests passed,
+with zero failures; 87 workspace tests remain ignored. Complete `scripts/check.sh`
+and the full release build passed. Final example tests, strict workspace Clippy
+and formatting also cover the reviewed PCM24 encoder correction. No hardware
+playback, GPU/Metal suite, Windows/RTX performance or hosted CI was run for this
+slice. This close-out changes only the handoffs; executable source is the
+implementation commit linked above.
 
-The earlier viewer plan below is retained as history at the fork point.
-Its historical GPU evidence must not be used as evidence for atmosphere code.
+The separate foundation workstream was observed at
+`4052f749b444f2b678b0f78598599e56511326fc`, including Q12 surface reconstruction
+and native 64-bit Vulkan arithmetic after the earlier interactive viewer.
+Its [handoff at that revision](https://github.com/Officialy/Lithium-Voxel-Engine/blob/4052f749b444f2b678b0f78598599e56511326fc/docs/1cm-next-steps.md)
+records that work's evidence. Those changes have not been merged here; review
+and integrate them before a viewer-hosted atmosphere adapter, then validate the
+combined source. Do not treat its GPU evidence as validation of this branch.
+
+Immediate next actions are a bounded physical frame-exposure reference, a
+separate field-guided trajectory revision to address lattice bias, integration
+with the latest viewer, and worker/mixer budgets plus listening fixtures for
+production thunder. GPU field parity and exact voxel visibility remain later
+independent gates, as ordered in the atmosphere handoff.
+
+The earlier centimetre checkpoint below is retained as history at the fork
+point. Its historical GPU evidence does not validate the new atmosphere code.
 
 ## Previous centimetre checkpoint
 
