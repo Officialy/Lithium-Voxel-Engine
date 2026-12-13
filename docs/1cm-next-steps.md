@@ -4,109 +4,109 @@
 
 | Item | State |
 |---|---|
-| Development branch | `hard-fork/1cm-foundation` |
-| Implementation | [`3a9cfc2f5f221afa260f31f827cac87e29fda3d4`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/3a9cfc2f5f221afa260f31f827cac87e29fda3d4), tree `e67737f4fa97568aa84097b1100d8831fccb16f3`. Committed and pushed to [draft PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) |
-| Current contract | [Registry-checked materials](1cm-materials.md) over [Q12 surface positions](1cm-surface.md) |
-| Evidence | [Material checkpoint](1cm-material-checkpoint.md) and [hosted run 49154417383](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49154417383) |
-| Working tree | The checkpoint and handoff are the only documentation follow-up. No unrelated changes. Generated logs and PNGs stay ignored in `target/` |
-| Access | Git and PR access available. No merge, force-push or independent VoxelFluids changes |
+| Branch | `hard-fork/1cm-foundation` |
+| Pushed implementation | [779d95891b7eeff3e87e64a532318080b0cdef77](https://github.com/Officialy/Lithium-Voxel-Engine/commit/779d95891b7eeff3e87e64a532318080b0cdef77), tree `9d699f458365a19ee0e4f1c65e41e8bb015b3b05` |
+| Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
+| Evidence | [Lighting and recovery](1cm-lighting-checkpoint.md), [hosted run 49178396978](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49178396978) and [unlit baseline](1cm-unlit-viewer-checkpoint.md) |
+| Workspace | Documentation follow-up only. The handoff, both checkpoints and the range-control clarification are separate from the tested implementation. Generated captures and logs remain ignored. No independent VoxelFluids changes |
 
-## Current behavior
+## What works
 
-`CmMaterialPass` owns a reusable Q12 batch and surface pass. It checks
-an immutable table against the complete 32-byte registry key before
-changing bindings. A different upload invalidates the paired hit and
-point results even if its metadata matches. A same-window edit reuses
-packets and retraces. An appearance-only update reuses hits and points.
-A repeated clean resolve skips GPU work. Rejected tables leave the prior
-image and source usable. Resizing requires fresh packets, including a
-change of shape at constant pixel count. Shrinking keeps capacity.
+The [viewer](1cm-viewer.md) starts in diagnostic mode. Press **V** for
+registry-checked materials, **L** to switch directional light on or off
+and **P** to switch the palette. V remembers the lighting selection.
+A lighting change draws from the retained material color and status.
+The six directional gains use the actual signed entry faces. Initial
+and tied hits keep their unlit colors. Pending, exhausted and invalid
+results keep their diagnostic patterns. No extra image is allocated.
 
-The material shader reads the actual point and hit. Its unlit RGBA8
-image preserves alpha. R32Uint status retains every entry sign and
-distinguishes initial and tied hits, miss, pending, budget and errors.
-The [viewer](1cm-viewer.md) presents diagnostics. The main application
-still uses 16 cells per metre.
+Rejected resizes preserve the last accepted image. Repeated **[** presses
+can reduce the attempted range across several redraws. A rejected
+increase rolls back to the accepted range. An expose preserves retry
+state and restoring the original size clears it. The named Vulkan checker
+now validates two material tables as well as the exact Q12 geometry.
 
-## Build and reproduce
+## Reproduce
 
-Use `D:\Lithium-Build` for Cargo output on this machine. The repository
-and global Cargo configuration remain unchanged. Run from the repository
-root with an isolated CPU Vulkan driver for the preview. See the
-[Windows software driver setup](1cm-int64-checkpoint.md#windows-checks).
+Use a process-local Cargo output directory. Launch from the repository
+root with exclusive graphics access.
 
 ```powershell
 $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
-cargo run --locked --release -p lithium-render --example cm_material_preview -- target/cm-material.png
+cargo run --release --locked -p lithium-render --example cm_viewer
 ```
 
-In a separate shell with exclusive graphics access and no CPU driver
-overrides, the built binaries are available directly.
+WASD and E/Q move. Use arrows or left-click and mouse motion to look.
+Escape releases capture. `=` and `-` change FOV, brackets change range
+and R resets the camera. T toggles the 4 cm bar, M switches missing data,
+B switches the probe budget and F5 recreates the surface.
+
+For the physical check use a fresh shell with no software driver
+overrides. Check NVIDIA and Windows GPU engine activity first.
 
 ```powershell
-& 'D:\Lithium-Build\release\examples\cm_hardware_check.exe' 'NVIDIA GeForce RTX 3070 Ti'
-& 'D:\Lithium-Build\release\examples\cm_viewer.exe'
+$env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
+cargo run --locked --release -p lithium-render --example cm_hardware_check -- "NVIDIA GeForce RTX 3070 Ti"
 ```
 
-## Verification
+## Actual verification on `779d958`
 
-- Windows `cargo build --locked --release` and all six centimetre release
-  examples passed. Git Bash `scripts/check.sh` passed formatting, all-target
-  Clippy, 1,731 workspace tests with 0 failed and 94 ignored, then the
-  separate default-pack check.
-- `cargo test --locked -p lithium-render --lib cm_gpu::` passed 36 tests
-  and ignored 13 for explicit execution. `rustc --edition=2024 --test
-  scripts/cm_foundation.rs` with its test executable passed all 61 tests.
-  The first Metal check caught a reserved shader name. The corrected
-  `python scripts/metal_check.py` passed all 59 checks.
-- Windows CPU Vulkan on SwiftShader used the fallback. All 13 query suites and 3 viewer suites passed.
-  The new release preview checked 76,800 hit and point pairs against
-  the CPU and 153,600 unlit color/status pairs across two appearances.
-  The three earlier PNG hashes matched their original values.
-- Hosted CI passed on `3a9cfc2`. The two completed job logs confirm the
-  full SHA. Linux recorded 1,733 passed, 0 failed and 94 ignored, then
-  passed the pack check. Standalone passed 61 tests. CPU llvmpipe passed
-  13 baseline suites, 4 required native repeats and 3 viewer suites.
-  Both material tests and the preview reported native Int64 enabled.
-  All four capture hashes matched Windows. All 59 Metal checks passed.
-- The hardware binary correctly rejected the CPU-only ICD. The RTX 3070 Ti
-  remained in use. Windows GPU counters showed active NVIDIA Broadcast
-  work even during low aggregate utilization. No hardware run occurred.
+- The Windows release workspace and six centimetre examples built.
+  Git Bash `scripts/check.sh` on the verified LF archive passed
+  formatting, all-target Clippy, 1,735 Windows workspace tests with
+  0 failed and 98 ignored, and the separate default-pack check.
+- `cargo test --locked -p lithium-render --example cm_viewer` passed
+  18 host tests. The `--lib cm_gpu::` filter passed 36. The standalone
+  foundation executable built by `rustc --edition=2024 --test
+  scripts/cm_foundation.rs` passed 61. `python scripts/metal_check.py`
+  passed 59 translation and pattern checks.
+- SwiftShader on Windows used the compatibility arithmetic. The ignored
+  example and `cm_gpu::gpu_tests` runs with `--test-threads=1` passed
+  six viewer and 14 query suites. Four preview hashes matched their
+  previous values. The discrete CLI rejected the CPU-only loader.
+- The native CPU Vulkan fixture passed in WSL with 4,941 exact queries
+  and points, 5,256 wide component products and 9,882 color/status pairs.
+- Both hosted jobs passed on `779d958`. Linux recorded 1,737 passed,
+  0 failed and 98 ignored. The 61 standalone tests, pack check, 59 Metal
+  checks, 14 baseline query suites, six viewer suites, seven required
+  native Int64 cases and four capture hashes passed.
+- The WSL release viewer passed the isolated X11 window check
+  with 42 captures and native shader Int64 on CPU Vulkan.
+- The separate release `measure_serial_camera_updates` diagnostic sample
+  on WSL llvmpipe recorded 35.46 ms mean and 41.15 ms p99 under host
+  load. No physical-device or directional-mode timing is inferred.
+- The guarded RTX 3070 Ti check recorded 205 samples without exclusive
+  access. Separate checks also showed concurrent 3D and video workloads.
+  Hardware execution is pending. No competing process was stopped.
 
-See the [execution checkpoint](1cm-material-checkpoint.md) for commands,
-hashes, drivers and verification limits. The [previous checkpoint](1cm-int64-checkpoint.md)
-records the original native arithmetic evidence.
+See the [execution checkpoint](1cm-lighting-checkpoint.md) for commands,
+exact job links, capture hashes and environment limits.
 
-## Ordered next actions and acceptance
+## Next actions and acceptance
 
-1. **Verify the RTX 3070 Ti during an exclusive window.** Check both
-   NVIDIA and Windows GPU engine activity. Run the release hardware
-   check above. Record the adapter name, Vulkan backend, driver, enabled
-   `SHADER_INT64`, storage and dispatch limits, exact 4,941-result
-   agreement and a nonzero count of products exceeding 32 bits. Capture
-   the output against this implementation SHA. Keep that evidence separate
-   from software parity and any later timing run.
-2. **Offer the unlit material image in the interactive viewer.** Keep the
-   existing diagnostic mode as the default. Add a bounded mode switch and
-   use the checked fixture registry. Preserve visible pending, budget and
-   invalid diagnostics by reading the independent status channel. Keep the
-   material pass optional and avoid tracing twice for one active view.
-3. **Verify the viewer transition.** Compare each presented pixel in both
-   modes against the corresponding offscreen output. Prove appearance-only
-   updates preserve hits and points, a rejected table leaves the last
-   usable frame visible and an edit retraces the retained packets. Exercise
-   growth, shrink, same-area reshapes, capture release, focus loss, reset,
-   minimize/restore and F5. Verify both UNORM and sRGB presentation,
-   native and fallback software parity and all four capture hashes.
-   Repeat the local, standalone, Metal and hosted gates on the exact source.
-4. **Keep renderer migration separate.** Retain the original Q12 directions
-   and entry signs when designing lighting. Complete the
-   [R0 baseline](1cm-fork-preparation.md) before any runtime density change.
+1. **Record native RTX correctness during an exclusive interval.** Use
+   the release command above. Capture the exact source revision, adapter,
+   Vulkan backend, driver, enabled `SHADER_INT64`, storage and dispatch
+   limits. Require 4,941 exact results and points, nonzero wide products
+   and 9,882 color/status pairs with unchanged geometry. Keep software
+   and physical results separate.
+2. **Exercise the native Windows viewer.** Check controls, focus,
+   cursor release, rejected range recovery, V/L/P, F5, minimize/restore
+   and DPI changes where available. Capture diagnostic, unlit and
+   shaded images from the same pose. Require stable silhouettes and
+   unchanged unresolved overlays. A light-only draw must reuse the
+   retained image. Record the surface format and scale factors.
+3. **Prepare the [R4 benchmark fixtures](project-bible/validation/15-benchmark.md).**
+   Start with B05, which fits one 5.12 m region. Require deterministic
+   checkerboard and random-material queries, CPU parity, bounded
+   admission and explicit memory accounting. Keep B01 and B03 open
+   until their larger scenes can be represented faithfully. Record
+   correctness captures separately from release timings.
 
-No material design decision is blocking the next slice. Mixed-monitor
-DPI, forced driver loss, Apple execution and hardware performance remain
-open. Shared lighting, temporal history, streaming, persistence and the
-main game's scale migration are outside this checkpoint.
+Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
+runtime density change. The application still uses 16 cells per metre.
+Apple runtime behavior, forced driver loss and mixed-monitor transitions
+remain unverified. No user design decision is required for these checks.
 
 ## End-of-session record
 

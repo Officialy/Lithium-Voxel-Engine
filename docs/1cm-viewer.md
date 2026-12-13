@@ -49,8 +49,10 @@ the excluded endpoint may touch the boundary. A proposal can fail even
 when the corner rays fit. A rejected proposal releases held input,
 reports the error in the title and console, and presents the previous
 image, stretched to the current surface if necessary. If a resize makes
-the rays too long, press **[** repeatedly. Each press shortens the last
-attempt by 50 cm. The title shows the rejected range. Exposing the window
+the rays too long, press **[** repeatedly. Each press shortens the smaller
+of the selected range and the failed resize range by 50 cm, down to 60 cm.
+A rejected range increase rolls back even when submitted with a resize.
+The title shows the rejected range. Exposing the window
 keeps the retained image without retrying the resize. Restore the old
 dimensions or press **R** to cancel the retry. The viewer never clips
 an individual ray.
