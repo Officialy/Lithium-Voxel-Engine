@@ -2993,6 +2993,15 @@ encoder; `record_uploaded` reuses an already supplied prefix, for example
 after a same-window geometry update. `Q12TraceReceipt` retains the upload
 identity and metadata, but is not a GPU completion signal.
 
+For [window-local surface points](../1cm-surface.md), create
+`CmSurfacePass::new(device, &batch)` and record through its
+`write_and_record` or `record_uploaded` method. Each includes the trace.
+Bind `points_buffer()` for the active prefix in the next GPU pass. Use
+the returned receipt's window and registry to interpret the data. Preserve
+initial and tied faces and branch on status before consuming a point.
+Call `rebind` after a count change, batch switch or growth. The interactive
+viewer uses the diagnostic-only path.
+
 `CmDiagnostic::new` binds the hit buffer, dimensions, an explicit
 `DiagnosticPalette` and a logical pixel allowance. Its `record` method
 converts a complete active image into RGBA8 and R32Uint status/face

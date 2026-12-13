@@ -179,9 +179,15 @@ outcomes without inventing a geometry normal. Fixed-size recording has no
 application-owned allocation, readback or completion wait; palette and
 texture replacement are explicit. Callers track camera, snapshot and
 palette invalidation. This remains separate from the application's frame
-loop, persistence and collision-material policy. Target-device performance
-and a shared surface-position contract for legacy lighting remain later
-integration gates.
+loop, persistence and collision-material policy.
+
+The optional [surface pass](docs/1cm-surface.md) pairs each trace with
+its actual Q12 packets to reconstruct window-local points. Each axis is
+within half a tick of the rational intersection. Exact cell ownership and
+time remain in `CmHit`. A point's material belongs to the registry of the
+recorded upload. The frame preview validates these records separately
+from the diagnostic image. Lighting, material translation and hardware
+performance remain open integration gates.
 See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
 and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
 [perspective numerical contract](docs/1cm-perspective.md) and

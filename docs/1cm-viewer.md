@@ -103,8 +103,8 @@ pending, budget, invalid-ray and invalid-snapshot distinctions.
   old resources held by queued submissions are additional.
 - This is an isolated fixture viewer. The main application remains at
   16 cells per metre. Legacy lighting reconstructs different directions.
-  Shared surface positions, material mapping, streaming and persistence
-  remain separate work.
+  The [surface pass](1cm-surface.md) runs separately in the frame preview.
+  Material mapping, streaming and persistence remain separate work.
 
 ## Verification
 

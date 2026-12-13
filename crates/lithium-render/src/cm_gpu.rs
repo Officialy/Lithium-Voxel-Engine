@@ -12,6 +12,8 @@ mod dispatch;
 mod layout;
 mod q12;
 mod snapshot;
+mod surface;
+mod surface_point;
 
 #[cfg(test)]
 mod batch_tests;
@@ -35,6 +37,8 @@ pub use dispatch::SnapshotGpu;
 pub use layout::{CmHit, CmRay, CmStatus};
 pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
 pub use snapshot::PackedSnapshot;
+pub use surface::{CmSurfacePass, surface_shader_source};
+pub use surface_point::{CmSurfaceKind, CmSurfacePoint, surface_point};
 
 /// V1 buffer marker; twin of `CM_GPU_MAGIC` in `cm_snapshot.wgsl`.
 pub const SNAPSHOT_MAGIC: u32 = 0x434d_3634;
@@ -76,6 +80,9 @@ pub enum CmGpuError {
     /// A new buffer, larger active range, or changed window needs fresh packets.
     #[error("centimetre GPU batch has no uploaded packets for its active range and window")]
     BatchUninitialized,
+    /// Query storage or its active range changed since the point pass was bound.
+    #[error("rebind the centimetre surface pass to the current Q12 batch and active count")]
+    SurfaceBinding,
     /// A storage buffer or dispatch would exceed an actual device limit.
     #[error("centimetre GPU batch exceeds device limits: {0}")]
     DeviceLimit(&'static str),

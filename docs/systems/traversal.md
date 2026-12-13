@@ -55,6 +55,15 @@ Callers explicitly invalidate packets, tracing and display conversion when
 their respective inputs change, and rebind diagnostics after batch growth.
 See [the reusable GPU frame contract](../1cm-gpu-frame.md).
 
+The frame preview also requests [surface positions](../1cm-surface.md).
+`CmSurfacePass` records the existing trace once, then dispatches
+`ceil(N/64)` workgroups over the same N packets and hits. Each active
+record writes 32 bytes. Storage adds 32 bytes per reserved slot. Each
+hit takes three base-512 steps to round the displacement vector. CPU
+recording checks buffer identity and count in constant time, with no
+extra packet upload, mapping or wait. Callers that omit this pass retain
+the original query and image budgets.
+
 The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
 segments on the CPU when packet inputs change. A full update uploads 48
 bytes per pixel, traces one ray per pixel, converts the hits and presents

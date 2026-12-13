@@ -53,6 +53,13 @@ is silently converted into a unique unit geometry normal. The display
 mapping is independent of exact cell ownership and rational time; see
 [the GPU frame contract](../1cm-gpu-frame.md).
 
+The optional [surface pass](../1cm-surface.md) adds signed travel rounded
+to the nearest tick to the integer local start. For each displacement
+component `d` and hit time `n/k`, the rounded travel `s` satisfies
+`2 * abs(s*k - d*n) <= k`. At equality the residual has the sign of
+`d`. On a crossed plane the residual is exactly zero. Rounding another
+axis onto a plane does not add a face or change the hit cell.
+
 The [viewer](../1cm-viewer.md) stores local signed ticks `t`. The split
 origin is `anchor_cm + t.div_euclid(4096)` and `t.rem_euclid(4096)/4096`
 per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and

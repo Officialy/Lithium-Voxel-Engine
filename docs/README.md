@@ -43,3 +43,5 @@ the next session's concrete tasks live in
 
 Run the [interactive centimetre viewer](1cm-viewer.md) to explore the
 checked fixture, edit a bar, and inspect missing-data and budget states.
+The [surface-position contract](1cm-surface.md) covers the optional
+point output and the exact checks performed by the frame preview.

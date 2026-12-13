@@ -18,6 +18,8 @@ mod corruption;
 mod frame;
 #[path = "gpu_tests/q12.rs"]
 mod q12;
+#[path = "gpu_tests/surface.rs"]
+mod surface;
 
 struct Software {
     device: wgpu::Device,
@@ -52,8 +54,12 @@ fn software() -> Software {
 }
 
 fn world() -> TreeWorld {
+    world_with_registry(RegistryKey([0x51; 32]))
+}
+
+fn world_with_registry(registry: RegistryKey) -> TreeWorld {
     TreeWorld::new(
-        RegistryKey([0x51; 32]),
+        registry,
         TreeLimits {
             leaf_bytes: 16 << 20,
             leaf_entries: 65_536,

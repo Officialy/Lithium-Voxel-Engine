@@ -135,6 +135,11 @@ impl Q12Batch {
         &self.hits
     }
 
+    // Keep the writable packet buffer inside the trace/point recording API.
+    pub(super) fn rays_buffer(&self) -> &wgpu::Buffer {
+        &self.rays
+    }
+
     /// Change the exact binding range without replacing either buffer.
     /// The same count is a no-op; rejection leaves the previous state intact.
     /// A smaller range can reuse the prefix of the last uploaded packets.
