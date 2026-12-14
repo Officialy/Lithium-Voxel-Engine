@@ -167,6 +167,9 @@ For capacity `C` and image pixels `N`, one view owns `96C + 8N + 1024`
 logical GPU bytes in query buffers, output texels and palette, plus its
 shared immutable snapshot and pipeline/driver overhead. No ordinary frame
 needs the synchronous helper's additional `48N` GPU readback buffer.
+The optional [surface pass](1cm-surface.md) adds `32C` bytes per view
+and consumes the same packets and hits. The viewer adds this storage on
+first use of [unlit materials](1cm-materials.md).
 The hit buffer has `COPY_SRC` usage so an explicit capture can append a
 copy. Queue upload staging, alignment, old resources retained by queued
 commands, host packets and capture allocations are additional.
@@ -183,8 +186,9 @@ The example retains two host packet vectors and reuses their allocations.
 and base as the earlier captures. It records three changing pairs of
 320×240 perspective views into reused buffers/textures, composes the
 two images with a GPU texture copy, and waits only for explicit final
-capture. It compares every captured hit to the exact CPU ray and every
-color/status pixel to the host mapping, then writes the GPU-produced PNG.
+capture. It compares every captured hit to the exact CPU ray, every
+surface record to the signed integer reference and each color/status
+pixel to the host mapping, then writes the GPU-produced PNG.
 
 ```sh
 cargo test --locked -p lithium-render cm_gpu::
@@ -203,9 +207,10 @@ without using a hardware GPU. It does not establish RTX/Metal performance.
 The Metal check validates translation and known generated-source hazards;
 it does not execute an Apple GPU driver.
 
-The GPU image is available for a future presentation pass, but this slice
-does not add interactive window controls, a legacy G-buffer adapter,
+The [interactive viewer](1cm-viewer.md) now consumes this image in a
+separate example. The query and image passes remain independent of the
+window. Open integration work includes a legacy G-buffer adapter,
 lighting, temporal history, streaming, an implicit metre-camera origin
-conversion, or the main application's centimetre migration. The shared
-ray-direction/surface-position and registry/material contracts described
-in the frame audit remain prerequisites for using legacy lighting.
+conversion, or the main application's centimetre migration. Lighting
+consumers would need to use the emitted points and a material mapping
+validated against the retained registry.

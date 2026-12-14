@@ -239,6 +239,7 @@ minus sign are accepted as written.
 | `--audio-seconds S` | 10 | Length of `--audio-render` and `--audio-report`, 0.1 to 600 |
 | `--audio-report` | off | Offscreen: print what the sound engine hears at the camera after `--audio-seconds` (no GPU, no device) |
 | `--audio-samples on\|off` | on | Play the content pack's sample sets if it has any, or only the procedural voices (A/B) |
+| `--thunder-demo [SEED]` | off (seed 7 when selected) | Prepare one field-grown procedural thunder event on the engine work pool and install its dedicated voice. Camera motion steers its direction, distance gain and filtering. Works with `--audio-render`; the centimetre voxel/material and GPU flash laboratories are separate examples |
 
 **`lithium gen-stats`**: generate every window around the origin (or
 `--at`) synchronously and print per-level chunk, brick and memory counts.

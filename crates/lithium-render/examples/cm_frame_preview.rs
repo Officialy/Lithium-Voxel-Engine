@@ -1,6 +1,6 @@
 //! Reused Q12 tracing, GPU diagnostic conversion and GPU image composition.
 //! Three two-view frames are submitted without CPU completion waits. Only
-//! the final explicit capture reads back; every final hit and color/status
+//! the final explicit capture reads back. Every final hit, point and color/status
 //! pixel is validated before writing a PNG. Requires CPU software Vulkan.
 
 #[path = "support/cm_capture.rs"]
@@ -18,8 +18,8 @@ use lithium_core::cm_tree::{ExportLimits, ExportWindow, TreeSnapshot};
 use lithium_core::work::Priority;
 use lithium_render::cm_camera::PerspectiveQ12;
 use lithium_render::cm_gpu::{
-    CmDiagnostic, CmRayQ12, CmStatus, DiagnosticPalette, PackedSnapshot, Q12Batch, Q12TraceReceipt,
-    SnapshotGpu, diagnostic_pixel,
+    CmDiagnostic, CmRayQ12, CmStatus, CmSurfacePass, CmSurfacePoint, DiagnosticPalette,
+    PackedSnapshot, Q12Batch, Q12TraceReceipt, SnapshotGpu, diagnostic_pixel, surface_point,
 };
 use lithium_render::readback::{read_texture_rgba8, read_texture_u32, write_png};
 use rayon::prelude::*;
@@ -38,6 +38,7 @@ struct View {
     camera: PerspectiveQ12,
     packets: Vec<CmRayQ12>,
     batch: Q12Batch,
+    surface: CmSurfacePass,
     diagnostic: CmDiagnostic,
     receipt: Option<Q12TraceReceipt>,
 }
@@ -52,6 +53,7 @@ impl View {
         let (cell, fraction) = VIEWS[index];
         let camera = camera(upload.window(), cell, fraction, SIZE, RANGE_CM)?;
         let batch = Q12Batch::new(device, upload, COUNT, COUNT)?;
+        let surface = CmSurfacePass::new(device, &batch)?;
         let diagnostic = CmDiagnostic::new(
             device,
             batch.hits_buffer(),
@@ -64,6 +66,7 @@ impl View {
             camera,
             packets: Vec::with_capacity(COUNT),
             batch,
+            surface,
             diagnostic,
             receipt: None,
         })
@@ -83,7 +86,11 @@ impl View {
     }
 
     fn record(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder) -> Result<()> {
-        self.receipt = Some(self.batch.write_and_record(queue, encoder, &self.packets)?);
+        self.receipt =
+            Some(
+                self.surface
+                    .write_and_record(&mut self.batch, queue, encoder, &self.packets)?,
+            );
         self.diagnostic.record(encoder, self.batch.active_count())?;
         Ok(())
     }
@@ -105,6 +112,12 @@ impl View {
             return Err("capture receipt does not describe the retained snapshot".into());
         }
         let hits = cm_capture::hits(device, queue, self.batch.hits_buffer(), COUNT)?;
+        let points = cm_capture::records::<CmSurfacePoint>(
+            device,
+            queue,
+            self.surface.points_buffer(),
+            COUNT,
+        )?;
         let window = receipt.window();
         let checked: std::result::Result<(), String> =
             lithium_core::work::engine().install(Priority::Background, || {
@@ -131,6 +144,13 @@ impl View {
         let mut max_probes = 0;
         for (index, &hit) in hits.iter().enumerate() {
             let pixel = UVec2::new(index as u32 % SIZE.x, index as u32 / SIZE.x);
+            if points[index].status != hit.status
+                || points[index] != surface_point(self.packets[index], hit)
+            {
+                return Err(
+                    format!("GPU surface position or metadata mismatch at {pixel:?}").into(),
+                );
+            }
             let expected = diagnostic_pixel(hit, pixel, palette);
             if rgba[index * 4..index * 4 + 4] != expected.rgba
                 || status[index] != expected.status_flags
@@ -197,7 +217,11 @@ fn main() -> Result<()> {
         },
     )?;
     let packed = PackedSnapshot::new(&export, 16 << 20)?;
-    let (device, queue) = software_device()?;
+    let (device, queue) = software_device(wgpu::Features::SHADER_INT64)?;
+    eprintln!(
+        "Q12 surface SHADER_INT64 enabled: {}",
+        device.features().contains(wgpu::Features::SHADER_INT64)
+    );
     let upload = SnapshotGpu::new(&device, &packed)?;
     let palette = palette();
     let mut views = [
@@ -207,6 +231,9 @@ fn main() -> Result<()> {
     let original_buffers = views
         .each_ref()
         .map(|view| view.batch.hits_buffer().clone());
+    let original_points = views
+        .each_ref()
+        .map(|view| view.surface.points_buffer().clone());
     let original_textures = views
         .each_ref()
         .map(|view| view.diagnostic.color_texture().clone());
@@ -261,6 +288,7 @@ fn main() -> Result<()> {
     // submit no additional trace/conversion work. Capture is requested below.
     for (index, view) in views.iter().enumerate() {
         if view.batch.hits_buffer() != &original_buffers[index]
+            || view.surface.points_buffer() != &original_points[index]
             || view.diagnostic.color_texture() != &original_textures[index]
             || view.packets.as_ptr() != original_packets[index]
         {
@@ -281,7 +309,7 @@ fn main() -> Result<()> {
     }
     write_png(&path, output_size, &composed)?;
     eprintln!(
-        "Saved {}x{} GPU-generated diagnostic preview to {}; 3 two-view submissions, stable owned resources, no ordinary-frame readback; final {} hits/colors/status words validated",
+        "Saved {}x{} GPU-generated diagnostic preview to {}. Three two-view submissions reused storage without ordinary-frame readback. Validated {} final hits, surface records, colors and status words.",
         output_size.x,
         output_size.y,
         path.display(),

@@ -2,11 +2,11 @@
 //! the audio thread (`docs/systems/audio.md` "Voices").
 //!
 //! A [`Voice`] renders stereo frames into a buffer the mixer hands it; it
-//! never allocates and never blocks. The main thread steers it through
-//! [`VoiceControls`], a fixed set of atomics (no locks, no queues): the
-//! level and four voice parameters, plus a trigger counter for one-shot
-//! event voices. Values are smoothed inside the voice, so a parameter
-//! written once per frame never clicks.
+//! never allocates and never blocks. Most voices are steered through
+//! [`VoiceControls`], a fixed set of scalar atomics and a trigger counter.
+//! Prepared thunder instead uses [`crate::thunder::ThunderControl`] to transfer
+//! bounded source owners and retire them outside the callback. Scalar parameter
+//! values are smoothed inside voices to keep frame-rate changes continuous.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};

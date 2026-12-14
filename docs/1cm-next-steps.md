@@ -5,6 +5,15 @@ chat response should state the next concrete steps and point to this page.
 Record completed work and its evidence before listing the next task, so a
 later session can continue from the actual implementation boundary.
 
+## Foundation integration in progress · 14 December 2026
+
+The feature branch is incorporating `hard-fork/1cm-foundation` at
+`bc6484e91e42affb014bd30774aae85882ab657d`, including the material viewer,
+optional native shader Int64 surface reconstruction and bounded B05 fixtures.
+The [imported foundation handoff](1cm-foundation-imported-handoff.md) preserves
+that workstream’s source-specific evidence. Combined validation is pending;
+the historical checkpoints below are not validation of this merged source.
+
 ## Current workstream checkpoint
 
 Development on 13 December 2026 continues on `feat/atmosphere-lightning`, forked

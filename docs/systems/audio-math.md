@@ -425,3 +425,27 @@ the cutoff is also scaled by $1 - 0.5\,\delta\,\omega$.
 
 [audio.md](audio.md); [wind-math.md](wind-math.md) for $N_g$ and the
 field; [water-math.md](water-math.md) for flux and foam.
+
+## 12. Prepared thunder, movement and exact material paths
+
+The dedicated thunder voice applies the existing exact integer simulation/device
+epoch and deterministic source mixing described in
+[atmosphere-math.md](atmosphere-math.md#integer-epoch-mixing-order-and-retained-completion).
+Its [moving and material-path equations](atmosphere-math.md#transferable-engine-ownership-and-moving-presentation)
+are separate from the ordinary ambience attenuation above: source pressure uses
+`min(1,d0/d)`, a complete per-material path integral and equal-power stereo.
+The outer Kira track must not apply another panner or low-pass.
+
+`OwnedThunderEvent` fixed-listener rendering retains the borrowed reference's
+arithmetic at all four supported device rates. Moving state uses the same dry
+PCM, finite one-pole state and frame-addressed ramps. It preserves an active
+source's arrival and cursor; pending arrivals may change. Owner budgeting is
+independent of waveform math: unpublished, queued, active and completed payloads
+remain charged until control-side release. Callback chunking preserves absolute
+frame addresses and deterministic addition order.
+
+Regression tests cover actual Kira output, asynchronous ownership transfer,
+queue pressure, rate/reset handshakes, unsupported-rate muting, complete
+retirement, allocation and deallocation guards, material-thickness attenuation,
+exact signed Q12 coordinates and explicit unknown/budget outcomes. These prove
+the stated algorithms and lifecycle, not physical acoustic calibration.

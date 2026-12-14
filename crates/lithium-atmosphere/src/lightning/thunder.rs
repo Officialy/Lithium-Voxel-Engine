@@ -11,6 +11,7 @@ use std::mem::size_of;
 use thiserror::Error;
 
 pub mod mapping;
+pub mod motion;
 pub mod playback;
 pub mod prepared;
 mod source;

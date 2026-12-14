@@ -521,6 +521,91 @@ No owner moves or drops in rendering. A debug allocator guard verifies both
 allocation and deallocation through borrowed/filtered completion and errors.
 The model does not establish a cross-thread publication or device-reset protocol.
 
+### Transferable engine ownership and moving presentation
+
+The borrowed timeline above remains a reference. The engine voice adds a
+separate bounded owner protocol. An admission reserves an event ID, slot and
+byte charge before publication. That reservation survives queued, active and
+retired states until the control endpoint acknowledges completion. The callback
+moves an owner only into its preallocated slots or retirement ring. It performs
+no last-reference decrement or PCM deallocation during rendering. Canonical
+mix order remains ascending event ID and original component order.
+
+The worker computes a motion target from the event's dry source descriptors,
+explicit listener and complete material transfer. For distance `d`, reference
+radius `d0`, normalized right vector `r` and source direction `n`, pressure gain
+is `g = source_gain * min(1,d0/d) * material_pressure_gain`; pan is `p=dot(n,r)`
+(clamped to ±1), with stereo gains `g*sqrt((1-p)/2)` and `g*sqrt((1+p)/2)`.
+Arrival uses the same upward frame quantization as fixed-listener playback.
+
+A callback update ramps each stereo gain and one-pole coefficient linearly from
+its value at the update frame to its new value, over the admitted integer frame
+count. The filter recurrence is `y[n]=(1-a[n])*x[n]+a[n]*y[n-1]`, with
+`a=exp(-2*pi*fc/F)`. Coefficients remain finite in `[0,1)`. Each active component
+keeps its source arrival/cursor; updates do not seek an already playing sample.
+A pending arrival may change, and a newly past arrival skips its elapsed prefix
+with a bounded fade. The 50 ms tail is at least 25 time constants at the 80 Hz
+minimum cutoff. There is no Doppler resampling in this tier.
+
+### Complete material-path transfer
+
+`TreeSnapshot::material_path` uses exact crossing comparisons to select each
+half-open uniform block or finest-cell interval. Physical lengths are measured
+in binary64 and accumulated in `lengths_m[material]`. A complete path requires
+known geometry throughout; partial sums from missing/budget results are not
+returned as a complete acoustic result. Uniform solid cubes can be skipped
+because their entire interval has one material, just like uniform air cubes.
+
+For material `m`, path length `l_m` and authored pressure transmission `T_m,b`
+through one metre, the band transfer is:
+
+\[
+T_b=\exp\left(\sum_m l_m\log T_{m,b}\right).
+\]
+
+Zero transmission gives complete attenuation in that band. The current callback
+uses `T_low` as broadband gain and fits one pole to high/low amplitude ratio
+`r=T_high/T_low` at 4 kHz. For `0<r<1`,
+`fc=4000/sqrt(1/r^2-1)`, clamped to the supported cutoff interval; ratio one
+means no material filter. Air/distance and material cutoffs combine by taking
+the smaller cutoff. The mid band remains diagnostic metadata, not a third
+callback filter. This is an authored direct-path approximation.
+
+Endpoint conversion first rounds local metres to nearest Q12 centimetre ticks,
+then adds the integer world anchor. Maximum rounding error per axis is half a
+Q12 tick, about 1.22 micrometres. The exact ray's ownership is defined by these
+represented endpoints. Full registry, scene, snapshot and profile identity must
+travel with a result and invalidate any cache when changed.
+
+### GPU frame exposure
+
+The visual adapter caches physical edge arclength at its midpoint and rerooted
+outward branch-current share. For frame interval `[t0,t1)` and pulse `p`, the
+edge exposure is the MTLE integral of squared current on that interval divided
+by an authored positive exposure scale. Integer pulse onset is subtracted before
+conversion to seconds. Pulse contributions add independently; their overlapping
+current cross terms are omitted. The visual integral samples the physical edge
+midpoint and must not be confused with the mapper's analytic spatial integral.
+
+Refined segment lengths never determine that electrical exposure. The analytic
+channel composite compares its closest visible segment position to exact voxel
+hit depth; the underlying Q12 trace remains the geometry authority. A separate
+unshadowed surface-light proxy uses signed entry faces and an authored scale.
+Neither exposure scale nor RGB values are calibrated emitted power. Pending,
+exhausted and invalid pixels preserve the base RGBA and status/face output.
+
+### Reused electrical stencil targets
+
+The weighted-Jacobi arithmetic and residual from sections 2–3 are unchanged.
+The residual pass stores each free-node target in the existing scratch vector.
+The next sweep uses that target for the relaxation, overwrites fixed/floating
+entries, applies the floating constraint and swaps buffers. Its subsequent
+residual pass refreshes all targets. A new solve always starts with a residual
+pass, so a charge or boundary edit cannot reuse a stale target. The optimization
+removes a duplicate stencil evaluation without an extra vector or reordered
+floating-point additions. The R06 release comparison checks full graph/source
+CSVs, PCM bytes and non-timing diagnostics across three seeds.
+
 ### Common reference bounds
 
 Field dimensions, cell products, scale factors and finite values are checked

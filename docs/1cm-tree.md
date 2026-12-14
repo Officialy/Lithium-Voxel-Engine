@@ -30,9 +30,10 @@ transactions against three dense 8,640-cell fixtures, including negative,
 every insufficient work allowance for an atomic partial multi-region fill.
 Seven export regression tests additionally cover deterministic root/child
 ordering, nonzero defaults, codec-byte preservation, snapshot metadata after
-source drop, exact/insufficient budgets and global window bounds. The tree
-modules now have nineteen tests. Next: durable snapshots, procedural/overlay
-semantics and measured traversal/memory tradeoffs.
+source drop, exact/insufficient budgets and global window bounds. Three generation tests additionally check callback order, admission,
+snapshot isolation, reuse, uniform collapse and rollback. The tree modules
+now have 22 tests. Durable snapshots, procedural overlays and measured
+traversal and memory tradeoffs remain open.
 Runtime integration still requires the target baseline and relevant gates.
 
 ## Bounded snapshot export
@@ -46,6 +47,29 @@ semantics are preserved. Partial world-edge regions are rejected by this
 window API. Exported records are neutral CPU data; `lithium_render::cm_gpu`
 packs the separate V1 GPU representation. See [the complete export and GPU
 contract](1cm-gpu-snapshot.md).
+
+## Whole-region generation
+
+`TreeWorld::generate_region` builds one complete root. It visits 266,305
+nodes in depth-first order, taking x first at each 4³ subdivision.
+For each of the 262,144 leaf minima, the callback returns one 8³ block
+of material IDs in `x + 8*y + 64*z` order. Minima are relative to the
+region and measured in centimetres. As with a uniform fill, a partial
+world-edge region can contain inaccessible cells.
+
+A revision conflict, lack of directory space or fewer than
+`REGION_GENERATION_WORK` visits prevents generation before the first
+callback. This allowance bounds calls, while the provider controls the
+work per call. Mixed leaves are interned, uniform subtrees collapse,
+and unchanged children retain their allocation. An existing identical
+root keeps its revision. Generating all air for an absent key publishes
+a known root. The old and staged roots both count against live budgets.
+On allocation refusal the staged tree drops and the directory stays
+unchanged. Callback side effects cannot be rolled back. There is no
+per-cell edit list and the point transaction cap does not apply.
+
+The [B05 example](1cm-b05.md) generates two complete region fixtures
+and checks the actual cost of their exported representations.
 
 ## Hierarchical fills
 

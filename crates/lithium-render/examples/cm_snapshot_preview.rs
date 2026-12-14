@@ -87,7 +87,7 @@ fn main() -> Result<()> {
         packed.words().len() * 4,
     );
     let rays = camera_rays(window)?;
-    let (device, queue) = software_device()?;
+    let (device, queue) = software_device(wgpu::Features::empty())?;
     let upload = SnapshotGpu::new(&device, &packed)?;
     let hits = upload.trace(&device, &queue, &rays)?;
     if hits.len() != rays.len() {

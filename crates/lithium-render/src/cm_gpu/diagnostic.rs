@@ -14,8 +14,8 @@ pub use mapping::*;
 pub const DIAGNOSTIC_COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Status output retains status class and every signed entry-face flag.
 pub const DIAGNOSTIC_STATUS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
-const WORKGROUP: u32 = 8;
-const PALETTE_BYTES: u64 = 1024;
+pub(super) const WORKGROUP: u32 = 8;
+pub(super) const PALETTE_BYTES: u64 = 1024;
 const HIT_BYTES: u64 = size_of::<CmHit>() as u64;
 
 /// Admission or creation failure, before recording any diagnostic writes.
@@ -88,11 +88,11 @@ pub struct CmDiagnostic {
     bind_group: wgpu::BindGroup,
 }
 
-struct Targets {
-    color: wgpu::Texture,
-    color_view: wgpu::TextureView,
-    status: wgpu::Texture,
-    status_view: wgpu::TextureView,
+pub(super) struct Targets {
+    pub(super) color: wgpu::Texture,
+    pub(super) color_view: wgpu::TextureView,
+    pub(super) status: wgpu::Texture,
+    pub(super) status_view: wgpu::TextureView,
 }
 
 impl CmDiagnostic {
@@ -403,7 +403,7 @@ fn texture_usage() -> wgpu::TextureUsages {
         | wgpu::TextureUsages::COPY_SRC
 }
 
-fn check_formats(device: &wgpu::Device) -> Result<(), DiagnosticError> {
+pub(super) fn check_formats(device: &wgpu::Device) -> Result<(), DiagnosticError> {
     for format in [DIAGNOSTIC_COLOR_FORMAT, DIAGNOSTIC_STATUS_FORMAT] {
         let features = format.guaranteed_format_features(device.features());
         if !features.allowed_usages.contains(texture_usage())
@@ -417,7 +417,7 @@ fn check_formats(device: &wgpu::Device) -> Result<(), DiagnosticError> {
     Ok(())
 }
 
-fn palette_buffer(device: &wgpu::Device, palette: &DiagnosticPalette) -> wgpu::Buffer {
+pub(super) fn palette_buffer(device: &wgpu::Device, palette: &DiagnosticPalette) -> wgpu::Buffer {
     // WGSL twin: cm_diag_palette's 256 low-to-high RGBA u32 words.
     let words = palette.map(u32::from_le_bytes);
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -427,7 +427,10 @@ fn palette_buffer(device: &wgpu::Device, palette: &DiagnosticPalette) -> wgpu::B
     })
 }
 
-fn texture_entry(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGroupLayoutEntry {
+pub(super) fn texture_entry(
+    binding: u32,
+    format: wgpu::TextureFormat,
+) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,
@@ -441,7 +444,7 @@ fn texture_entry(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGroupLa
 }
 
 impl Targets {
-    fn new(device: &wgpu::Device, size: UVec2) -> Self {
+    pub(super) fn new(device: &wgpu::Device, size: UVec2) -> Self {
         let texture = |label, format| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),

@@ -84,7 +84,7 @@ enum Track {
 
 struct Emitter {
     track: Track,
-    filter: FilterHandle,
+    filter: Option<FilterHandle>,
     last: Option<EmitterState>,
 }
 
@@ -138,7 +138,7 @@ pub struct KiraMixer<B: kira::backend::Backend> {
     emitters: Vec<Emitter>,
     music: Option<Music>,
     spatialization: f32,
-    sample_rate: u32,
+    pub(super) sample_rate: u32,
     name: String,
 }
 
@@ -271,7 +271,7 @@ where
                     .add_spatial_sub_track(&self.listener, mint(glam::Vec3::ZERO), b)
                     .map_err(|_| cap())?;
                 t.play(VoiceSoundData(voice)).map_err(|_| cap())?;
-                (Track::Spatial(t), filter)
+                (Track::Spatial(t), Some(filter))
             }
             Placement::Ambient => {
                 let mut b = TrackBuilder::new()
@@ -281,7 +281,13 @@ where
                 let filter = b.add_effect(FilterBuilder::new().cutoff(20_000.0));
                 let mut t = group.add_sub_track(b).map_err(|_| cap())?;
                 t.play(VoiceSoundData(voice)).map_err(|_| cap())?;
-                (Track::Plain(t), filter)
+                (Track::Plain(t), Some(filter))
+            }
+            Placement::PreparedStereo => {
+                let b = TrackBuilder::new().sound_capacity(2).sub_track_capacity(1);
+                let mut t = group.add_sub_track(b).map_err(|_| cap())?;
+                t.play(VoiceSoundData(voice)).map_err(|_| cap())?;
+                (Track::Plain(t), None)
             }
         };
         self.emitters.push(Emitter {
@@ -318,8 +324,10 @@ where
             }
         }
         // Only changes reach the command queues.
-        if (state.cutoff_hz - last.cutoff_hz).abs() > 1.0 {
-            e.filter.set_cutoff(state.cutoff_hz as f64, glide());
+        if (state.cutoff_hz - last.cutoff_hz).abs() > 1.0
+            && let Some(filter) = &mut e.filter
+        {
+            filter.set_cutoff(state.cutoff_hz as f64, glide());
         }
         let send_changed = (state.send - last.send).abs() > 1e-4;
         match &mut e.track {

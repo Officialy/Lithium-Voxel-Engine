@@ -23,6 +23,7 @@
 pub mod acoustics;
 pub mod aggregate;
 pub mod category;
+pub mod cm_acoustics;
 pub mod engine;
 pub mod engine_events;
 pub mod events;
@@ -38,6 +39,7 @@ pub mod settings;
 pub mod sound_ref;
 pub mod soundmap;
 pub mod table;
+pub mod thunder;
 pub mod timing;
 pub mod voice;
 pub mod voices;

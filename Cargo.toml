@@ -72,6 +72,8 @@ kira = { version = "=0.12.5", default-features = false, features = ["ogg", "vorb
 fundsp = { version = "=0.23.0", default-features = false, features = ["std"] }
 cpal = "=0.18.2"
 hound = "=3.5.1"
+# Bounded single-producer/single-consumer handoff for prepared thunder owners.
+rtrb = "=0.4.0"
 # Streaming worker thread priority (Linux `setpriority`).
 libc = "=0.2.190"
 # kira takes positions as mint vectors.

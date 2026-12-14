@@ -96,7 +96,9 @@ gen -> core`, `app -> content -> sim -> gen, core`, `app -> content ->
 audio -> sim, core`, `app -> content -> entity -> core`, `app -> net ->
 content, stream, sim, entity, gen, core`, `server -> net` (and `stream -> core`;
 the app also uses `gen` and `core` directly; `content -> core, gen` for
-the files they parse). Each crate parses its own content file
+the files they parse). The experimental consumers also add `audio -> atmosphere`,
+`render -> atmosphere` and the opt-in laboratory `app -> atmosphere`; atmosphere
+has no dependency back into engine crates. Each crate parses its own content file
 (`MaterialRegistry::from_toml`, `GeneratorPipeline::from_toml`,
 `RulesFile::from_toml`, `tools_from_toml`, `SoundTable::from_toml`);
 `lithium-content` only ties them together. Core reaches the simulation only
@@ -107,7 +109,9 @@ windowing dependency; it must build and test headless in under a few seconds.
 Dependency versions are pinned in the workspace `Cargo.toml`. Rust edition 2024.
 
 The experimental `lithium-atmosphere` crate has no engine-crate, GPU, window or
-audio-device dependency and is not called by the active application. It owns
+audio-device dependency. Its host consumers live in `lithium-audio` and
+`lithium-render`; the application calls it only for the opt-in thunder laboratory.
+It owns
 bounded CPU reference buffers and plain channel/source data, not an engine
 clock, world mutation path or scene resources. Its laboratory runs sequential
 field-driven growth, bounded visual refinement and offline sound capture.
@@ -126,15 +130,26 @@ integrated squared-current heating proxies, independently of visual refinement.
 `thunder::playback` maps a caller-supplied simulation/device epoch using checked
 integer arithmetic and mixes admitted events in stable ID order. Its bounded
 single-owner timeline retains completed event owners until explicit control-side
-reclamation. Cross-thread publication, device restart/drift handling and the
-active engine adapter remain host responsibilities; no device clock is queried
-or opened by these references. See the
+reclamation. The additive `OwnedThunderEvent` shares immutable bank PCM and moves
+filtered copies into a transferable owner. `lithium_audio::thunder` supplies
+bounded cross-thread publication, completion, accounting and explicit device
+epoch/rate reset acknowledgement. Its dedicated `PreparedStereo` voice remains
+outside the ordinary event pool. No device is opened by atmosphere itself;
+physical device-clock drift and DAC latency remain host responsibilities. See the
 [R05 graph and scheduling contract](docs/atmosphere/thunder-graph-r05.md) and
 [R04 source and playback checkpoint](docs/atmosphere/thunder-prepared-r04.md).
-The existing sky/cloud renderer
-and `lithium-audio` retain their current ownership. Host adapters, live cloud
-lighting, exact voxel impacts, audio scheduling and a serialized event format
-are later gates. See the [implemented atmosphere reference](docs/systems/atmosphere.md)
+The existing sky/cloud renderer retains its current ownership. Moving thunder
+uses fixed-capacity cursor/filter state and worker-computed listener targets;
+started sources are not replayed or resampled. `lithium_audio::cm_acoustics`
+queries complete material thickness through an immutable centimetre snapshot,
+with explicit missing-data/budget outcomes and registry/profile identities.
+`lithium_render::cm_lightning` consumes the same graph/pulses in a bounded
+compute composite over exact Q12 visibility. Zero energy preserves the base
+image. Channel cores are depth clipped; its surface-light proxy is unshadowed.
+These adapters do not install authoritative weather, cloud-volume emission,
+voxel impacts or a serialized event format. The opt-in `--thunder-demo` prepares
+one strike on the shared Background pool before the app frame loop and steers
+it from camera motion. See the [R06 integration contract](docs/atmosphere/thunder-integration-r06.md). See the [implemented atmosphere reference](docs/systems/atmosphere.md)
 and [its numerical contract](docs/systems/atmosphere-math.md); the
 [R0.2 specification](docs/atmosphere/specification-r0.2.md) is the broader proposed
 design, not evidence of completed runtime integration.
@@ -182,12 +197,21 @@ revision-checked atomic edits/fills and bounded exact non-air counts.
 Missing regions are unknown. Branch mask bits denote exceptions from a
 default uniform material, not necessarily occupied children. Live leaf and
 branch admission budgets include retained snapshots but do not bound the
-entire process heap.
+entire process heap. `TreeWorld::generate_region` stages one full root
+from a deterministic sequence of 8³ leaf inputs under those same budgets.
+The [B05 correctness fixture](docs/1cm-b05.md) uses it to check a full
+checkerboard upload and four bounded random-material uploads against
+complete CPU regions, including refusal of an oversized storage binding.
 
 `TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
 and a half-open displacement segment. Exact dyadic comparisons determine
 cell/face ownership, while uniform air cubes are skipped and reported metre
 distance is approximate. Unknown data and work exhaustion are explicit.
+The additive `TreeSnapshot::material_path` integrates every known material
+interval under the same exact comparisons, skipping uniform cubes of any
+material and retaining a fixed 256-entry binary64 length accumulator. Missing
+geometry anywhere on the complete segment is unavailable. This remains worker
+geometry work, outside audio callbacks.
 This is the CPU reference for bounded GPU parity. `TreeSnapshot::export`
 makes a deterministic, capped, owned region window, preserving unknown
 roots, branch defaults, canonical leaf bytes and pinned registry metadata.
@@ -213,13 +237,44 @@ outcomes without inventing a geometry normal. Fixed-size recording has no
 application-owned allocation, readback or completion wait; palette and
 texture replacement are explicit. Callers track camera, snapshot and
 palette invalidation. This remains separate from the application's frame
-loop, persistence and collision-material policy. Target-device performance
-and a shared surface-position contract for legacy lighting remain later
-integration gates.
+loop, persistence and collision-material policy.
+
+The optional [surface pass](docs/1cm-surface.md) pairs each trace with
+its actual Q12 packets to reconstruct window-local points. Each axis is
+within half a tick of the rational intersection. Exact cell ownership and
+time remain in `CmHit`. The frame preview requests `SHADER_INT64` when
+available. The pass widens the displacement product to `u64` before
+rounding and division. Devices without that feature use a separate
+baseline shader with the same bounded error and ABI.
+A point's material belongs to the registry of the
+recorded upload. The frame preview validates these records separately
+from the diagnostic image. Lighting, material translation and hardware
+performance remain open integration gates.
+
+The optional [unlit material image](docs/1cm-materials.md) owns a private
+batch and surface pass. It admits an immutable RGBA table only for the
+upload's full registry key. A new upload invalidates the paired results
+even when revision and registry match. Appearance changes reuse both
+outputs and dispatch only the material shader. Its separate status
+texture preserves missing data, errors and signed face classifications.
+
 See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
 and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
 [perspective numerical contract](docs/1cm-perspective.md) and
 [reusable GPU frame contract](docs/1cm-gpu-frame.md).
+
+The [cm_viewer example](docs/1cm-viewer.md) owns an independent winit
+surface, camera and editable fixture. It accepts only complete bounded
+images of finite Q12 segments. Same-window edits share compiled query
+pipelines through `SnapshotGpu::with_snapshot` and retrace retained packets
+against a fresh immutable buffer. Both modes share one `CmImageBatch`.
+The default reads diagnostic color alone. Material mode lazily adds
+[registry-checked material output](docs/1cm-materials.md) and reads its
+color and status together. An optional directional light uses the signed
+face in that status during presentation. Initial and tied hits stay
+unlit. Unresolved pixels keep their diagnostic patterns. The raw images,
+query pipeline and exact geometry are independent of the lighting choice.
+No windowing dependency enters the renderer library.
 
 ### 3.1 Threads and the work pool
 

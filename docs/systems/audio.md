@@ -28,6 +28,7 @@ The equations, constants and tests are on [audio-math.md](audio-math.md).
 12. [Configuring and extending sound](#12-configuring-and-extending-sound)
 13. [Rejected designs](#13-rejected-designs)
 14. [Tests](#14-tests)
+15. [Prepared thunder integration](#15-prepared-thunder-integration)
 
 ## 1. Where it sits
 
@@ -564,3 +565,39 @@ they need none from a pack. Details on [audio-math.md](audio-math.md) §9.
 [wind.md](wind.md) for the field the rustle reads;
 [simulation.md](simulation.md) and [water.md](water.md) for the fire and
 water state the ambience follows.
+
+## 15. Prepared thunder integration
+
+`thunder::{ThunderControl, ThunderVoice}` installs the atmosphere crate's
+preferred B-model source through this engine's ordinary backend. The atmosphere
+crate remains independent; audio depends on its prepared/motion APIs. The
+[R06 contract](../atmosphere/thunder-integration-r06.md) documents exact lifecycle,
+clock and admission rules and the corresponding numerical page specifies the
+propagation equations.
+
+Prepare the source bank and events outside callbacks, retain the control endpoint,
+then use `AudioEngine::install_thunder_voice` (or `thunder::install` with a custom
+backend). `Placement::PreparedStereo` has no additional panner, per-emitter
+filter or reverb send, while preserving Events/master controls and limiting.
+The dedicated voice is never paused by normal idle-emitter management. It uses
+fixed publication/retirement queues, stable ID ordering and explicit off-callback
+completion acknowledgement. Device-rate changes mute/cancel old preparations;
+new banks and epochs require a revision handshake before more admission.
+
+`prepare_moving` reads dry shared PCM with fixed cursor/filter state.
+`motion_description` keeps owner-free metadata available after publication.
+Worker-computed `MotionUpdate` values ramp gains and filter poles continuously;
+started sources retain their time cursor. `cm_acoustics` provides complete
+thickness-dependent direct paths through immutable centimetre snapshots with
+explicit missing, exhausted and unbound-material results. It does not reinterpret
+the active world's 16-cell/metre addresses.
+
+The opt-in `--thunder-demo [SEED]` application path builds one field-grown event
+on the shared work pool before entering its frame loop and follows the camera
+at up to 20 updates per audio second, sleeping at an unchanged pose. The
+standalone `thunder_storm_capture` example drives the actual Kira mixer through
+centimetre obstruction and movement, emits PCM24 captures and verifies owner
+reclamation. Defaults are 16 events/32 commands/64 MiB and 2,048 scratch frames;
+callback work is bounded by overlapping event components and block frames.
+Capture timings and tested limits belong to the R06 checkpoint and handoff;
+physical audio hardware and end-to-end device latency remain unmeasured here.

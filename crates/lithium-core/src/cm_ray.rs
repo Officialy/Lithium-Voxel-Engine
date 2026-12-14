@@ -16,6 +16,10 @@ use std::fmt;
 mod numeric;
 use numeric::{Dyadic, Wide};
 
+#[path = "cm_ray/material_path.rs"]
+mod material_path;
+pub use material_path::{MaterialPath, MaterialPathUnavailable};
+
 #[cfg(test)]
 #[path = "cm_ray/tests.rs"]
 mod tests;

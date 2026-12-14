@@ -11,6 +11,8 @@ use lithium_audio::{AudioEngine, AudioInputs, AudioSettings};
 use crate::cli::parse_finite;
 use crate::scene::Scene;
 
+mod thunder_demo;
+
 /// Sound flags.
 #[derive(Debug, Clone, Args)]
 pub struct AudioArgs {
@@ -34,6 +36,10 @@ pub struct AudioArgs {
     /// voices they fall back to (off: A/B).
     #[arg(long, value_enum, default_value_t = OnOff::On)]
     pub audio_samples: OnOff,
+    /// Play one field-grown procedural thunder demonstration (optional seed,
+    /// default 7), following camera motion. Also works with --audio-render.
+    #[arg(long, num_args = 0..=1, default_missing_value = "7", conflicts_with = "no_audio")]
+    pub thunder_demo: Option<u64>,
 }
 
 /// A switch flag's value.
@@ -78,6 +84,8 @@ pub(crate) struct AudioView {
     pub settled: bool,
     /// The background music is silenced (Shift+M or the Settings box).
     pub music_muted: bool,
+    /// Optional laboratory event; never installed by the default content path.
+    thunder: Option<thunder_demo::ThunderDemo>,
 }
 
 /// The listener at the camera.
@@ -97,6 +105,7 @@ impl AudioView {
             muted: false,
             settled: false,
             music_muted: false,
+            thunder: None,
         }
     }
 
@@ -138,6 +147,7 @@ impl AudioView {
             muted: false,
             settled: false,
             music_muted: false,
+            thunder: None,
         })
     }
 
@@ -155,13 +165,15 @@ impl AudioView {
             log::info!("audio: off");
             return Ok(Self::off());
         }
-        Self::with_backend(
+        let mut view = Self::with_backend(
             device_backend(&settings),
             settings,
             args.use_samples(),
             true,
             scene,
-        )
+        )?;
+        view.configure_thunder(args, scene)?;
+        Ok(view)
     }
 
     /// Offscreen frames: the engine runs on the null output (frames must
@@ -174,13 +186,35 @@ impl AudioView {
         if args.no_audio {
             return Ok(Self::off());
         }
-        Self::with_backend(
+        let mut view = Self::with_backend(
             Box::new(NullBackend::new()),
             *machine,
             args.use_samples(),
             false,
             scene,
-        )
+        )?;
+        view.configure_thunder(args, scene)?;
+        Ok(view)
+    }
+
+    /// Prepare the opt-in strike before entering the frame loop.
+    pub(crate) fn configure_thunder(
+        &mut self,
+        args: &AudioArgs,
+        scene: &Scene,
+    ) -> anyhow::Result<()> {
+        if let (Some(seed), Some(engine)) = (args.thunder_demo, self.engine.as_mut()) {
+            if engine.backend().name() == "null" {
+                log::warn!("thunder: demonstration requires a device or --audio-render output");
+            } else {
+                self.thunder = Some(thunder_demo::ThunderDemo::install(
+                    engine,
+                    listener(scene),
+                    seed,
+                )?);
+            }
+        }
+        Ok(())
     }
 
     /// Read the scene and steer the sound (after `Session::update`);
@@ -210,6 +244,9 @@ impl AudioView {
             engine.settle(&inputs);
         }
         engine.update(&inputs);
+        if let Some(thunder) = &mut self.thunder {
+            thunder.update(listener(scene));
+        }
     }
 
     /// New volumes (the settings' Audio tab); a muted engine stays

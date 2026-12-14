@@ -109,6 +109,28 @@ impl KiraMixer<CaptureOutput> {
     pub fn output(&mut self) -> &mut CaptureOutput {
         self.kira_backend_mut()
     }
+
+    /// Notify the offline mixer of a device-style sample-rate change.
+    ///
+    /// Call between render blocks on the control thread: existing mixer effects
+    /// may rebuild their buffers here, just as during a stopped-device restart.
+    /// Each voice receives the changed rate on its next callback. This exposes
+    /// that lifecycle for headless acceptance without opening an audio device.
+    /// Rates are bounded to 8,000–384,000 Hz before any effect buffer rebuild.
+    pub fn change_sample_rate(&mut self, sample_rate: u32) -> Result<(), AudioError> {
+        if !(8_000..=384_000).contains(&sample_rate) {
+            return Err(AudioError::Output(
+                "capture restart sample rate must be within 8000..=384000 Hz".into(),
+            ));
+        }
+        let output = self.kira_backend_mut();
+        if let Some(renderer) = output.renderer.as_mut() {
+            renderer.on_change_sample_rate(sample_rate);
+        }
+        output.sample_rate = sample_rate;
+        self.sample_rate = sample_rate;
+        Ok(())
+    }
 }
 
 /// Write interleaved stereo `samples` at `sample_rate` as a 16-bit WAV.

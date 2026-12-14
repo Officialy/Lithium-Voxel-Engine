@@ -58,9 +58,9 @@ Quick lookup:
 | The overlay | `crates/lithium-app/src/overlay.rs`, `overlay/lighting.rs`, `overlay/levels.rs`, `overlay/plot.rs`, `overlay/settings.rs`, `edit_overlay.rs`; the A/B panel `overlay/ab.rs` and `ab/` |
 | Machine settings, quality presets, `settings.toml` | `crates/lithium-app/src/settings/` ([systems/settings.md](systems/settings.md)) |
 | Sound: ambience, acoustics, events, output | `crates/lithium-audio/src/` ([systems/audio.md](systems/audio.md)); the client side `crates/lithium-app/src/audio.rs`, `audio_offline.rs`; data: a pack's `sounds.toml` and any sample files it ships under `sounds/`; what the world did `crates/lithium-core/src/observe.rs` |
-| Experimental atmosphere/lightning reference | `crates/lithium-atmosphere/src/transport.rs`, `src/lightning/{field,graph,growth,pulse,refinement,thunder}`; laboratory `examples/lightning_reference.rs` and export helpers in `examples/lightning_reference/` within that crate; [implemented contracts](systems/atmosphere.md), [maths](systems/atmosphere-math.md) and [handoff](atmosphere-next-steps.md); no active renderer/audio host adapter |
+| Experimental atmosphere/lightning reference | `crates/lithium-atmosphere/src/transport.rs`, `src/lightning/{field,graph,growth,pulse,refinement,thunder}`; laboratory `examples/lightning_reference.rs` and export helpers in `examples/lightning_reference/` within that crate; [implemented contracts](systems/atmosphere.md), [maths](systems/atmosphere-math.md) and [handoff](atmosphere-next-steps.md); host consumers in `lithium-audio::thunder` and `lithium-render::cm_lightning` |
 | Thunder listening experiments | `scripts/atmosphere/thunder_audition/`; historical A/B/C assembly plus R04 capture checker; [R03 provenance](atmosphere/thunder-audition-r03.md); user preferred B and described A as wobbly/wind-like |
-| Prepared thunder source/playback | `crates/lithium-atmosphere/src/lightning/thunder/prepared/{bank,resample,event}.rs`; attributed bounded source in `thunder/source/`; `examples/thunder_prepared_reference.rs`; allocation guard in `tests/thunder_no_alloc.rs`; [R04 checkpoint](atmosphere/thunder-prepared-r04.md); no active audio host adapter |
+| Prepared thunder source/playback | `crates/lithium-atmosphere/src/lightning/thunder/prepared/{bank,resample,event}.rs`; attributed bounded source in `thunder/source/`; `examples/thunder_prepared_reference.rs`; allocation guard in `tests/thunder_no_alloc.rs`; [R04 checkpoint](atmosphere/thunder-prepared-r04.md); owned host integration in `lithium-audio::thunder` |
 | Graph-driven thunder and device-frame scheduling | `crates/lithium-atmosphere/src/lightning/thunder/mapping/{build,geometry}.rs` maps physical current heating into spatial source regions; `thunder/playback/{clock,timeline}.rs` owns exact epoch mapping, bounded retention and explicit completion; `examples/thunder_graph_reference.rs` and its helpers exercise the full generated-graph path; [R05 contract](atmosphere/thunder-graph-r05.md) |
 | Heat field and reactions | sim `crates/lithium-sim/src/heat/` (`mod.rs` the field and its recount, `step.rs` the due cells' step, `reach.rs` the sphere each source reaches, its wakes and `HeatRead`, `settings.rs` `[heat]` and `reach_voxels`), `crates/lithium-sim/src/rules/reactions.rs` (the `[[reaction]]` rows, the snow and ice melt among them, and the `reactions` rule), `view.rs` (`SimView::temperature_at`, `brick_temperatures`); save section `crates/lithium-core/src/save/sim.rs`; steam puffs `crates/lithium-core/src/observe.rs`, `crates/lithium-sim/src/particles/`; data: a pack's `reactions.toml` (the tests' copy `crates/lithium-sim/tests/data/reactions.toml`) ([systems/heat.md](systems/heat.md)) |
 | The held view: tools and the torch drawn in the hands, their voxel models and animations (`viewmodels.toml`; presentation only) | data and poses `crates/lithium-core/src/viewmodel.rs` and `viewmodel/{model,anim,file}.rs`; the client `crates/lithium-app/src/view_model.rs` (`HeldView`, `--view-model`); the pass `crates/lithium-render/src/view_model.rs`, `passes/view_model.rs`, `crates/lithium-render/shaders/view_model.wgsl`; a pack's `viewmodels.toml` ([systems/view-model.md](systems/view-model.md)) |
@@ -70,15 +70,16 @@ Quick lookup:
 
 ```
 lithium-app (lib: settings, run; bin `lithium`)
- ├── lithium-render ──> lithium-core
+ ├── lithium-render ──> lithium-core, lithium-atmosphere
  ├── lithium-stream ──> lithium-gen ──> lithium-core
  │                 └──> lithium-core
  ├── lithium-content ─> lithium-entity, lithium-audio, lithium-sim, lithium-gen, lithium-core
  ├── lithium-net ────> lithium-content, lithium-stream, lithium-sim, lithium-entity, lithium-gen, lithium-core   (multiplayer; renet)
  ├── lithium-entity ─> lithium-core   (the player entity)
- ├── lithium-audio ──> lithium-sim, lithium-core   (kira, fundsp, hound)
+ ├── lithium-audio ──> lithium-sim, lithium-core, lithium-atmosphere   (kira, fundsp, hound)
  ├── lithium-sim ────> lithium-gen, lithium-core
  ├── lithium-gen
+ ├── lithium-atmosphere   (opt-in thunder laboratory)
  └── lithium-core
 examples/mod-sample ──> core, gen, sim, stream, render, content
 lithium-server (bin `lithium-server`) ──> lithium-net, lithium-core   (the dedicated server; no GPU)
@@ -87,8 +88,8 @@ lithium-atmosphere (experimental CPU reference; no engine-crate dependencies)
 
 Dependencies only point down: `core` knows nothing about the GPU, windows or
 threads. `render` does not know about `gen` or `stream`. Only `app` brings the
-active engine crates together; the experimental atmosphere reference is
-independent.
+active engine crates together; the experimental atmosphere reference remains
+independent of its audio/render consumers.
 
 **lithium-core** (`crates/lithium-core`). The world data model and everything
 that edits or reads it on the CPU: `Brick`, `ChunkData`, packed
@@ -156,6 +157,13 @@ game loop polls it).
 `HeadlessWorld` serving clients at the 120 Hz step, saving every `--save-every`
 seconds and on Ctrl+C (ctrlc's thread only waits for the signal).
 
+The separate `lithium-render/src/cm_lightning.rs` and `cm_lightning/` modules
+own bounded physical-pulse allocation, stable segment preparation, GPU image
+association and a CPU pixel oracle. `shaders/cm_lightning.wgsl` consumes 48-byte
+segment records, 16-byte physical-edge exposures and a 32-byte uniform with exact
+Q12 hits/points and the retained base image. `cm_lightning_preview` exercises the
+shared small discharge and exports exact visibility/exposure evidence.
+
 **lithium-audio** (`crates/lithium-audio`). The sound engine
 ([systems/audio.md](systems/audio.md)): the sound map, aggregation into virtual
 emitters, ambience layers and procedural voices, ray-traced acoustics, events,
@@ -188,9 +196,15 @@ reference scheduler. `mapping/tests/validation.rs` separates invalid-input and
 budget cases from the mapper's numerical tests.
 `examples/lightning_reference.rs` exports macro/refined graph and pulse CSV,
 comparison SVGs, PCM24 stereo WAV and a report; its `lightning_reference/` helpers
-own binary audio and refined-geometry exports. This crate does not replace the current cloud renderer or
-connect to the production mixer; no engine clock, world mutation, serialized
-save/network event or content-pack schema is installed. Its reference tests run
+own binary audio and refined-geometry exports. `lightning/laboratory.rs` now
+shares the field-grown dipole fixture between R05 and the R06 audio/GPU captures.
+`prepared/event/owned.rs` adds transferable bank/PCM owners; `thunder/motion/`
+adds fixed-size worker descriptions/targets and continuous callback cursor/filter
+state. The independent crate has no device, window or engine dependency; its
+consumer `lithium_audio::thunder` connects to the real mixer, and the app's
+`audio/thunder_demo.rs` installs an opt-in camera-driven event. The GPU consumer
+lives in `lithium_render::cm_lightning`. No authoritative weather clock, world
+mutation, serialized save/network event or content-pack schema is installed. Its reference tests run
 headlessly. See [atmosphere.md](systems/atmosphere.md).
 
 **lithium-app** (`crates/lithium-app`). A library (`lib.rs`: every module,
@@ -267,8 +281,10 @@ in [the CPU review checkpoint](1cm-review-checkpoint.md) and
 | `cm_leaf.rs` | Canonical lossless 8³ material codecs | `CompressedLeaf`, `LeafCodec`, `DenseLeaf` |
 | `cm_store.rs` | Registry-scoped immutable interning and logical admission limits | `LeafStore`, `LeafHandle`, `RegistryKey`, `StoreStats` |
 | `cm_tree.rs`, `cm_tree/fill_tests.rs` | Snapshot Tree64, atomic cell/box edits, non-air counts; mixed fill/edit/snapshot differential tests | `TreeWorld`, `TreeSnapshot`, `CellBox`, `Query`, private `ray_block` |
+| `cm_tree/generate.rs` | Revision-checked bulk generation from region-local 8³ leaves, rollback and reuse | `TreeWorld::generate_region`, `REGION_GENERATION_WORK` |
 | `cm_tree/export.rs`, `cm_tree/export_tests.rs` | Deterministic bounded owned export, unknown/default preservation and pinned metadata | `ExportWindow`, `ExportLimits`, `SnapshotExport`, `ExportRef`, `ExportBranch`, `TreeSnapshot::export` |
 | `cm_ray.rs`, `cm_ray/numeric.rs` | Half-open CPU segment traversal, hierarchical air skips and bounded exact dyadic event comparisons | `RayOrigin`, `ExactRay`, `RayHit`, `EntryFaces`, `TreeSnapshot::raycast` |
+| `cm_ray/material_path.rs`, `cm_ray/material_path_tests.rs` | Complete exact half-open material interval integration, uniform-cube skips, fixed 256-bin lengths and explicit unavailable outcomes | `TreeSnapshot::material_path`, `MaterialPath`, `MaterialPathUnavailable` |
 | `cm_ray/tests.rs`, `cm_ray/differential_tests.rs` | Edge cases and independent dense integer-rational reference traversal | 4,096 seeded and 2,736 boundary/tie segments |
 
 | File | Responsibility | Key items |
@@ -642,12 +658,22 @@ module converts hit records into GPU color/status textures. See
 | `src/cm_gpu/dispatch.rs` | Immutable upload, pipeline owner and bounded synchronous query/readback | `SnapshotGpu` |
 | `src/cm_gpu/batch.rs`, `batch_tests.rs` | Two reusable capacity buffers, exact active bindings, caller-owned recording and retained upload identity; admission bounds | `Q12Batch`, `Q12TraceReceipt`, `write_and_record`, `record_uploaded`, `set_count`, `grow`, `rebind_snapshot` |
 | `src/cm_gpu/diagnostic.rs`, `diagnostic_map.rs` | Reusable RGBA8/status textures, immutable display palette and integer reference mapping | `CmDiagnostic`, `DiagnosticPalette`, `DiagnosticPixel`, `diagnostic_pixel`, `diagnostic_shader_source` |
+| `src/cm_gpu/surface.rs`, `surface_point.rs` | Paired Q12 trace and local point reconstruction, storage ABI and signed integer reference | `CmSurfacePass`, `CmSurfacePoint`, `CmSurfaceKind`, `surface_point`, `surface_shader_source` |
+| `src/cm_gpu/gpu_tests/surface.rs` | CPU Vulkan checks for positions, exact entry planes, status, upload identity and active range | Queued edit, growth, shrink and registry switch |
+| `src/cm_gpu/image_batch.rs` | Share one trace across diagnostic and optional unlit output, invalidate paired points on trace | `CmImageBatch`, `prepare_material`, `CmMaterialOutput` |
+| `src/cm_gpu/material.rs`, `material_map.rs`, `material_tests.rs`, `gpu_tests/material.rs` | [Registry-bound unlit image](1cm-materials.md), host oracle, ABI and CPU Vulkan checks | `CmMaterialPass`, `CmMaterialTable`, `material_pixel`, `record_materials` |
 | `src/cm_gpu/tests.rs`, `q12_tests.rs`, `frame_tests.rs` | Adapter-free packing, rejection, diagnostic mapping and actual WGSL layout tests | Naga baseline validation; byte/status reference cases |
 | `src/cm_gpu/gpu_tests.rs` and children | Ignored actual compute execution and CPU parity | Explicit Vulkan fallback, CPU-device requirement |
 | `examples/cm_snapshot_preview.rs` | Reproducible shader-traced centimetre fixture PNG | Software Vulkan only; explicit output path |
 | `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
-| `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU diagnostics/composition and a separate explicit capture | No ordinary completion wait; final hit/color/status comparison |
-| `examples/support/cm_preview.rs`, `examples/support/cm_shade.rs` | Shared immutable fixture/software-device helper and original host reference shading | CPU geometry checks; CPU Vulkan requirement |
+| `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
+| `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
+| `examples/cm_b05/`, `examples/support/cm_compare.rs` | [B05](1cm-b05.md) full references, bounded uploads, storage refusals, exact Q12 parity shared with camera checks | `Scene`, `rays::packets`, `cm_compare::compare` |
+| `examples/cm_hardware_check.rs` | Opt-in native Q12 and material parity on one named discrete Vulkan adapter | Exclusive access and `SHADER_INT64`, separate isolated CPU Vulkan fixture test |
+| `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
+| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
+| `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `Recovery`, `Lighting`, `View::due`, `Scene::stage` |
+| `examples/cm_viewer/frame.rs`, `frame_tests.rs`, `unlit_tests.rs` | Upload, reuse, resize and submit one view per encoder | `SnapshotGpu::with_snapshot`, `Frame::submit`, GPU edit, rejection and resize checks |
 
 | File | Responsibility | Key items |
 |---|---|---|
@@ -803,6 +829,10 @@ module converts hit records into GPU color/status textures. See
 | File | Responsibility | Key items |
 |---|---|---|
 | `lib.rs` | Crate docs, modules, re-exports, `prelude` | |
+| `thunder/{mod,control,callback,install}.rs` | Bounded SPSC owner publication/retirement, exact device epochs, reset acknowledgement and dedicated prepared stereo output | `ThunderVoice`, `ThunderControl`, `ThunderVoiceLimits`, `ThunderStatus`, `ThunderBudget`, `AudioEngine::install_thunder_voice` |
+| `cm_acoustics.rs`, `cm_acoustics/cache.rs` | Exact Q12 endpoints, complete snapshot/material transfer, query budgets and fixed revision-bound worker cache | `CmAcousticPoint`, `CmAcousticQuery`, `CmAcousticTable`, `CmAcousticBudget`, `CmAcousticCache` |
+| `tests/thunder_voice.rs`, `tests/thunder_restart.rs`, `tests/thunder_failures.rs` | Actual Kira waveform/restart behavior, cross-thread retirement, admission and allocation/deallocation guards | Headless capture and supported/unsupported rate checks |
+| `examples/thunder_storm_capture/` | Shared graph/pulse PCM24 captures through the actual mixer, centimetre material paths and camera movement | Engine, open-fixture, wall and moving comparisons with budget reclamation |
 | `engine.rs`, `engine/{content,music,step}.rs` | `AudioEngine`: construction from an `AudioContent` (table, sample source, samples on or off, tools, music; the sample library loaded once), `collect` (swap the observer's lists), `update` (map, water gather, aggregation, acoustics every 0.1 s, events, parameter push, pausing silent tracks); the acoustics step and sends | `AudioEngine` (`new`, `with_registry`, `collect`, `update`, `settle`, `emit`, `reset`, `set_muted`, `set_acoustics`, `capture_output`, `report`), `AudioInputs`, `AudioContent` |
 | `soundmap.rs`, `soundmap/{slots,chunk,worker}.rs` | The sound map: slots and the material table, per-brick counts with surfaces, chunk records with centroid sums, the counting thread, the scan of the level 0 table, journal patches, slot deltas for rule events | `SoundMap` (`update`, `watch`, `chunk_map`, `reset`, `deltas`, `stats`), `SlotTable` (`build`, `slot`), `count_brick`, `BrickData`, `ChunkSound`, `SlotDelta`, `MAX_SLOTS=24`, `CHUNK_M`, `BRICK_M`, `with_brick` |
 | `aggregate.rs` | Quadrant emitters with cos² shares, heroes with hysteresis, smoothing, layer drive | `Aggregator` (`update`, `emitters`, `plans`, `emitter_name`, `flow`, `foam`), `VirtualEmitter`, `CategoryPlan`, `quadrant_shares`, `attenuation`, `D0_M`, `HERO` |
@@ -963,8 +993,17 @@ active byte ranges to this same shader without changing traversal.
 explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
 flags through `cm_diagnostic_main`. Its source is exposed by
 `diagnostic_shader_source`; it imports neither world nor tracing code.
-The Metal-check script composes both trace modules and includes the
-standalone diagnostic module.
+`cm_present.wgsl` reads that color texture in diagnostic mode. The unlit
+and shaded entries read material color and status at the same nearest
+texel. Only the shaded entries apply the six signed-face gains.
+`cm_surface.wgsl` reads matched Q12 packets and hits and emits 32-byte
+point records through `cm_surface_main`. Its arithmetic comes from
+`cm_surface_int64.wgsl` on devices with `SHADER_INT64` enabled and
+`cm_surface_fallback.wgsl` otherwise. The Metal-check script composes
+both surface variants and both trace modules and checks the standalone
+diagnostic, presentation and material modules. `cm_material.wgsl` reads
+the active hits, points and 256 RGBA words through `cm_material_main`.
+It writes an unlit RGBA8 image and R32Uint status/face flags.
 
 Shaders are assembled by `ShaderLoader::load` (`crates/lithium-render/src/shader.rs`).
 A line starting with `#include "file.wgsl"` is replaced by that file, recursively,

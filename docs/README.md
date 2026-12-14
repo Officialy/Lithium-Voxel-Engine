@@ -41,25 +41,39 @@ integration decisions behind that slice. Current work, pending checks and
 the next session's concrete tasks live in
 [next steps and session handoff](1cm-next-steps.md).
 
+Run the [interactive centimetre viewer](1cm-viewer.md) to explore the
+checked fixture. Press V for materials and L for directional light,
+edit a bar and inspect missing-data and budget states.
+The [surface-position contract](1cm-surface.md) covers the optional
+point output and the exact checks performed by the frame preview.
+The [material preview](1cm-materials.md) applies two unlit tables to
+one trace and verifies registry and image ownership. The same guide
+includes the opt-in discrete Vulkan surface and material check.
+The [B05 correctness fixture](1cm-b05.md) checks dense checkerboard and
+random-material queries, including the default storage binding limit.
+
 ## Experimental atmosphere and lightning
 
 The independent `lithium-atmosphere` crate provides
 [CPU reference models and a laboratory](systems/atmosphere.md), with
 [numerical contracts](systems/atmosphere-math.md) for medium transport,
 electrical branching, stable visual refinement, pulse propagation and distributed procedural thunder.
-It does not yet replace the active clouds or connect to live audio/world
-simulation. The [R0.2 specification](atmosphere/specification-r0.2.md) records
+It retains the active cloud renderer and authoritative world simulation.
+The [R06 integration](atmosphere/thunder-integration-r06.md) adds a dedicated
+engine audio voice, bounded ownership and rate reset, listener movement, exact
+centimetre material propagation and a separate Vulkan lightning composite. The [R0.2 specification](atmosphere/specification-r0.2.md) records
 the broader proposed design. Executed checks and the next implementation slice
 are recorded in the [atmosphere handoff](atmosphere-next-steps.md).
 The user preferred B in the [R03 listening comparison](atmosphere/thunder-audition-r03.md).
 The [R04 prepared Rust path](atmosphere/thunder-prepared-r04.md) preserves that
 source with bounded synthesis, caching, fixed-listener propagation and a
-caller-buffer renderer. New variants await listening feedback; no active audio
-host adapter is installed.
+caller-buffer renderer. R06 installs its owned consumer through Kira; new
+arrangements remain subject to listening feedback.
 
 The [R05 graph and scheduling path](atmosphere/thunder-graph-r05.md) derives
 bounded spatial sound regions from the physical channel and current pulses,
 then schedules prepared events against an explicit integer device epoch. Its
 completed owners remain retained until control-side reclamation. The generated
-strike example exercises that whole CPU path; live device publication remains
-an integration step.
+strike example exercises that whole CPU path. R06 adds the bounded cross-thread
+voice and opt-in `--thunder-demo`; hardware listening and target-device latency
+remain separate validation gates.

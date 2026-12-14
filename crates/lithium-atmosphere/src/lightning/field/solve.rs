@@ -7,7 +7,10 @@ impl FieldGrid {
     /// floating potential from the new external neighbours and its charge.
     /// The residual includes both Poisson and the voltage-equivalent charge
     /// constraint. Reaching `max_iterations` returns `converged: false`.
-    /// Work and floating-index refresh happen on the caller's worker thread.
+    /// The residual pass keeps each free-node stencil target in the existing
+    /// scratch buffer for the next relaxation. A solve refreshes these targets
+    /// before use, including after source or boundary edits. No extra buffer is
+    /// allocated. Work and index refresh happen on the caller's worker thread.
     pub fn solve(&mut self, config: SolveConfig) -> Result<SolveReport, FieldError> {
         if !config.tolerance_v.is_finite() || config.tolerance_v <= 0.0 {
             return Err(FieldError::InvalidConfig(
@@ -24,7 +27,7 @@ impl FieldGrid {
             for i in 0..self.potential.len() {
                 self.scratch[i] = match self.boundary[i] {
                     Boundary::Free => {
-                        let desired = self.free_target(i, &self.potential)?;
+                        let desired = self.scratch[i];
                         finite(self.potential[i] / 3.0 + desired * (2.0 / 3.0))?
                     }
                     Boundary::FixedPotential(v) => v,
@@ -76,7 +79,7 @@ impl FieldGrid {
     }
 
     fn report(
-        &self,
+        &mut self,
         iterations: usize,
         face_count: usize,
         tolerance_v: f64,
@@ -84,9 +87,9 @@ impl FieldGrid {
         let mut residual_v: f64 = 0.0;
         for (i, &boundary) in self.boundary.iter().enumerate() {
             if boundary == Boundary::Free {
-                residual_v = residual_v.max(finite(
-                    (self.potential[i] - self.free_target(i, &self.potential)?).abs(),
-                )?);
+                let target = self.free_target(i, &self.potential)?;
+                residual_v = residual_v.max(finite((self.potential[i] - target).abs())?);
+                self.scratch[i] = target;
             }
         }
         let (floating_potential_v, floating_charge_c) = if face_count == 0 {

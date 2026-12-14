@@ -24,6 +24,7 @@ metalfx = ["dep:objc2", "dep:objc2-metal", "dep:objc2-metal-fx"]
 
 [dependencies]
 lithium-core.workspace = true
+lithium-atmosphere.workspace = true
 glam.workspace = true
 bytemuck.workspace = true
 thiserror.workspace = true
@@ -52,3 +53,16 @@ lithium-gen = { workspace = true, features = ["testutil"] }
 lithium-core = { workspace = true, features = ["testutil"] }
 env_logger.workspace = true
 naga = { version = "30.0.1", features = ["wgsl-in"] }
+winit.workspace = true
+
+[[example]]
+name = "cm_viewer"
+test = true
+
+[[example]]
+name = "cm_b05"
+test = true
+
+[[example]]
+name = "cm_lightning_preview"
+test = true

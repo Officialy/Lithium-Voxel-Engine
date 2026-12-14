@@ -1,4 +1,4 @@
-# Atmosphere and lightning: CPU reference
+# Atmosphere and lightning: reference models and engine integration
 
 `lithium-atmosphere` is an independent experimental crate containing an
 analytic medium-transport reference, an electrical field and branching model,
@@ -10,12 +10,15 @@ is the L0/reference foundation for the
 contracts; the design document includes later work and is not an implementation
 inventory.
 
-The crate has no engine-crate, GPU, audio-device or window dependency. The
-application does not call it. It changes neither the existing cloud renderer
-nor `lithium-audio`, and it does not mutate world geometry, schedule authoritative
-weather or add a save/network format. Live cloud lighting, runtime channel rendering,
-Vulkan compute/ray queries, voxel attachment validation, material acoustics and
-production audio scheduling remain integration work.
+The crate has no engine-crate, GPU, audio-device or window dependency. Its
+consumers now live in `lithium-audio` (owned events, bounded publication, a
+real Kira voice, moving listeners and centimetre acoustic queries) and
+`lithium-render` (a separate exact-visibility lightning compute composite).
+The application installs a voice only with `--thunder-demo`. It does not mutate
+world geometry or install authoritative weather, a save/network event format or
+cloud-volume lighting. The active world remains 16 cells per metre. The
+[R06 integration contract](../atmosphere/thunder-integration-r06.md) separates
+these implemented adapters from the remaining production integration gates.
 
 The user rejected R02's thunder and preferred B in the
 [R03 listening comparison](../atmosphere/thunder-audition-r03.md), describing A
@@ -38,13 +41,16 @@ Signal-integrity checks alone do not establish perceptual realism.
 | Prepared thunder bank | `lightning::thunder::prepared::PreparedThunderBank` | Unique model/kind/seed source cache, bounded fallible synthesis and rational FIR resampling on a worker |
 | Prepared thunder event | `lightning::thunder::prepared::PreparedThunderEvent` | Fixed-listener arrival/pan, optional owned distance-filtered copies and allocation-free borrowed block playback |
 | Physical thunder mapping | `lightning::thunder::mapping::MappedThunder` | Bounded spatial regions from rerooted current shares and integrated physical-edge heating; independent of visual detail |
+| Owned thunder event | `lightning::thunder::prepared::OwnedThunderEvent` | Transferable immutable bank/filtered PCM owner; preparation overlap accounted before publication |
+| Moving thunder | `lightning::thunder::motion` | Worker-produced fixed-size targets, continuous gain/filter ramps, retained active source cursors and a finite tail |
+| Shared laboratory | `lightning::laboratory::DipoleDischarge` | One field-grown physical graph and pulse description shared by audio and GPU captures |
 | Thunder timeline | `lightning::thunder::playback::ThunderPlayback` | Exact supplied simulation/device epoch, canonical event-ID mixing, aggregate retained-event budget and explicit control-side reclamation |
 
 Paths are under `crates/lithium-atmosphere/src/`. Public input errors are typed;
 the crate forbids unsafe code. All metric coordinates are local to the event.
-The graph anchor is metadata for an eventual host adapter: subtract integer
-anchors before converting to a common floating frame. This reference does not
-perform engine-origin rebasing itself.
+The graph anchor must be subtracted in integer space before a host converts
+positions to a common floating frame. The centimetre acoustic and GPU adapters
+perform that conversion explicitly; the independent graph owns no engine origin.
 
 ## Electrical growth and attachment
 
@@ -179,10 +185,11 @@ cargo run --release -p lithium-atmosphere --example thunder_prepared_reference -
 
 It writes B preserved through the Rust pipeline, a seed variant, and an authored
 cloud-source fixture, with exact physical and trimmed timing, per-source cost,
-memory and one constant capture gain. The active engine adapter, moving listener,
-voxel occlusion, acoustic reflections and asynchronous retirement protocol remain
-unimplemented. Owners must remain alive for the borrowed renderer and be
-destroyed outside playback. See [R04](../atmosphere/thunder-prepared-r04.md)
+memory and one constant capture gain. This R04 example retains its borrowed
+fixed-listener path. The R06 owned event, dedicated engine voice, moving state
+and centimetre material adapter are additive consumers; reflections remain
+unimplemented. Owners must remain alive for borrowed rendering and all PCM
+destruction stays outside playback. See [R04](../atmosphere/thunder-prepared-r04.md)
 for the exact source revision, waveform comparison and reproduction details.
 
 ## Physical source mapping and bounded scheduling
@@ -240,6 +247,33 @@ Its report and graph/source exports retain geometry, physical/device timing,
 capacity accounting and observed wall times. See the
 [R05 contract](../atmosphere/thunder-graph-r05.md).
 
+## Engine voice, movement and centimetre presentation
+
+The [R06 contract](../atmosphere/thunder-integration-r06.md) specifies the
+complete ownership, rate-reset and frame-exposure rules. `ThunderControl`
+reserves unpublished work, `ThunderVoice` consumes bounded SPSC commands and
+returns completed owners, and control polling releases their byte charge.
+Unfiltered PCM is shared once. The Events group and master limiter remain active;
+`PreparedStereo` prevents a second panner, low-pass or reverb pass.
+
+Listener targets ramp continuously while each started source retains its cursor.
+Pending travel may change, but this tier does not model Doppler. Complete exact
+centimetre material paths supply authored thickness-dependent attenuation and
+filter targets; unknown materials, missing regions and work exhaustion remain
+explicit unavailable outcomes. Neither snapshots nor traversal enter callbacks.
+
+The independent GPU pass composites refined channel cores and glow against
+actual Q12 voxel hit depth. It preserves unresolved base pixels and status, copies
+zero-energy frames exactly and sleeps when unchanged. Its surface flash is an
+unshadowed authored approximation. Clouds, RTX queries and field solving are
+not part of this first compute consumer.
+
+Pipeline defaults are 16 events, 32 commands, 64 MiB and 2,048 scratch frames.
+Motion has 64 fixed component states. Acoustic workers admit at most64 paths,
+1,048,576 total probes and65,536 probes per path. GPU preparation defaults to256
+physical edges,2,048 segments,eight pulses and4MiB; exact byte/work contracts
+and current measurements are recorded in R06 and the session handoff.
+
 ## Electrical and visual laboratory example
 
 From the repository root:
@@ -290,9 +324,11 @@ tracked repository files.
 
 ## Budgets and execution
 
-There is no added application-frame CPU/GPU work or runtime allocation while
-the crate has no host adapter. Reference calls are explicit offline/worker work;
-their wall time is not a gameplay frame-time claim.
+The ordinary application does not create a thunder event. The opt-in audio
+demonstration prepares once on the Background pool and publishes bounded camera
+updates only when due and changed. Field growth, source preparation and GPU
+exposure integration are worker work; their wall time is not a gameplay frame
+claim. The centimetre GPU pass remains a separate explicit consumer.
 
 | Resource | Implemented bound or accounting |
 |---|---|
@@ -360,7 +396,7 @@ user feedback. See
 [the session handoff](../atmosphere-next-steps.md) for executed verification and
 remaining work. Repository-wide acceptance also requires `scripts/check.sh`.
 
-Future work must separately establish fine-channel rendering, a bounded GPU
-field/growth implementation, volume-light integration, centimetre visibility
-adapters and production thunder scheduling. Preserve the reference models as
+Future work must separately establish a bounded GPU field/growth implementation,
+cloud-volume light integration, accelerated large-scene channel visibility,
+windowed synchronized presentation and production weather-event scheduling. Preserve the reference models as
 oracles and record approximation/fallback behaviour when adding those paths.

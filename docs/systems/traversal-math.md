@@ -53,6 +53,46 @@ is silently converted into a unique unit geometry normal. The display
 mapping is independent of exact cell ownership and rational time; see
 [the GPU frame contract](../1cm-gpu-frame.md).
 
+The optional [surface pass](../1cm-surface.md) adds signed travel rounded
+to the nearest tick to the integer local start. For each displacement
+component `d` and hit time `n/k`, the rounded travel `s` satisfies
+`2 * abs(s*k - d*n) <= k`. At equality the residual has the sign of
+`d`. With `SHADER_INT64`, WGSL computes the unsigned magnitude as
+`(u64(abs(d))*u64(n) + u64(k/2)) / u64(k)` before restoring the sign.
+The numerator is below `2^44`. The 32-bit fallback reaches the same
+quotient using three base-512 digits. On a crossed plane the residual
+is exactly zero. Rounding another
+axis onto a plane does not add a face or change the hit cell.
+
+The [unlit pass](../1cm-materials.md) checks each unsigned material ID
+against the V1 range 1–255 before lookup. For hit cell c the signed tick
+offset `p - 4096*c` must lie in [0,4096], equal to 0 for a negative
+entry face and 4096 for a positive one. All tied axes satisfy this test
+independently. Unresolved queries bypass the table. A valid entry's RGBA
+bytes survive the UNORM store, including zero alpha. Status stays separate.
+
+The [viewer](../1cm-viewer.md) stores local signed ticks `t`. The split
+origin is `anchor_cm + t.div_euclid(4096)` and `t.rem_euclid(4096)/4096`
+per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and
+`0 <= t + d <= extent_cm * 4096`. A central direction can reach a
+boundary before all four corner directions, so the check covers every
+sample. With capacity C and N active pixels the GPU allocations above
+use `96C + 8N + 1024` logical bytes initially and `128C + 16N + 2048`
+after enabling materials. Both modes select the same nearest source pixel.
+Material presentation reads status there and preserves diagnostic
+patterns for non-hits. Unlit UNORM takes display bytes directly.
+An sRGB store requires decoding RGB to linear first.
+
+For optional directional shading let `s = (-2,3,-1)/sqrt(14)` point
+toward the light. For each of the six outward unit axes `n`, compute
+`g(n) = 0.25 + 0.75 max(0, dot(n,s))` once at pipeline creation. The
+fragment selects that gain only for a valid hit with a single entry
+face. Initial and tied hits use gain one. The shaded linear color is
+`g(n) * sRGB_decode(rgb)`. A plain UNORM target takes the forward sRGB
+transfer of the result. sRGB and float targets take the linear value.
+Alpha passes through unchanged. This uses neither rounded positions
+nor a reconstructed ray direction to choose a face.
+
 These experimental modules remain separate from the active legacy WGSL
 tracer documented below. Its inverse-projection direction reconstruction
 is not the authoritative direction of a host-quantized Q12 packet.
@@ -867,3 +907,16 @@ $1.3 \cdot 10^{-4}$ voxel).
 - [objects-physics-math.md](objects-physics-math.md): object space and the
   object trace.
 - [README.md](README.md): all systems.
+
+## Complete material interval integration
+
+The additive CPU centimetre `material_path` query keeps the same half-open
+ownership, exact event comparison and tied-face transitions as the first-hit
+oracle. For each visited uniform block or finest cell, it accumulates
+`max(0, exit_distance_m - entry_distance_m)` in a fixed material bin. Binary64
+lengths are descriptive measurements; they never decide which cell owns an
+interval. Solid uniform blocks can be skipped because their material is constant
+throughout the interval. The final interval is clipped to the segment endpoint.
+No partial sums are returned if a required region is unknown or its probe budget
+is exhausted. An independent cell/slab reference checks diagonal and seeded
+paths, alongside signed boundaries, ties, thickness and unavailable outcomes.

@@ -1,6 +1,6 @@
 use super::*;
 
-fn destination(device: &wgpu::Device, bytes: u64) -> wgpu::Buffer {
+pub(in super::super) fn destination(device: &wgpu::Device, bytes: u64) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("centimetre explicit test capture"),
         size: bytes,
@@ -9,7 +9,7 @@ fn destination(device: &wgpu::Device, bytes: u64) -> wgpu::Buffer {
     })
 }
 
-fn read_bytes(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
+pub(in super::super) fn read_bytes(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     buffer.map_async(wgpu::MapMode::Read, .., move |result| {
         let _ = sender.send(result);
@@ -23,10 +23,10 @@ fn read_bytes(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
     bytes
 }
 
-pub(super) struct HitReadback(wgpu::Buffer);
+pub(in super::super) struct HitReadback(wgpu::Buffer);
 
 impl HitReadback {
-    pub(super) fn encode(
+    pub(in super::super) fn encode(
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         source: &wgpu::Buffer,
@@ -38,7 +38,7 @@ impl HitReadback {
         Self(readback)
     }
 
-    pub(super) fn read(self, device: &wgpu::Device) -> Vec<CmHit> {
+    pub(in super::super) fn read(self, device: &wgpu::Device) -> Vec<CmHit> {
         read_bytes(device, &self.0)
             .as_chunks::<48>()
             .0
@@ -48,12 +48,12 @@ impl HitReadback {
     }
 }
 
-pub(super) struct Pixels {
-    pub(super) rgba: Vec<[u8; 4]>,
-    pub(super) flags: Vec<u32>,
+pub(in super::super) struct Pixels {
+    pub(in super::super) rgba: Vec<[u8; 4]>,
+    pub(in super::super) flags: Vec<u32>,
 }
 
-pub(super) struct ImageReadback {
+pub(in super::super) struct ImageReadback {
     color: wgpu::Buffer,
     status: wgpu::Buffer,
     size: UVec2,
@@ -61,7 +61,7 @@ pub(super) struct ImageReadback {
 }
 
 impl ImageReadback {
-    pub(super) fn encode(
+    pub(in super::super) fn encode(
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         color: &wgpu::Texture,
@@ -105,7 +105,7 @@ impl ImageReadback {
         }
     }
 
-    pub(super) fn read(self, device: &wgpu::Device) -> Pixels {
+    pub(in super::super) fn read(self, device: &wgpu::Device) -> Pixels {
         let color = read_bytes(device, &self.color);
         let status = read_bytes(device, &self.status);
         let mut pixels = Pixels {

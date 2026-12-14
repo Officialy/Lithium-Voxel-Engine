@@ -46,6 +46,18 @@ headers first (`sudo apt install libasound2-dev`).
 
 ## Documentation
 
+The experimental [centimetre viewer](docs/1cm-viewer.md) runs separately
+with `cargo run --release --locked -p lithium-render --example cm_viewer`.
+Press **V** to see materials, **L** to toggle directional light and **P**
+to change the palette. The viewer has its own controls and test world.
+
+The experimental [lightning and thunder integration](docs/atmosphere/thunder-integration-r06.md)
+adds `cargo run --release -p lithium-app -- --thunder-demo 7` for one
+field-grown strike through the application's audio mixer. Separate capture
+examples exercise moving listeners, centimetre material paths and a Vulkan
+lightning image. Live cloud lighting and the windowed storm viewer are still
+in development.
+
 Start at [docs/README.md](docs/README.md). Each system has an overview
 page and a maths page in [docs/systems/](docs/systems/README.md), and
 [ARCHITECTURE.md](ARCHITECTURE.md) covers the overall design.

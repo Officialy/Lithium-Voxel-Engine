@@ -6,6 +6,7 @@
 pub mod field;
 pub mod graph;
 pub mod growth;
+pub mod laboratory;
 pub mod pulse;
 pub mod refinement;
 pub mod thunder;

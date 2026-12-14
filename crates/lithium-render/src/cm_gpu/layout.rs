@@ -114,8 +114,8 @@ impl CmRay {
     }
 }
 
-/// Storage ABI twin of `CmHit` in `cm_trace.wgsl`, `cm_trace_q12.wgsl`, and
-/// `cm_diagnostic.wgsl` (48 bytes).
+/// Storage ABI twin of `CmHit` in `cm_trace.wgsl`, `cm_trace_q12.wgsl`,
+/// `cm_diagnostic.wgsl`, `cm_material.wgsl` and `cm_surface.wgsl` (48 bytes).
 /// `t_num/t_den` is the exact segment parameter; it is not a metre distance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
@@ -141,7 +141,13 @@ pub struct CmHit {
 impl CmHit {
     /// Decode the status without an unchecked enum conversion.
     pub fn kind(self) -> Option<CmStatus> {
-        Some(match self.status {
+        CmStatus::from_raw(self.status)
+    }
+}
+
+impl CmStatus {
+    pub(super) fn from_raw(status: u32) -> Option<Self> {
+        Some(match status {
             0 => CmStatus::Miss,
             1 => CmStatus::Hit,
             2 => CmStatus::Pending,

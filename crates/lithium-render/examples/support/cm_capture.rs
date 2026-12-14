@@ -10,11 +10,24 @@ pub(super) fn hits(
     source: &wgpu::Buffer,
     count: usize,
 ) -> Result<Vec<CmHit>> {
+    records(device, queue, source, count)
+}
+
+/// Read a prefix of a typed storage buffer during explicit validation.
+pub(super) fn records<T: bytemuck::Pod>(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    source: &wgpu::Buffer,
+    count: usize,
+) -> Result<Vec<T>> {
     let bytes = count
-        .checked_mul(std::mem::size_of::<CmHit>())
+        .checked_mul(size_of::<T>())
         .ok_or("capture size overflow")?;
+    if bytes == 0 || bytes as u64 > source.size() {
+        return Err("invalid capture prefix".into());
+    }
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("cm explicit preview hit capture"),
+        label: Some("cm explicit preview capture"),
         size: bytes as u64,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
@@ -29,7 +42,9 @@ pub(super) fn hits(
     device.poll(wgpu::PollType::wait_indefinitely())?;
     receiver.recv()??;
     let mapped = readback.slice(..).get_mapped_range()?;
-    let results = bytemuck::cast_slice(&mapped).to_vec();
+    let results = bytemuck::try_cast_slice(&mapped)
+        .map_err(|_| "capture record layout mismatch")?
+        .to_vec();
     drop(mapped);
     readback.unmap();
     Ok(results)

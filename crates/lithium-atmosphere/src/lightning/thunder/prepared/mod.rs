@@ -13,8 +13,8 @@ pub use super::source::{SourceError, SourceKind, SourceLimits};
 pub(crate) use bank::testing_bank;
 pub use bank::{BankError, BankLimits, PreparedThunderBank, SourceInfo, SourceKey};
 pub use event::{
-    EmissionInfo, EventError, EventLimits, ListenerPose, PreparedThunderEvent, PropagationConfig,
-    TextureEmission,
+    EmissionInfo, EventError, EventLimits, ListenerPose, OwnedThunderEvent, PreparedThunderEvent,
+    PropagationConfig, TextureEmission,
 };
 
 /// Cache identity for the pinned, bounded, PCM16-equivalent B source model.

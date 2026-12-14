@@ -79,6 +79,9 @@ pub enum Placement {
     Spatial,
     /// Around the listener, not panned (the open-air wind, the cave bed).
     Ambient,
+    /// Already propagated stereo: preserve its channels and bypass track filters.
+    /// The volume group and final output limiter still apply.
+    PreparedStereo,
 }
 
 /// Which volume group an emitter belongs to (machine settings, M1).

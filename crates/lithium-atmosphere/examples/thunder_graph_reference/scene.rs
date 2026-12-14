@@ -6,11 +6,10 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
-use lithium_atmosphere::lightning::field::{FieldConfig, FieldGrid, SolveConfig, SolveReport};
+use lithium_atmosphere::lightning::field::SolveReport;
 use lithium_atmosphere::lightning::graph::{ChannelGraph, LeaderPolarity, NodeId};
-use lithium_atmosphere::lightning::growth::{
-    ConductorMode, GrowthConfig, GrowthStop, SequentialGrowth,
-};
+use lithium_atmosphere::lightning::growth::{GrowthStop, SequentialGrowth};
+use lithium_atmosphere::lightning::laboratory::{DipoleConfig, DipoleDischarge};
 
 pub(super) const SIDE: usize = 19;
 pub(super) const SPACING_M: f64 = 40.0;
@@ -27,74 +26,19 @@ pub(super) struct Scene {
 
 pub(super) fn generate(seed: u64) -> Result<Scene, Box<dyn Error>> {
     let start = Instant::now();
-    let mut field = FieldGrid::new(FieldConfig {
-        dimensions: [SIDE; 3],
-        spacing_m: SPACING_M,
-        origin_m: [-360.0, 300.0, -360.0],
-        permittivity_f_per_m: 8.854_187_812_8e-12,
-        max_cells: SIDE * SIDE * SIDE,
+    let discharge = DipoleDischarge::generate(DipoleConfig {
+        seed,
+        ..DipoleConfig::default()
     })?;
-    // This authored charge distribution drives the sequential field solver;
-    // channel positions and acoustic region locations are not authored.
-    for z in 1..SIDE - 1 {
-        for y in 1..SIDE - 1 {
-            for x in 1..SIDE - 1 {
-                let radial = (x as f64 - 9.0).powi(2) + (z as f64 - 9.0).powi(2);
-                let upper = (-(radial + (y as f64 - 13.0).powi(2)) / 18.0).exp();
-                let lower = (-(radial + (y as f64 - 5.0).powi(2)) / 18.0).exp();
-                field.set_charge_density([x, y, z], 6.0e-10 * (upper - lower))?;
-            }
-        }
-    }
-    let mut growth = SequentialGrowth::new(
-        field,
-        GrowthConfig {
-            seed_cell: [9; 3],
-            random_seed: seed,
-            anchor_cm: [0; 3],
-            max_nodes: MAX_NODES,
-            exponent: 2.0,
-            threshold_v_per_m: 0.0,
-            reference_field_v_per_m: 1000.0,
-            seed_time_us: 0,
-            step_time_us: 500,
-            solve: SolveConfig {
-                max_iterations: 3000,
-                tolerance_v: 0.05,
-            },
-            conductor: ConductorMode::FloatingBidirectional { charge_c: 0.0 },
-            attachment_cells: Vec::new(),
-        },
-    )?;
-    let stop = growth.run()?;
-    if matches!(stop, GrowthStop::FieldNotConverged { .. }) {
-        return Err(
-            format!("field-grown capture refused an unconverged growth step: {stop:?}").into(),
-        );
-    }
-    let field = growth.solve_current_field()?;
-    if !field.converged || growth.last_solve_node_count() != Some(growth.graph().nodes().len()) {
-        return Err("final field solve does not cover the complete accepted graph".into());
-    }
-    let graph = growth.graph();
-    let mut children = vec![0usize; graph.nodes().len()];
-    for node in graph.nodes() {
-        if let Some(parent) = node.parent {
-            children[parent.index()] += 1;
-        }
-    }
-    let branch_points = children.iter().filter(|&&count| count > 1).count();
-    if branch_points == 0 {
+    if discharge.branch_points() == 0 {
         return Err("the generated capture fixture has no branch points".into());
     }
-    let latest_birth_us = graph
-        .nodes()
-        .iter()
-        .map(|node| node.birth_time_us)
-        .max()
-        .ok_or("generated graph has no nodes")?;
+    let stop = discharge.stop().clone();
+    let field = discharge.final_field();
+    let branch_points = discharge.branch_points();
+    let latest_birth_us = discharge.latest_birth_us();
     Ok(Scene {
-        growth,
+        growth: discharge.into_growth(),
         stop,
         field,
         elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,

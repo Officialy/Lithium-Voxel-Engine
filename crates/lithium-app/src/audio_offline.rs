@@ -35,6 +35,7 @@ pub(crate) fn run(scene: &mut Scene, args: &RenderArgs, machine: &MachineSetting
         scene,
     )
     .context("sound engine")?;
+    view.configure_thunder(a, scene)?;
     view.settled = args.fly.is_none();
     let frames = (a.audio_seconds * FPS as f32).round().max(1.0) as u32;
     let per_frame = (SAMPLE_RATE / FPS) as usize;
@@ -45,6 +46,7 @@ pub(crate) fn run(scene: &mut Scene, args: &RenderArgs, machine: &MachineSetting
         0
     });
     let dt = 1.0 / FPS as f32;
+    let mut discard = [0.0_f32; (SAMPLE_RATE / FPS * 2) as usize];
     for _ in 0..frames {
         if let Some(v) = args.fly {
             scene.fly(v, dt);
@@ -58,6 +60,10 @@ pub(crate) fn run(scene: &mut Scene, args: &RenderArgs, machine: &MachineSetting
         view.update(scene, dt, None);
         if render && let Some(out) = view.engine.as_mut().and_then(AudioEngine::capture_output) {
             out.render(per_frame, &mut samples);
+        } else if a.thunder_demo.is_some()
+            && let Some(out) = view.engine.as_mut().and_then(AudioEngine::capture_output)
+        {
+            out.render_into(&mut discard);
         }
     }
     let Some(engine) = view.engine.as_mut() else {

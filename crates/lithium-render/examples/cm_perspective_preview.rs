@@ -73,7 +73,7 @@ fn main() -> Result<()> {
         },
     )?;
     let packed = PackedSnapshot::new(&export, 16 << 20)?;
-    let (device, queue) = software_device()?;
+    let (device, queue) = software_device(wgpu::Features::empty())?;
     let upload = SnapshotGpu::new(&device, &packed)?;
     verify_metadata(&snapshot, window, &packed, &upload)?;
     eprintln!(

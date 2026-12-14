@@ -11,6 +11,9 @@ use thiserror::Error;
 
 use super::bank::{PreparedThunderBank, SourceKey};
 
+mod owned;
+pub use owned::OwnedThunderEvent;
+
 const HARD_EMISSIONS: usize = 64;
 const HARD_EVENT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_EMISSION_TIME_US: u64 = 128_000_000;

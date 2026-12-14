@@ -33,6 +33,10 @@ include the identical reconstructed CPU ray and rounding differences.
 Neither strict GPU adapter silently rounds. Two-word integer products
 preserve exact crossing order without optional 64-bit shader features.
 See [the camera and Q12 contract](../1cm-perspective.md).
+The [B05 correctness check](../1cm-b05.md) uses this same tracer with
+integer packets and a complete CPU reference. Each random-material
+upload covers one 128 cm layer. Every segment must stay in that layer,
+including its path through known air on the exterior side.
 
 Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
 child references, leaves and canonical payload bytes. Each synchronous
@@ -54,6 +58,41 @@ upload; use independent batches for multiple views in one submission.
 Callers explicitly invalidate packets, tracing and display conversion when
 their respective inputs change, and rebind diagnostics after batch growth.
 See [the reusable GPU frame contract](../1cm-gpu-frame.md).
+
+The frame preview also requests [surface positions](../1cm-surface.md).
+`CmSurfacePass` records the existing trace once, then dispatches
+`ceil(N/64)` workgroups over the same N packets and hits. Each active
+record writes 32 bytes. Storage adds 32 bytes per reserved slot. Each
+hit uses a widened `u64` vector product and rounded integer division on
+devices with `SHADER_INT64`. The compatibility shader uses three base-512
+steps when the device lacks that feature. Pipeline selection happens once. CPU
+recording checks buffer identity and count in constant time, with no
+extra packet upload, mapping or wait. Callers that omit this pass retain
+the original query and image budgets.
+
+The [material owner](../1cm-materials.md) keeps its batch and surface
+pass private. It adds 1,024 bytes for the immutable table and eight bytes
+per active pixel for unlit color and status. Its one additional dispatch
+uses 8×8 groups. Table-only updates reuse the hits and points. A clean
+image needs no dispatch. The CPU compares a 32-byte registry key and up
+to 1,024 color bytes on table changes. Fixed-size recording takes constant
+host work beyond packet upload and never waits for completion.
+
+The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
+segments on the CPU when packet inputs change. A full update uploads 48
+bytes per pixel, traces one ray per pixel, converts the hits and presents
+one fullscreen triangle. Geometry edits skip packet generation, palette
+changes also skip tracing and idle views sleep. Selecting material output
+adds one point reconstruction per newly consumed trace and one material
+resolve per change of points or table. The diagnostic path skips both.
+Switching directional lighting changes only the fullscreen draw. It
+requires a second material presentation pipeline and binding on first
+use. The fragment cost scales with physical surface area, bounded by
+16,777,216 pixels. It adds no per-pixel storage or compute dispatch.
+At capacity the host packet vector holds 8,294,400 logical bytes. GPU
+buffers, textures and palettes total 17,972,224 bytes initially and
+24,885,248 after first material use. The immutable upload, swapchain and
+queued resource lifetimes are additional.
 
 The prototype remains separate from the application's frame loop. No
 target-device per-frame cost follows from these APIs or software execution.
@@ -811,3 +850,15 @@ upscaling TAA, while lighting keeps its own checker).
 - [lighting.md](lighting.md): the secondary rays that dominate the frame.
 - [objects-physics.md](objects-physics.md): how objects are traced.
 - [README.md](README.md): all systems.
+
+## Complete centimetre material paths
+
+The independent CPU centimetre adapter `TreeSnapshot::material_path` reuses the
+exact symbolic crossing comparisons of `raycast`, but accumulates all known
+material intervals instead of stopping at the first non-air cell. Uniform cubes
+of any material are skipped. Its fixed 256-entry length array, complete-path
+revision/registry and consumed tree-probe count support bounded acoustic work.
+Missing geometry anywhere along the path, exhausted probes and domain exit are
+explicit unavailable results; partial attenuation never masquerades as complete.
+The existing first-hit CPU/GPU traversal is unchanged. See
+[the R06 integration contract](../atmosphere/thunder-integration-r06.md).

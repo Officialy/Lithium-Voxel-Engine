@@ -8,7 +8,7 @@ use lithium_core::cm_tree::ExportWindow;
 /// `cm_trace_q12.wgsl`. This refines ray inputs, not the one-centimetre cells.
 pub const Q12_TICKS_PER_CM: u32 = 4096;
 
-/// Storage ABI twin of `CmRayQ12` in `cm_trace_q12.wgsl` (48 bytes).
+/// Storage ABI twin of `CmRayQ12` in `cm_trace_q12.wgsl` and `cm_surface.wgsl` (48 bytes).
 /// Fractions and displacements use exact 1/4096 cm ticks. This is a separate
 /// input contract from [`super::CmRay`]; the snapshot wire version is shared.
 /// Prefer [`Self::from_exact`] for checked, lossless adaptation. Explicit

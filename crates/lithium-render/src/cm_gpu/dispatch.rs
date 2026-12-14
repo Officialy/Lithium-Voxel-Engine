@@ -24,6 +24,27 @@ impl SnapshotGpu {
         Self::upload(device, packed, packed.words())
     }
 
+    /// Upload a new immutable snapshot on the same device, sharing this
+    /// upload's query layout and compiled pipelines. Even identical contents
+    /// get a distinct buffer. Rebind batches explicitly to use it. Earlier
+    /// receipts continue to identify their original upload.
+    pub fn with_snapshot(
+        &self,
+        device: &wgpu::Device,
+        packed: &PackedSnapshot,
+    ) -> Result<Self, CmGpuError> {
+        Ok(Self {
+            buffer: snapshot_buffer(device, packed.words())?,
+            layout: self.layout.clone(),
+            lookup: self.lookup.clone(),
+            trace: self.trace.clone(),
+            trace_q12: self.trace_q12.clone(),
+            window: packed.window(),
+            registry: packed.registry(),
+            revision: packed.revision(),
+        })
+    }
+
     // Private raw-word seam allows corruption tests without exposing an
     // unchecked snapshot constructor to application code.
     pub(super) fn upload(
@@ -31,12 +52,7 @@ impl SnapshotGpu {
         packed: &PackedSnapshot,
         words: &[u32],
     ) -> Result<Self, CmGpuError> {
-        check_buffer(device, words.len(), 4)?;
-        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("cm snapshot v1"),
-            contents: bytemuck::cast_slice(words),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
+        let buffer = snapshot_buffer(device, words)?;
         let (layout, lookup, trace, trace_q12) =
             crate::shader::validated(device, "cm snapshot", || {
                 let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -223,6 +239,17 @@ impl SnapshotGpu {
         readback.unmap();
         Ok(results)
     }
+}
+
+fn snapshot_buffer(device: &wgpu::Device, words: &[u32]) -> Result<wgpu::Buffer, CmGpuError> {
+    check_buffer(device, words.len(), 4)?;
+    Ok(
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("cm snapshot v1"),
+            contents: bytemuck::cast_slice(words),
+            usage: wgpu::BufferUsages::STORAGE,
+        }),
+    )
 }
 
 fn check_buffer(device: &wgpu::Device, count: usize, stride: usize) -> Result<u64, CmGpuError> {

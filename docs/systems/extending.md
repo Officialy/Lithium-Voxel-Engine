@@ -6,6 +6,13 @@ A game configures the engine through content packs first and through the Rust AP
 
 ## The crates and what a game depends on
 
+For a standalone centimetre diagnostic frontend, see the
+[viewer example](../1cm-viewer.md). Keep the creating device, use
+`SnapshotGpu::with_snapshot` to share query pipelines across immutable
+uploads, and rebind each dependent batch. Supply a fixture-specific
+`DiagnosticPalette`. A different fullscreen consumer can read the color
+and status views without changing traversal or using the main app.
+
 | Crate | What it gives a game | GPU? |
 |---|---|---|
 | `lithium-core` | The world: levels, pools, materials, edits, undo, the command path (built-in and custom commands), saves and recordings, CPU raycast, dynamic objects and their physics, destruction and tools, wind and gusts | No |
@@ -14,7 +21,7 @@ A game configures the engine through content packs first and through the Rust AP
 | `lithium-sim` | The tick simulation: `Simulation`, the `Rule` trait and `RuleRegistry`, the built-in rules, data rules from `rules.toml`, `GrowthSource` | No |
 | `lithium-content` | `ContentPack`: one directory of materials, generator stages, rules, tools and sounds, with a default pack built in | No |
 | `lithium-audio` | The sound engine: the sound map and virtual emitters, `AmbienceLayer`s and procedural voices, ray-traced reverb and occlusion (`Acoustics`), events (`SoundEvent`), the `AudioBackend` trait with a kira device output, a null output and an offline capture, `sounds.toml` (`SoundTable`) | No |
-| `lithium-atmosphere` | Experimental CPU references: homogeneous transport, electrical fields, persistent channels, current envelopes and offline thunder; explicit Rust configuration, no installed live-engine/content-pack adapter | No |
+| `lithium-atmosphere` | Independent reference and preparation APIs for transport, electrical channels and thunder; audio/render host consumers, explicit Rust configuration, no automatic weather/content-pack schema | No |
 | `lithium-net` | Multiplayer: `Server` and `Client` over renet, the `NetHost` and `NetPeer` traits a game implements around them, the `CommandPolicy` that decides what clients may do, the local player's `Predictor`, and `HeadlessWorld` (a world without a window, for a dedicated server or tests) | No |
 | `lithium-render` | The wgpu renderer: context, GPU world mirror, passes, camera, settings, screenshots | Yes |
 | `lithium-app` | The `lithium` reference client (window, input, overlay, CLI) and, as a library, the machine settings and quality presets (`lithium_app::settings`) | Yes |
@@ -2460,10 +2467,30 @@ charged until control-side `take_completed`. Keep the source bank alive for all
 borrowed events, and budget banks and unpublished worker preparations separately.
 
 This preferred B-model path retains its external Apache-2.0 attribution and
-explicit source revision. It is not registered in the current `AudioEngine` or
-content pack. A production adapter still needs device-clock acquisition/reset,
-rate changes, bounded cross-thread publication/acknowledgement, off-callback
-reclamation and fixed or moving listener behavior. See the
+explicit source revision. `OwnedThunderEvent` makes prepared owners transferable.
+`lithium_audio::thunder::ThunderVoice::new` returns a bounded controller/voice
+pair; reserve with `prepare` or `prepare_moving`, publish, and reclaim with
+`poll_completion` outside callbacks. Install through
+`AudioEngine::install_thunder_voice` or `thunder::install`. Use its explicit
+rate/revision reset handshake before preparing for a changed device. The
+`PreparedStereo` placement preserves the existing Events/master controls while
+avoiding duplicate spatial/filter processing.
+
+Retain `MotionDescription` to prepare bounded listener targets after ownership
+has transferred. `cm_acoustics` resolves complete exact centimetre material
+paths on workers; unknown/budget results need an explicit host policy. Its fixed
+cache keys both Q12 endpoints and full scene/snapshot/registry/profile identity.
+Reuse paths when only orientation changes and invalidate on identity changes.
+The default world remains at 16 cells per metre; this adapter consumes the
+separate centimetre snapshot.
+
+`lithium_render::cm_lightning` provides a bounded compute consumer of the same
+physical graph and current pulses. Prepare refined segments and pulse exposure
+on workers, then record over its retained Q12 material image. Submit each
+encoder before updating/reusing the same pass. Zero energy is an exact copy;
+unchanged exposure sleeps. It performs depth-clipped channel visibility and an
+unshadowed surface-flash proxy, without cloud scattering or RTX ray queries.
+See [R06 integration](../atmosphere/thunder-integration-r06.md), the
 [R05 graph/scheduling contract](../atmosphere/thunder-graph-r05.md) and
 [prepared source checkpoint](../atmosphere/thunder-prepared-r04.md).
 
@@ -2986,7 +3013,7 @@ Every library crate warns on `missing_docs` and `unreachable_pub` (an item that 
 | `lithium-sim` | `Simulation`, `SimConfig`, `Rule`, `RuleRegistry`, `RuleMode`, `ChangeSink`, `SimView`, `SimRng`, `RulesFile`, `GrowthSource`, `TerrainGrowth` | the active set (`SimState`), the timer wheel |
 | `lithium-stream` | `Streamer`, `StreamerConfig`, `StreamerStats` | none |
 | `lithium-content` | `ContentPack`, `PackId`, `PackSource`, `ContentError` | none |
-| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, refinement, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `RefinedChannel`, `ThunderPlan`; `thunder::{prepared,mapping,playback}` adds cached sources, `MappedThunder`, `DeviceClockEpoch`, `ThunderPlayback`, configs and typed errors | none; experimental reference APIs have no live host adapter or stable serialization schema |
+| `lithium-atmosphere` | `prelude` exports `HomogeneousMedium`, `MediumSegment`, `TransportError`; explicit `lightning::{field, graph, growth, pulse, refinement, thunder}` paths expose `FieldGrid`, `ChannelGraph`, `SequentialGrowth`, `HeidlerPulse`, `MtlePulse`, `RefinedChannel`, `ThunderPlan`; `thunder::{prepared,mapping,playback}` adds cached sources, `MappedThunder`, `DeviceClockEpoch`, `ThunderPlayback`, configs and typed errors | none; explicit Rust host consumers exist, but there is no automatic weather schema or stable event serialization |
 | `lithium-net` | `Server`, `ServerConfig`, `Client`, `ClientConfig`, `NetHost`, `NetPeer`, `NetWorld`, `CommandPolicy`, `DefaultPolicy`, `NetIdentity`, `ServerLink`, `ClientLink`, `LocalNet`, `HeadlessWorld`, `Predictor` | the protocol's messages and codec (public for tools and tests) |
 | `lithium-render` | `GpuContext`, `Renderer`, `RenderTarget`, `RenderSettings`, `Camera`, `ShaderLoader`, `DebugView`, `Atmosphere`, `TraceBackendChoice` | `GpuWorld`, the passes, the acceleration structures, the G-buffer |
 | `lithium-app` | `settings` (`MachineSettings`, `PresetTable`, `Preset`, `DetectRule`, detection, `SettingsFile`), `run` | everything else is the reference client's private code |
@@ -3019,6 +3046,15 @@ both before using a result for an authoritative action; material presence
 does not define solidity or opacity. Read [the API and numerical
 contract](../1cm-ray-traversal.md) before adapting metre-based inputs.
 
+To generate a complete experimental region, supply
+`TreeWorld::generate_region` with the expected revision, region key,
+`REGION_GENERATION_WORK` and a callback from region-local leaf minima
+in centimetres to 512 x-fastest material IDs. Derive materials from the
+seed and coordinates so independently generated parts agree. Keep the
+callback free of external writes because admission can fail after a
+prefix. See [Tree64](../1cm-tree.md#whole-region-generation) and the
+[B05 example](../1cm-b05.md).
+
 `TreeSnapshot::export` and `lithium_render::cm_gpu::{PackedSnapshot,
 SnapshotGpu}` let an experimental consumer choose explicit export budgets,
 an integer region window, a caller-owned device and per-query work limits.
@@ -3042,6 +3078,38 @@ uploads that many `CmRayQ12` records and appends traversal to the caller's
 encoder; `record_uploaded` reuses an already supplied prefix, for example
 after a same-window geometry update. `Q12TraceReceipt` retains the upload
 identity and metadata, but is not a GPU completion signal.
+
+For [window-local surface points](../1cm-surface.md), request
+`wgpu::Features::SHADER_INT64` on supporting adapters before device
+creation. The pass selects native integer math when the device feature
+is enabled and a baseline module otherwise. Create
+`CmSurfacePass::new(device, &batch)` and record through its
+`write_and_record` or `record_uploaded` method. Each includes the trace.
+Bind `points_buffer()` for the active prefix in the next GPU pass. Use
+the returned receipt's window and registry to interpret the data. Preserve
+initial and tied faces and branch on status before consuming a point.
+Call `rebind` after a count change, batch switch or growth.
+
+To add optional materials to a diagnostic image, share a `CmImageBatch`
+as in the [viewer](../1cm-viewer.md). Bind its hits to the diagnostic
+pass. Use `prepare_material` on first use and table changes, then
+`record_materials` before sampling its color and status. Keep the original
+registry key with each table. A different upload requires another trace.
+
+For a directional preview, see `face_gains` in the viewer's `present.rs`.
+Supply six linear multipliers in the order −X, +X, −Y, +Y, −Z, +Z. The
+shaded pipeline specializes `cm_present.wgsl` at creation. If the light
+changes, replace that pipeline and its binding, then present again.
+Keep the unlit textures available. A face comes from the status word.
+Initial and tied hits have no unique normal. The example keeps their
+color unchanged and preserves all diagnostic patterns.
+
+For [registry-checked unlit output](../1cm-materials.md), supply the
+content owner's `RegistryKey` and 256 RGBA entries to `CmMaterialTable::new`.
+Pass the immutable upload and table together to `CmMaterialPass::new`
+or `rebind_snapshot`. Use `update_table` and `record_materials` for a
+visual change within that registry. Consume `color_view` and `status_view`
+in queue order. Only a fresh paired trace can authorize a new upload.
 
 `CmDiagnostic::new` binds the hit buffer, dimensions, an explicit
 `DiagnosticPalette` and a logical pixel allowance. Its `record` method
