@@ -1,6 +1,153 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint: physical graph sources and bounded sample-clock timeline
+## Current checkpoint: R06 engine ownership, propagation and GPU exposure
+
+| Item | State |
+|---|---|
+| Branch | `feat/atmosphere-lightning` |
+| Implementation | `379cf432538ac5f9f067411ab2a97add265a64b1` (published source tree) |
+| Prior atmosphere checkpoint | `526db4a5920e2508c013aa2bd8bf44f9edb5ab01` |
+| Incorporated foundation parent | `bc6484e91e42affb014bd30774aae85882ab657d` |
+| Session | 14 December 2026 |
+| Publication | Explicitly approved on 14 December 2026; published to the existing feature branch |
+| Source direction | Preserve the user-selected B source; no new listening verdict |
+| Contract | [R06 engine, material propagation and GPU integration](atmosphere/thunder-integration-r06.md) |
+
+### Completed implementation
+
+All four R05 implementation tracks are now connected in a bounded integration
+slice. `OwnedThunderEvent` transfers immutable source ownership without a
+self-reference. `ThunderControl` and `ThunderVoice` use fixed publication and
+retirement rings, pipeline-wide retained-byte admission and explicit sample
+epochs. Completed, cancelled, late and rate-invalid owners stay charged until
+control-side reclamation. Rendering, rate changes and owner return do not
+allocate or deallocate on the callback. Explicit reset acknowledgement is
+separate from an already-muted rate revision; stale epochs cannot unmute it.
+
+The dedicated `PreparedStereo` Kira voice keeps the Events group/master limiter
+but avoids applying another panner or reverb send. It is outside ordinary
+emitter idle pools. The opt-in application flag `--thunder-demo [SEED]` installs
+one full-size field-grown strike after worker preparation, steers it from the
+camera at up to 20 updates per audio second, and drains retirement. Device
+restart cancels this one-shot without replay. The default content path does not
+add a thunder event.
+
+`MovingThunderState` retains source cursors after onset and ramps gains/filter
+coefficients. Pending arrivals can change; a started clap cannot restart when
+the listener moves. Exact centimetre `material_path` measures every known
+interval through a half-open segment, including uniform solids and the space
+behind a barrier. Registry-bound authored acoustic tables derive attenuation
+and low-pass transfer. Missing geometry, unbound materials and exhausted work
+remain explicit outcomes. A fixed 64-entry cache reuses complete results keyed
+by both Q12 endpoints and scene/snapshot/registry/profile identity.
+
+The current centimetre foundation is merged with its material viewer, exact
+Q12 surface reconstruction, native Int64 option and B05 fixtures. The new
+`CmLightningPass` consumes its existing hit/surface packets and the physical
+graph/current pulses shared with thunder. Pulse exposure and visual refinement
+are separate from acoustic source identity. Zero exposure restores the material
+image exactly; unavailable pixels retain base RGBA and independent status.
+The host must submit before reusing one pass's uploaded bindings.
+
+### Actual verification
+
+| Gate | Result |
+|---|---|
+| Complete `scripts/check.sh` | Passed: fmt, strict workspace all-target Clippy, workspace tests, default-pack load |
+| Workspace results in that gate | 1,917 passed, 0 failed, 99 ignored |
+| Full `cargo build --release --locked` | Passed |
+| Dedicated engine voice/failure/restart tests | 18 passed; included in workspace total |
+| Atmosphere motion allocation guard | Passed; included in workspace total |
+| New lightning CPU tests / explicit Vulkan test | 7 / 1 passed; CPU tests included above |
+| Imported centimetre GPU suite | 14 passed on software Vulkan |
+| Native Int64 surface/material subset | 5 passed; overlaps imported suite |
+| Centimetre viewer GPU tests | 6 passed |
+| B05 CPU example / release reference | 5 passed / passed |
+| Complete shader-to-Metal translation | 60 translations passed |
+| Release real-Kira capture / independent PCM checker | Passed: four PCM24 captures, shared gain, causal onset, complete tails and retirement |
+| Actual application `--audio-render --thunder-demo 7` | Passed: 10 seconds at 48 kHz stereo; event finished and retired |
+| Graph coupling / cache preservation | Audio and GPU graph CSVs identical; all four WAVs byte-identical before/after cache |
+| Local documentation links / staged whitespace | Passed |
+
+Test totals overlap. Ignored hardware/benchmark suites remain ignored in the
+ordinary workspace gate; the explicitly listed software-Vulkan tests were run
+separately. The hardware audio device, Windows runtime, RTX GPU and Apple
+runtime were not available. The local CI workflow is extended to this branch.
+The user explicitly approved publication to
+`Officialy/Lithium-Voxel-Engine` on `feat/atmosphere-lightning` on 14 December
+2026. The connected GitHub publication preserves both merge parents and the
+exact checked source tree `8100e67e973bc14debac5d7d835601677ac4c4f6`; its commit
+identity differs from local `54bcdf070fbfd843acbf1abcd479ecdcd892233e` because
+the connector authors a new commit. Hosted CI results are not yet recorded
+here; the local checks above remain the execution evidence.
+
+The miniature capture has 191 physical edges, 54 branch points, 764 visual
+segments and 24 mapped acoustic components. Its two pulses start at 115,500 and
+155,500 microseconds. All 76,800 exact ray/point pairs matched CPU reference;
+the primary/restrike/late GPU composites had zero byte error. Primary and
+restrike change 5,560 and 4,728 pixels; the late image is the exact baseline.
+Prepared visual host storage is 43,176 bytes, additional logical GPU storage
+346,960 bytes. The linear shader visits 58,675,200 pixel/segment pairs in this
+320×240 capture; software submission/readback timing is not an RTX frame budget.
+
+The three-source bank retains 1,725,608 bytes. The normal-size voice capture
+returns from 1,757,816 to 1,750,808 admitted bytes after retirement, with zero
+event reservations. The moving fixture makes 1,560 path lookups, including
+780 cache hits and 163,639 newly charged tree probes. Cache storage and caller
+geometry/output remain separate from the voice budget. The wall/open total
+energy ratio is 0.012400; its normalized first-difference energy ratio is
+0.125591. These are authored-material capture measurements, not calibrated
+acoustic properties.
+
+The weighted-Jacobi residual pass now caches each next stencil target in its
+existing scratch array. Serial interleaved release runs for seeds 7/11/42
+observed growth speedups of 1.778×/1.919×/1.798×, with every graph/source CSV,
+nine WAVs and non-timing report field unchanged. Average observed growth fell
+from 8.468 to 4.625 seconds. The field is still CPU/reference work; no extra
+field buffer was introduced. The scale regression verifies equal voltage,
+residual, iteration count and branching, with charge scaled by geometric size.
+
+### Remaining boundary and ordered next actions
+
+The active application still uses its legacy 16-cells-per-metre world, so the
+one-shot app demonstration has an explicit open acoustic path. Exact material
+queries and GPU lightning run in the separate centimetre snapshot. The new
+composite is not yet presented by a windowed storm viewer. Its surface flash is
+an unshadowed direct-light approximation, and the field-grown channel is not
+yet constrained by voxel conductors or validated ground attachment. The coarse
+six-neighbour growth bias remains visible. B synthesis is unchanged; native
+source information remains 22.05 kHz/PCM16-equivalent despite PCM24 export.
+New arrangements still need user listening feedback.
+
+1. **Add the synchronized windowed storm viewer.** Share one physical event,
+   integer epoch, camera and snapshot between sound and `CmLightningPass`.
+   Present `color_view()` directly: the existing material presenter replaces
+   known-air misses and would erase plasma there. Preserve explicit resize,
+   resource retirement, missing-geometry and queue-ordering behavior.
+2. **Improve channel fidelity and voxel attachment.** Reduce the six-neighbour
+   directional bias with a separately validated physical growth method, couple
+   conductor/terrain queries and termination, and keep render refinement out
+   of acoustic authority. Preserve the current CPU field/current oracle.
+3. **Scale the visual and electrical work.** Add tiled/hierarchical segment
+   culling against unchanged image references. Move bounded field work to GPU
+   with residual/charge/trajectory acceptance checks and worker scheduling;
+   retain the CPU fallback. Do not present current four-second growth or the
+   software linear composite as real-time RTX performance.
+4. **Add cloud-volume illumination and occluded surface light.** Reuse pulse
+   exposure and segment bounds, then integrate the engine's accelerated ray
+   path where supported. Cloud multiple scattering and real RTX execution
+   require their own captures and target-device profiles.
+5. **Finish host acceptance and weather orchestration.** Measure Windows audio
+   output and RTX timing, handle physical DAC presentation/drift, persist and
+   replicate authoritative weather events, and collect listening feedback.
+   Reflections, diffraction, refraction and Doppler remain separate tiers.
+
+This closeout changes only the two handoffs; executable source is the exact
+implementation identified above. Generated captures, reports and logs remain
+outside Git. The imported foundation history is preserved in
+[its separate handoff](1cm-foundation-imported-handoff.md).
+
+## R05 checkpoint: historical physical graph sources and timeline
 
 | Item | State |
 |---|---|
@@ -41,7 +188,7 @@ mapping. Zero current produces no sources. Different callback block partitions
 produce identical raw PCM. Exact integer epochs beyond `2^53` preserve the
 1,000,003 µs offset as 48,001 frames at 48 kHz.
 
-### Current verification
+### R05 verification (historical)
 
 | Gate | Actual result |
 |---|---|
@@ -76,7 +223,7 @@ These are observations, not controlled benchmarks or callback deadlines. Field
 growth remains an offline/reference cost. The B synthesis and resampler are
 unchanged; numerical pipeline checks do not establish realism of the new mix.
 
-### Remaining boundary
+### R05 boundary (superseded)
 
 The active `AudioEngine` still has no thunder voice. The new timeline is
 single-owner and synchronous; it does not publish objects between threads,
@@ -97,7 +244,7 @@ The independent foundation was observed again at
 [own handoff](https://github.com/Officialy/Lithium-Voxel-Engine/blob/211d415e319ab2d0ca912a209ab8855b26598c78/docs/1cm-next-steps.md)
 owns that evidence. It is not merged or validated here.
 
-### Ordered next actions
+### R05 planned actions (superseded)
 
 1. **Make prepared ownership transferable.** Introduce a bounded immutable owned
    source representation that preserves B and avoids a self-referential bank/

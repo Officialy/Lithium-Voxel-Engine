@@ -5,16 +5,58 @@ chat response should state the next concrete steps and point to this page.
 Record completed work and its evidence before listing the next task, so a
 later session can continue from the actual implementation boundary.
 
-## Foundation integration in progress · 14 December 2026
+## Current workstream checkpoint: R06 coupled storm integration
 
-The feature branch is incorporating `hard-fork/1cm-foundation` at
-`bc6484e91e42affb014bd30774aae85882ab657d`, including the material viewer,
-optional native shader Int64 surface reconstruction and bounded B05 fixtures.
-The [imported foundation handoff](1cm-foundation-imported-handoff.md) preserves
-that workstream’s source-specific evidence. Combined validation is pending;
-the historical checkpoints below are not validation of this merged source.
+Development on 14 December 2026 is published on
+`feat/atmosphere-lightning` at `379cf432538ac5f9f067411ab2a97add265a64b1`,
+incorporating foundation parent
+`bc6484e91e42affb014bd30774aae85882ab657d`. The
+[R06 contract](atmosphere/thunder-integration-r06.md) and
+[atmosphere handoff](atmosphere-next-steps.md) own the complete implementation,
+budgets, validation evidence, limitations and ordered next actions. The
+[imported foundation handoff](1cm-foundation-imported-handoff.md) preserves the
+other workstream's historical evidence; the combined source was checked anew.
+The user explicitly approved publication to `Officialy/Lithium-Voxel-Engine`
+on this feature branch on 14 December 2026. The published implementation has
+the exact checked source tree `8100e67e973bc14debac5d7d835601677ac4c4f6` from
+local `54bcdf070fbfd843acbf1abcd479ecdcd892233e`; the GitHub connector assigns
+a new commit identity while preserving both merge parents.
 
-## Current workstream checkpoint
+Completed: owned thunder events; a bounded actual-Kira engine voice with
+publication, completion, rate/reset acknowledgement and off-callback retirement;
+moving-listener smoothing; exact centimetre material paths and a bounded cache;
+shared physical graph/pulse input for sound and a Vulkan lightning composite;
+an opt-in `--thunder-demo`; and a bit-preserving CPU field optimization.
+
+The final repository gate passed: 1,917 workspace tests, zero
+failures and 99 ignored, with fmt, strict all-target Clippy and
+default-pack load passing. The full release build and actual application's
+10-second thunder audio capture passed. Explicit software Vulkan verified the
+new composite, imported centimetre/material/Int64/viewer cases and B05 slabs;
+the full Metal translation passed. The new 320×240 image has 76,800 exact
+CPU/GPU ray/point matches and zero composite byte error across primary,
+restrike and late frames. The audio and GPU captures have identical physical
+graph CSVs and matching current pulse times. Hardware audio/RTX/Apple runtime
+was not tested; local evidence does not claim hosted CI success.
+
+The normal application still has the legacy voxel density. The new inspection
+scene is not a complete cloud renderer. Surface flash remains an unshadowed
+approximation, coarse electrical growth is not voxel-conductor-coupled, and
+the current linear segment scan has explicit admission limits. B's source
+waveform is unchanged; new captures have no agent listening verdict.
+
+Next: (1) present `CmLightningPass::color_view()` directly in a synchronized
+windowed storm viewer, sharing camera/snapshot/clock with audio; (2) improve
+physical channel direction and terrain/conductor attachment; (3) add segment
+culling and bounded GPU field work against the CPU oracle; (4) implement cloud
+emission and occluded lighting; (5) measure Windows/RTX/audio output and add
+authoritative weather-event persistence. Do not reuse the material viewer's
+status-color presenter unchanged: it would erase lightning over known air.
+
+This closeout only edits the two handoffs. Executable source remains that
+implementation. The prior R05 workstream record below is historical.
+
+## R05 workstream checkpoint (historical)
 
 Development on 13 December 2026 continues on `feat/atmosphere-lightning`, forked
 from `hard-fork/1cm-foundation` at `c38ec36b8f32078ee82e1ad33dc029f223a90de4`.
