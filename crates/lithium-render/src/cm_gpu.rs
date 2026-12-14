@@ -34,7 +34,7 @@ pub use diagnostic::{
     DIAGNOSTIC_STATUS_MASK, DIAGNOSTIC_UNKNOWN_STATUS, DiagnosticError, DiagnosticPalette,
     DiagnosticPixel, diagnostic_pixel, diagnostic_shader_source,
 };
-pub use dispatch::SnapshotGpu;
+pub use dispatch::{Q12Traversal, SnapshotGpu};
 pub use layout::{CmHit, CmRay, CmStatus};
 pub use material::{
     CmImageBatch, CmMaterialOutput, CmMaterialPass, CmMaterialTable, material_pixel,

@@ -55,6 +55,15 @@ is silently converted into a unique unit geometry normal. The display
 mapping is independent of exact cell ownership and rational time; see
 [the GPU frame contract](../1cm-gpu-frame.md).
 
+For nonnegative window-local cells `a` and `b`, each component of
+`a XOR b` is below eight exactly when their aligned 8³ leaf coordinates
+agree. Test all three components after stepping every tied axis.
+Only a mixed leaf returns a nonzero tagged reference. On reuse, mask
+off the low three coordinate bits to recover the origin and decode the
+new local index. Charge one root plus three child probes, returning
+budget exhaustion after the remaining allowance if fewer than four
+are available. A cache hit changes no crossing fraction or visit bound.
+
 The [B05 benchmark](../1cm-b05-bench.md) uses 20 workgroups per layer,
 four layers per submission. Each measured submission owns two timestamp
 slots. Subtract the beginning tick from the ending tick as integers

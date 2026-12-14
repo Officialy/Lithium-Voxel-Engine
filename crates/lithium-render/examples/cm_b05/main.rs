@@ -18,7 +18,7 @@ use cm_software::Result;
 use fixture::{SLAB_DEPTH, SLABS, Scene};
 use lithium_core::cm_tree::{Query, TreeSnapshot};
 use lithium_render::cm_gpu::{
-    CmGpuError, CmHit, CmRayQ12, CmStatus, Q12_TICKS_PER_CM, SnapshotGpu,
+    CmGpuError, CmHit, CmRayQ12, CmStatus, Q12_TICKS_PER_CM, Q12Traversal, SnapshotGpu,
 };
 
 fn check_exact(full: &TreeSnapshot, input: CmRayQ12, hit: CmHit) -> Result<()> {
@@ -86,6 +86,7 @@ impl Capture {
         let expected = match scene {
             Scene::Checker => 0xed74_fd3a_1f2e_0140,
             Scene::Random => 0xbca1_ae4e_6f07_54f6,
+            Scene::Sparse => 0x951b_9148_387f_b51c,
             Scene::Slab(_) => return Err("B05 requires a complete capture".into()),
         };
         eprintln!(
@@ -104,6 +105,50 @@ impl Capture {
         }
         Ok(())
     }
+}
+
+// Exercise both the full query and first failing budget on the same upload.
+// These synchronous comparisons stay outside the benchmark.
+fn compare_leaf(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    root: &SnapshotGpu,
+    cached: &SnapshotGpu,
+    inputs: &[CmRayQ12],
+    expected: &[CmHit],
+) -> Result<()> {
+    if cached.trace_q12(device, queue, inputs)? != expected {
+        return Err("last-leaf traversal changed B05 hit records".into());
+    }
+    let mut reduced = inputs.to_vec();
+    for (ray, hit) in reduced.iter_mut().zip(expected) {
+        ray.work = hit.probes.checked_sub(1).ok_or("missing B05 probe count")?;
+    }
+    let exhausted = root.trace_q12(device, queue, &reduced)?;
+    if exhausted != cached.trace_q12(device, queue, &reduced)?
+        || exhausted
+            .iter()
+            .zip(&reduced)
+            .any(|(hit, ray)| hit.kind() != Some(CmStatus::Budget) || hit.probes != ray.work)
+    {
+        return Err("last-leaf traversal changed B05 exhaustion".into());
+    }
+    Ok(())
+}
+
+fn verify_single(device: &wgpu::Device, queue: &wgpu::Queue, scene: Scene) -> Result<SnapshotGpu> {
+    let full = scene.generate()?;
+    let upload = SnapshotGpu::new(device, &scene.pack(&full)?)?;
+    let cached = upload.with_q12_traversal(device, Q12Traversal::LastLeaf)?;
+    let mut capture = Capture::default();
+    for layer in 0..SLABS {
+        let inputs = rays::packets((layer * SLAB_DEPTH) as i32);
+        let hits = upload.trace_q12(device, queue, &inputs)?;
+        capture.check(&full, layer, &inputs, &hits)?;
+        compare_leaf(device, queue, &upload, &cached, &inputs, &hits)?;
+    }
+    capture.report(scene)?;
+    Ok(upload)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -132,16 +177,8 @@ fn main() -> Result<()> {
         fixture::SEED,
         3 * rays::COUNT * size_of::<CmHit>()
     );
-    let checker = Scene::Checker.generate()?;
-    let mut upload = SnapshotGpu::new(&device, &Scene::Checker.pack(&checker)?)?;
-    let mut capture = Capture::default();
-    for layer in 0..SLABS {
-        let inputs = rays::packets((layer * SLAB_DEPTH) as i32);
-        let hits = upload.trace_q12(&device, &queue, &inputs)?;
-        capture.check(&checker, layer, &inputs, &hits)?;
-    }
-    capture.report(Scene::Checker)?;
-    drop(checker);
+    verify_single(&device, &queue, Scene::Sparse)?;
+    let mut upload = verify_single(&device, &queue, Scene::Checker)?;
 
     // A real complete Raw8 export exceeds the default storage binding.
     // Exercise the uploader's refusal and prove the old GPU buffer survived.
@@ -178,11 +215,15 @@ fn main() -> Result<()> {
         let inputs = rays::packets((layer * SLAB_DEPTH) as i32);
         let hits = upload.trace_q12(&device, &queue, &inputs)?;
         capture.check(&full, layer, &inputs, &hits)?;
+        let cached = upload.with_q12_traversal(&device, Q12Traversal::LastLeaf)?;
+        compare_leaf(&device, &queue, &upload, &cached, &inputs, &hits)?;
         if resident_pack.is_some() {
             reference.extend_from_slice(&hits);
         }
     }
     capture.report(Scene::Random)?;
+    let count = 3 * SLABS as usize * rays::COUNT;
+    eprintln!("B05 root/leaf parity: {count} exact and {count} one-probe-short records");
     if let Some(packed) = resident_pack {
         drop(upload);
         drop(queue);

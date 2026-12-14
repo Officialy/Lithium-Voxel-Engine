@@ -1,9 +1,9 @@
 //! Optional whole-region verification on a second, independently admitted device.
 
 use super::fixture::{SLAB_DEPTH, SLABS, Scene};
-use super::{Binding, Capture, Result, check_exact, cm_software, rays, seams};
+use super::{Binding, Capture, Result, check_exact, cm_software, compare_leaf, rays, seams};
 use lithium_core::cm_tree::TreeSnapshot;
-use lithium_render::cm_gpu::{CmHit, PackedSnapshot, SnapshotGpu};
+use lithium_render::cm_gpu::{CmHit, PackedSnapshot, Q12Traversal, SnapshotGpu};
 
 fn required_limits(available: &wgpu::Limits, bytes: u64) -> Result<wgpu::Limits> {
     let requested = wgpu::Limits {
@@ -60,12 +60,14 @@ pub(super) fn verify(
     // No pipeline or buffer from the default device crosses this boundary.
     let upload = SnapshotGpu::new(&device, &packed)?;
     drop(packed);
+    let cached = upload.with_q12_traversal(&device, Q12Traversal::LastLeaf)?;
     let mut capture = Capture::default();
     for (layer, expected) in layers.iter().enumerate() {
         let layer = layer as u32;
         let inputs = rays::packets((layer * SLAB_DEPTH) as i32);
         let hits = upload.trace_q12(&device, &queue, &inputs)?;
         capture.check(full, layer, &inputs, &hits)?;
+        compare_leaf(&device, &queue, &upload, &cached, &inputs, &hits)?;
         if hits.as_slice() != expected {
             return Err(format!("B05 --full changed the hit records in layer {layer}").into());
         }
@@ -77,6 +79,7 @@ pub(super) fn verify(
     if inputs.len() != seams::COUNT || hits.len() != inputs.len() {
         return Err("incomplete B05 crossing batch".into());
     }
+    compare_leaf(&device, &queue, &upload, &cached, &inputs, &hits)?;
     for (input, hit) in inputs.into_iter().zip(hits) {
         check_exact(full, input, hit)?;
         seams::validate(input, hit)?;

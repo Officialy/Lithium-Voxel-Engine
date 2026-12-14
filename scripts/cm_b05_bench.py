@@ -21,8 +21,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKSUMS = {"checker": "ed74fd3a1f2e0140", "random": "bca1ae4e6f0754f6"}
-SNAPSHOT_BYTES = {"checker": 22_103_384, "random": 4 * 34_623_896}
+BASE_SCENES = ("checker", "random")
+CHECKSUMS = {"checker": "ed74fd3a1f2e0140", "random": "bca1ae4e6f0754f6",
+             "sparse": "951b9148387fb51c"}
+SNAPSHOT_BYTES = {"checker": 22_103_384, "random": 4 * 34_623_896, "sparse": 797_080}
 SETUP = ("device_ms", "generation_ms", "checked_pack_ms", "pipeline_setup_ms",
          "snapshot_upload_ms", "batch_upload_first_trace_ms")
 COLUMNS = ["frame", "t_wall_s", "cpu_encode_ms", "cpu_submit_ms", "cpu_wait_ms",
@@ -36,10 +38,26 @@ BUILD = ["cargo", "build", "--locked", "--release", "-p", "lithium-render",
 def schedule(seed, smoke):
     """Keep both scenes in each repetition, randomizing which runs first."""
     rng = random.Random(seed)
-    return [scene for _ in range(1 if smoke else 5) for scene in rng.sample(list(CHECKSUMS), 2)]
+    return [scene for _ in range(1 if smoke else 5) for scene in rng.sample(BASE_SCENES, 2)]
 
 
-def parse(output, scene, hardware, smoke):
+def comparison_schedule(seed, smoke):
+    """Pair both traversals within each scene before changing the workload."""
+    rng = random.Random(seed)
+    scenes = list(CHECKSUMS)
+    # Five rounds give each mode two or three starts per scene. Split
+    # the extra starts so the suite as a whole is balanced to one pair.
+    extra = rng.randrange(2)
+    leaf_first = {s: rng.sample(range(5), 2 + (i + extra) % 2) for i, s in enumerate(scenes)}
+    order = []
+    for i in range(1 if smoke else 5):
+        for scene in rng.sample(scenes, len(scenes)):
+            modes = ("leaf", "root") if i in leaf_first[scene] else ("root", "leaf")
+            order.extend((scene, mode) for mode in modes)
+    return order
+
+
+def parse(output, scene, hardware, smoke, traversal="root"):
     """Check a complete capture before accepting any of its samples."""
     lines = iter(output.splitlines())
     meta = {}
@@ -55,7 +73,7 @@ def parse(output, scene, hardware, smoke):
 
     count = 8 if smoke else 1800
     expected = {
-        "scene": scene, "checksum": CHECKSUMS[scene], "backend": "Vulkan",
+        "scene": scene, "checksum": CHECKSUMS[scene], "backend": "Vulkan", "traversal": traversal,
         "generator": "B05-V1", "seed": "0xb05c2026", "query_bytes": str(2 * 5120 * 48),
         "snapshot_bytes": str(SNAPSHOT_BYTES[scene]),
         "device_type": "DiscreteGpu" if hardware else "Cpu", "packets": "5120",
@@ -129,6 +147,25 @@ def summarize(rows):
     return result
 
 
+def compare_pair(round_id, first, second):
+    """Compare adjacent, verified same-scene means. Ratios below one favor leaf reuse."""
+    variants = {run["metadata"]["traversal"]: run for run in (first, second)}
+    if set(variants) != {"root", "leaf"} or any(
+        first["metadata"][key] != second["metadata"][key] for key in ("scene", "checksum")
+    ):
+        raise ValueError("expected one root and one leaf run of the same scene and checksum")
+    root, leaf = variants["root"], variants["leaf"]
+    result = {"round": round_id, "scene": root["metadata"]["scene"],
+              "root_run": root["run_id"], "leaf_run": leaf["run_id"]}
+    for key in ("frame_wall_ms", "gpu_trace_ms"):
+        a, b = root["statistics"][key], leaf["statistics"][key]
+        result[key] = None if a is None else {
+            "root_mean": a["mean"], "leaf_mean": b["mean"],
+            "leaf_over_root": b["mean"] / a["mean"],
+        }
+    return result
+
+
 def command(*args):
     return subprocess.check_output(args, cwd=ROOT, encoding="utf-8")
 
@@ -175,7 +212,12 @@ def save(path, data):
 
 
 def run(args):
-    order = schedule(args.order_seed, args.smoke)
+    if args.compare_leaf:
+        order = comparison_schedule(args.order_seed, args.smoke)
+        workloads = order
+    else:
+        order = schedule(args.order_seed, args.smoke)
+        workloads = [(scene, "root") for scene in order]
     manifest = {
         "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "commit": command("git", "rev-parse", "HEAD").strip(),
@@ -190,31 +232,42 @@ def run(args):
     save(args.out / "manifest.json", manifest)
     binary = build()
     selection = ["--hardware", args.hardware] if args.hardware else ["--software"]
-    if args.smoke:
-        selection.append("--smoke")
     device = None
     runs = []
-    pooled = {scene: [] for scene in CHECKSUMS}
-    for index, scene in enumerate(order, 1):
+    pooled = {key: [] for key in workloads}
+    for index, (scene, traversal) in enumerate(workloads, 1):
         cmd = [binary, "--bench", scene, *selection]
-        print(f"B05 {index}/{len(order)} {scene}", flush=True)
-        meta, rows = parse(command(*cmd), scene, args.hardware, args.smoke)
+        if traversal == "leaf":
+            cmd.append("--leaf-cache")
+        if args.smoke:
+            cmd.append("--smoke")
+        label = f"{scene}-{traversal}" if args.compare_leaf else scene
+        print(f"B05 {index}/{len(order)} {label}", flush=True)
+        meta, rows = parse(command(*cmd), scene, args.hardware, args.smoke, traversal)
         current = {key: meta.get(key) for key in DEVICE}
         if device is not None and current != device:
             raise ValueError("device, features or profile changed during the suite")
         device = current
-        raw = f"{index:02}-{scene}.csv"
+        raw = f"{index:02}-{label}.csv"
         with (args.out / raw).open("x", encoding="utf-8", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=COLUMNS)
             writer.writeheader()
             writer.writerows(rows)
         runs.append({"run_id": index, "command": cmd, "raw": raw, "metadata": meta,
                      "statistics": summarize(rows)})
-        pooled[scene].extend(rows)
-    save(args.out / "summary.json", {
-        "smoke": args.smoke, "device": device, "runs": runs,
-        "pooled": {scene: summarize(rows) for scene, rows in pooled.items()},
-    })
+        pooled[scene, traversal].extend(rows)
+    summary = {"smoke": args.smoke, "device": device, "runs": runs}
+    if args.compare_leaf:
+        summary["pooled"] = {
+            scene: {mode: summarize(pooled[scene, mode]) for mode in ("root", "leaf")}
+            for scene in CHECKSUMS
+        }
+        per_round = 2 * len(CHECKSUMS)
+        summary["pairs"] = [compare_pair(1 + i // per_round, runs[i], runs[i + 1])
+                            for i in range(0, len(runs), 2)]
+    else:
+        summary["pooled"] = {s: summarize(pooled[s, "root"]) for s in BASE_SCENES}
+    save(args.out / "summary.json", summary)
     print(f"Complete results in {args.out / 'summary.json'}")
 
 
@@ -224,7 +277,9 @@ def main():
     mode.add_argument("--software", action="store_true", help="require a CPU Vulkan adapter")
     mode.add_argument("--hardware", metavar="NAME", help="exact discrete Vulkan adapter name")
     parser.add_argument("--out", type=Path, required=True, help="new output directory")
-    parser.add_argument("--smoke", action="store_true", help="one short validation pair")
+    parser.add_argument("--smoke", action="store_true", help="one short validation round")
+    parser.add_argument("--compare-leaf", action="store_true",
+                        help="pair root and cached traversal on checker, random and sparse scenes")
     parser.add_argument("--order-seed", type=int, default=0xB05)
     parser.add_argument("--notes", help="clock settings, workload, power and thermal conditions")
     args = parser.parse_args()

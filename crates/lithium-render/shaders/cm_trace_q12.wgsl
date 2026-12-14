@@ -110,6 +110,7 @@ fn cm_q12_trace_segment(ray: CmRayQ12) -> CmHit {
     let cells = (vec3<u32>(abs(displacement)) + vec3<u32>(CM_Q12_TICKS - 1u)) / CM_Q12_TICKS;
     let visit_limit = cells.x + cells.y + cells.z + 4u;
     var visits = 0u;
+    var leaf = 0u;
     loop {
         if visits >= visit_limit {
             return cm_q12_result(CM_INVALID_SNAPSHOT, cell, ray.work - remaining);
@@ -119,7 +120,7 @@ fn cm_q12_trace_segment(ray: CmRayQ12) -> CmHit {
             // A valid contained segment cannot leave before u=1.
             return cm_q12_result(CM_INVALID_SNAPSHOT, cell, ray.work - remaining);
         }
-        let block = cm_lookup_block(cell, remaining);
+        let block = cm_lookup_from(cell, remaining, leaf);
         if block.probes > remaining {
             return cm_q12_result(CM_INVALID_SNAPSHOT, cell, ray.work - remaining);
         }
@@ -201,6 +202,11 @@ fn cm_q12_trace_segment(ray: CmRayQ12) -> CmHit {
         }
         if all(cell == previous_cell) || all(normals == vec3<i32>(0)) {
             return cm_q12_result(CM_INVALID_SNAPSHOT, cell, probes);
+        }
+        if CM_REUSE_LAST_LEAF {
+            // Advancing on any tied axis can leave this power-of-two leaf.
+            let changed = previous_cell ^ cell;
+            leaf = select(0u, block.leaf, all(changed < vec3<i32>(i32(CM_LEAF_EDGE))));
         }
         entry = exit;
     }

@@ -603,7 +603,8 @@ module converts hit records into GPU color/status textures. See
 | `src/cm_gpu/q12.rs` | Separate fine-tick wire format and lossless adapter | `CmRayQ12`, `Q12_TICKS_PER_CM` |
 | `src/cm_camera.rs` and `cm_camera/tests.rs` | Explicit perspective quantization and matching CPU reference | `PerspectiveQ12`, `PerspectiveSample`, `CameraRayError` |
 | `src/cm_gpu/snapshot.rs` | Capped contiguous GPU serialization | `PackedSnapshot` |
-| `src/cm_gpu/dispatch.rs` | Immutable upload, pipeline owner and bounded synchronous query/readback | `SnapshotGpu` |
+| `src/cm_gpu/dispatch.rs` | Immutable upload, Q12 pipeline selection and bounded synchronous query/readback | `SnapshotGpu`, `Q12Traversal`, `with_q12_traversal` |
+| `src/cm_gpu/gpu_tests/q12/leaf.rs` | Same-leaf and boundary queries, budget and malformed-selector parity | `CM_REUSE_LAST_LEAF` |
 | `src/cm_gpu/batch.rs`, `batch_tests.rs` | Two reusable capacity buffers, exact active bindings, caller-owned recording and retained upload identity; admission bounds | `Q12Batch`, `Q12TraceReceipt`, `write_and_record`, `record_uploaded`, `set_count`, `grow`, `rebind_snapshot` |
 | `src/cm_gpu/diagnostic.rs`, `diagnostic_map.rs` | Reusable RGBA8/status textures, immutable display palette and integer reference mapping | `CmDiagnostic`, `DiagnosticPalette`, `DiagnosticPixel`, `diagnostic_pixel`, `diagnostic_shader_source` |
 | `src/cm_gpu/surface.rs`, `surface_point.rs` | Paired Q12 trace and local point reconstruction, storage ABI and signed integer reference | `CmSurfacePass`, `CmSurfacePoint`, `CmSurfaceKind`, `surface_point`, `surface_shader_source` |
@@ -617,7 +618,7 @@ module converts hit records into GPU color/status textures. See
 | `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
 | `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
 | `examples/cm_b05/`, `examples/support/cm_compare.rs` | [B05](1cm-b05.md) full references, default refusal, optional whole-region binding and layer crossings, exact Q12 parity shared with camera checks | `Scene`, `rays::packets`, `seams::packets`, `resident::verify`, `cm_compare::compare` |
-| `examples/cm_b05/bench.rs`, `bench/clock.rs`, `examples/support/cm_discrete.rs`, `scripts/cm_b05_bench.py` | [B05 measurements](1cm-b05-bench.md), explicit device selection, four retained batches, timestamp collection and paired runs | `bench::run`, `Clock`, `cm_discrete::adapter`, `summarize` |
+| `examples/cm_b05/bench.rs`, `bench/clock.rs`, `examples/support/cm_discrete.rs`, `scripts/cm_b05_bench.py` | [B05 measurements](1cm-b05-bench.md), explicit device selection, four retained batches, timestamps and paired root/leaf runs | `bench::run`, `Clock`, `cm_discrete::adapter`, `comparison_schedule`, `summarize` |
 | `examples/cm_hardware_check.rs` | Opt-in native Q12 and material parity on one named discrete Vulkan adapter | Exclusive access and `SHADER_INT64`, separate isolated CPU Vulkan fixture test |
 | `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
 | `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
@@ -935,7 +936,8 @@ with `cm_q12_compare_int64.wgsl` for devices with `SHADER_INT64` enabled
 or `cm_q12_compare_fallback.wgsl` otherwise. Both feed
 `cm_trace_q12_main` in `cm_trace_q12.wgsl`. The public
 `shader_source_q12` returns the baseline source. Reusable batches bind exact
-active byte ranges to this same shader without changing traversal.
+active byte ranges. The Q12-only `CM_REUSE_LAST_LEAF` override lets
+`cm_lookup_from` resume at a retained mixed leaf of the same ray.
 `cm_diagnostic.wgsl` is standalone: it consumes `CmHit` records and an
 explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
 flags through `cm_diagnostic_main`. Its source is exposed by

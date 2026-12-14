@@ -39,11 +39,15 @@ integer packets and a complete CPU reference. At default limits, each
 random-material upload covers one 128 cm layer and its rays stay in
 that layer. The optional full upload must reproduce the layer results
 and trace additional segments across every internal Z boundary.
+The Q12 reference pipeline descends from the root at every interval.
+The optional last-leaf pipeline keeps a single tagged word per ray,
+discarded on crossing an aligned leaf boundary. Both paths must agree
+on every result word with sufficient work and one probe short.
 
 The separate [B05 measurement mode](../1cm-b05-bench.md) records four
 1,280-ray batches in one command buffer per sample. It keeps 491,520
-query bytes plus 22,103,384 checkerboard bytes or 138,495,584 random
-layer bytes between submissions. The timed loop excludes generation,
+query bytes plus 22,103,384 checkerboard bytes, 138,495,584 random
+layer bytes or 797,080 sparse bytes between submissions. The timed loop excludes generation,
 upload and hit readback. A serial wait measures completed wall time.
 Optional timestamps bracket the four passes on the device.
 

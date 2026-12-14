@@ -8,7 +8,9 @@ use crate::{Capture, Result, cm_capture, cm_discrete, cm_software, rays};
 use clock::Clock;
 use lithium_core::centimetres::RegionKey;
 use lithium_core::cm_tree::{ExportLimits, ExportWindow, TreeSnapshot};
-use lithium_render::cm_gpu::{CmHit, HEADER_WORDS, PackedSnapshot, Q12Batch, SnapshotGpu};
+use lithium_render::cm_gpu::{
+    CmHit, HEADER_WORDS, PackedSnapshot, Q12Batch, Q12Traversal, SnapshotGpu,
+};
 use lithium_render::memory::MemoryBudget;
 use std::ffi::OsString;
 use std::io::{BufWriter, Write};
@@ -16,11 +18,11 @@ use std::time::{Duration, Instant};
 
 const PACKETS: usize = SLABS as usize * rays::COUNT;
 const MEASURED: u32 = 1800;
-const USAGE: &str =
-    "usage: cm_b05 --bench <checker|random> <--software | --hardware NAME> [--smoke]";
+const USAGE: &str = "usage: cm_b05 --bench <checker|random|sparse> <--software | --hardware NAME> [--leaf-cache] [--smoke]";
 
 struct Run<'a> {
     scene: Scene,
+    traversal: Q12Traversal,
     hardware: Option<&'a str>,
     warmup: u32,
     samples: u32,
@@ -29,10 +31,15 @@ struct Run<'a> {
 fn parse(args: &[OsString]) -> Result<Run<'_>> {
     let smoke = args.last().is_some_and(|s| s == "--smoke");
     let args = &args[..args.len() - usize::from(smoke)];
+    let (args, traversal) = match args {
+        [rest @ .., flag] if flag == "--leaf-cache" => (rest, Q12Traversal::LastLeaf),
+        _ => (args, Q12Traversal::Root),
+    };
     let (scene, rest) = args.split_first().ok_or(USAGE)?;
     let scene = match scene.to_str() {
         Some("checker") => Scene::Checker,
         Some("random") => Scene::Random,
+        Some("sparse") => Scene::Sparse,
         _ => return Err(USAGE.into()),
     };
     let hardware = match rest {
@@ -47,6 +54,7 @@ fn parse(args: &[OsString]) -> Result<Run<'_>> {
     let (warmup, samples) = if smoke { (2, 8) } else { (300, MEASURED) };
     Ok(Run {
         scene,
+        traversal,
         hardware,
         warmup,
         samples,
@@ -93,12 +101,17 @@ struct Workload {
     first_trace: Duration,
 }
 
-fn prepare(device: &wgpu::Device, queue: &wgpu::Queue, scene: Scene) -> Result<Workload> {
+fn prepare(device: &wgpu::Device, queue: &wgpu::Queue, run: &Run<'_>) -> Result<Workload> {
+    let scene = run.scene;
     let start = Instant::now();
     let full = scene.generate()?;
     let mut generation = start.elapsed();
     let start = Instant::now();
-    let base = pipelines(device, &full)?;
+    let root = pipelines(device, &full)?;
+    let base = match run.traversal {
+        Q12Traversal::Root => root,
+        Q12Traversal::LastLeaf => root.with_q12_traversal(device, run.traversal)?,
+    };
     flush(device, queue)?;
     let pipeline = start.elapsed();
 
@@ -106,8 +119,9 @@ fn prepare(device: &wgpu::Device, queue: &wgpu::Queue, scene: Scene) -> Result<W
     let mut packing = Duration::ZERO;
     let mut upload = Duration::ZERO;
     let mut snapshots = Vec::with_capacity(SLABS as usize);
-    for layer in 0..SLABS {
-        let packed = if scene == Scene::Checker {
+    let layers = if scene == Scene::Random { SLABS } else { 1 };
+    for layer in 0..layers {
+        let packed = if layers == 1 {
             let start = Instant::now();
             let packed = scene.pack(&full)?;
             packing += start.elapsed();
@@ -127,9 +141,6 @@ fn prepare(device: &wgpu::Device, queue: &wgpu::Queue, scene: Scene) -> Result<W
         snapshots.push(base.with_snapshot(device, &packed)?);
         flush(device, queue)?;
         upload += start.elapsed();
-        if scene == Scene::Checker {
-            break;
-        }
     }
     drop(base);
 
@@ -137,12 +148,12 @@ fn prepare(device: &wgpu::Device, queue: &wgpu::Queue, scene: Scene) -> Result<W
         .map(|i| rays::packets((i * SLAB_DEPTH) as i32))
         .collect();
     // Each layer has independent packet/hit buffers, even for the one
-    // shared checkerboard. No batch is overwritten before submission.
+    // shared snapshot. No batch is overwritten before submission.
     let mut batches = Vec::with_capacity(packets.len());
     let start = Instant::now();
     let mut encoder = device.create_command_encoder(&Default::default());
     for (i, inputs) in packets.iter().enumerate() {
-        let snapshot = &snapshots[if scene == Scene::Checker { 0 } else { i }];
+        let snapshot = &snapshots[if layers == 1 { 0 } else { i }];
         let mut batch = Q12Batch::new(device, snapshot, rays::COUNT, rays::COUNT)?;
         let receipt = batch.write_and_record(queue, &mut encoder, inputs)?;
         if receipt.count() != rays::COUNT || !receipt.belongs_to(snapshot) {
@@ -240,7 +251,7 @@ pub(super) fn run(args: &[OsString]) -> Result<()> {
     if !device.features().contains(features) {
         return Err("B05 device did not enable requested features".into());
     }
-    let work = prepare(&device, &queue, run.scene)?;
+    let work = prepare(&device, &queue, &run)?;
     let clock = Clock::new(&device, &queue, run.samples)?;
     let mut samples = Vec::with_capacity(run.samples as usize);
     for _ in 0..run.warmup {
@@ -260,11 +271,17 @@ pub(super) fn run(args: &[OsString]) -> Result<()> {
 
     // Keep report formatting, stdout and readbacks out of the timings.
     let mut out = BufWriter::new(std::io::stdout().lock());
-    let scene = if run.scene == Scene::Checker {
-        "checker"
-    } else {
-        "random"
+    let scene = match run.scene {
+        Scene::Checker => "checker",
+        Scene::Random => "random",
+        Scene::Sparse => "sparse",
+        Scene::Slab(_) => return Err("a slab cannot be benchmarked independently".into()),
     };
+    let traversal = match run.traversal {
+        Q12Traversal::Root => "root",
+        Q12Traversal::LastLeaf => "leaf",
+    };
+    writeln!(out, "traversal={traversal}")?;
     let profile = if cfg!(debug_assertions) {
         "debug"
     } else {
@@ -358,12 +375,15 @@ mod tests {
             &["checker", "--hardware", " "],
             &["checker", "--software", "extra"],
             &["checker", "--software", "--smoke", "--smoke"],
+            &["random", "--software", "--leaf-cache", "--leaf-cache"],
+            &["sparse", "--hardware", "--leaf-cache", "--smoke"],
         ] {
             assert!(parse(&args(invalid)).is_err(), "{invalid:?}");
         }
         let full = args(&["random", "--hardware", "exact name"]);
         let run = parse(&full).unwrap();
         assert_eq!(run.scene, Scene::Random);
+        assert_eq!(run.traversal, Q12Traversal::Root);
         assert_eq!(run.hardware, Some("exact name"));
         assert_eq!((run.warmup, run.samples), (300, 1800));
         let quick = args(&["checker", "--software", "--smoke"]);
@@ -371,6 +391,10 @@ mod tests {
         assert_eq!(run.scene, Scene::Checker);
         assert_eq!(run.hardware, None);
         assert_eq!((run.warmup, run.samples), (2, 8));
+        let cached = args(&["sparse", "--software", "--leaf-cache", "--smoke"]);
+        let run = parse(&cached).unwrap();
+        assert_eq!(run.scene, Scene::Sparse);
+        assert_eq!(run.traversal, Q12Traversal::LastLeaf);
         assert_eq!(PACKETS, 5120);
     }
 }

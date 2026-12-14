@@ -3006,6 +3006,14 @@ encoder; `record_uploaded` reuses an already supplied prefix, for example
 after a same-window geometry update. `Q12TraceReceipt` retains the upload
 identity and metadata, but is not a GPU completion signal.
 
+To compare Q12 traversals, prepare a second handle with
+`upload.with_q12_traversal(device, Q12Traversal::LastLeaf)` outside
+the frame loop. `with_snapshot` carries this specialization into a
+replacement upload. Use `rebind_snapshot` to switch an existing batch
+between handles on the same device. A switch on the same buffer keeps
+bindings, uploaded packets and receipt identity. A window change still
+requires fresh packets. The default is `Q12Traversal::Root`.
+
 Request `wgpu::Features::SHADER_INT64` on supporting adapters before
 device creation. This selects native u64 arithmetic for Q12 crossing
 comparisons and [window-local surface points](../1cm-surface.md).

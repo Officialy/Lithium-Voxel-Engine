@@ -1,13 +1,14 @@
 # Texel Atlas research for the centimetre renderer
 
 These are experiments suggested by [Texel Atlas](https://texelatlas.wrong.systems/).
-The code and replay results below refer to Lithium
+The original two-scene replay used Lithium
 [`b7f0eeb`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/b7f0eeb6403893b63676595fc677d307a1022ed9).
 No external shader, asset or dependency was imported. The [Atlas index](https://texelatlas.wrong.systems/llms.txt)
 credits its own text and data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The linked authors describe the original techniques. All memory figures
 below are logical byte counts. The replay counts lookup opportunities.
-GPU timings remain unmeasured.
+The [B05 comparison](1cm-b05-bench.md#compare-last-leaf-reuse) measures
+the cost of exploiting them separately.
 
 ## First experiment · reuse the previous leaf within a ray
 
@@ -15,9 +16,9 @@ GPU timings remain unmeasured.
 Ken Museth's [NanoVDB work](https://doi.org/10.1145/3450623.3464653).
 The [ReadAccessor example](https://developer.nvidia.com/blog/accelerating-openvdb-on-gpus-with-nanovdb/)
 retains part of the previous tree descent along a ray. Lithium already
-has a linear, immutable upload. Its [Q12 traversal](../crates/lithium-render/shaders/cm_trace_q12.wgsl)
-calls [`cm_lookup_block`](../crates/lithium-render/shaders/cm_snapshot.wgsl)
-from the root at each block. Uniform air already skips to the block exit.
+has a linear, immutable upload. Its default [Q12 traversal](../crates/lithium-render/shaders/cm_trace_q12.wgsl)
+begins [each lookup](../crates/lithium-render/shaders/cm_snapshot.wgsl)
+at the root. Uniform air already skips to the block exit.
 Inside a mixed leaf, air advances only one cell interval.
 
 An independent integer replay of [B05](1cm-b05.md) gave these results.
@@ -27,29 +28,32 @@ Each row covers 5,120 rays, excluding the separate seam suite.
 |---|---:|---:|---:|---|
 | Checkerboard | 39,608 | 27,576 (69.62%) | 2,488 | `ed74fd3a1f2e0140` |
 | Seeded Raw8 | 4,884 | 20 (0.41%) | 20 | `bca1ae4e6f0754f6` |
+| Sparse band | 82,309 | 69,698 (84.68%) | 1,568 | `951b9148387fb51c` |
 
 To reproduce the count, iterate [the packets](../crates/lithium-render/examples/cm_b05/rays.rs)
 in layer order and evaluate [the material function](../crates/lithium-render/examples/cm_b05/fixture.rs)
 at each visited cell. Skip the uniform air root in a single step and
-exclude it from the counts. Every leaf in the generated root is mixed.
+exclude it from the counts. In the additional sparse workload, count
+only the first 64 cm of the generated root as mixed. Skip 32 cm uniform
+blocks from 64 to 128 cm and 128 cm blocks beyond that.
 Start each ray with no previous key. Before the first-hit test, count
 one visit and compare the three window-local cell components shifted
 right by three with the previous key. Count equality once, then retain
 the new key. Stop at the first occupied cell or before the excluded
 endpoint. Use exact cross products, all tied axes and negative-side
-plane ownership. Charge one probe for the air root and four per mixed
-lookup. Fold the resulting records as in [`Capture::check`](../crates/lithium-render/examples/cm_b05/main.rs).
-Both checksums match the [executed GPU captures](1cm-resident-checkpoint.md).
+plane ownership. Charge one probe for the air root, two for 128 cm
+blocks, three for 32 cm blocks and four per mixed lookup. Fold the
+records as in [`Capture::check`](../crates/lithium-render/examples/cm_b05/main.rs).
 
 **Interpretation.** Checkerboard misses account for 25,600 of the
 27,576 repeats. Edge ties can preserve air parity over a long diagonal.
-Most seeded rays stop immediately. Measure a sparse scene with long
-mixed-leaf runs as well as both extremes before adopting a cache.
+Most seeded rays stop immediately. The sparse band adds a case with
+long mixed-leaf runs. These counts do not predict elapsed time.
 
-- Try one validated leaf reference and its aligned origin per ray.
-  On a match, decode the new cell with the existing codec checks.
-  Discard on leaving that leaf or finishing the ray. No state survives
-  another dispatch or upload.
+- The optional [last-leaf traversal](1cm-perspective.md#optional-last-leaf-reuse)
+  retains one validated reference. It reconstructs the aligned origin
+  from the current cell and keeps the existing codec checks. No state
+  survives leaving that leaf or finishing the ray.
 - Preserve the logical probe cost and exact exhaustion behavior even
   when a memory read is avoided. Require identical hit bytes, corrupt
   snapshot handling, one-probe-short failures and all 1,152 seam hits
@@ -58,6 +62,28 @@ mixed-leaf runs as well as both extremes before adopting a cache.
   Additional live variables and branches could cost more than the
   saved loads. Follow the [R4 protocol](project-bible/validation/15-benchmark.md)
   and keep the counting pass outside timed runs.
+
+### How often could an entire group skip the root?
+
+[Aila and Laine](https://research.nvidia.com/publication/2009-08_understanding-efficiency-ray-traversal-gpus)
+discuss how work distribution affects GPU traversal. As a simple model,
+divide each layer into consecutive groups of 32 packets. At each interval
+index, drop finished rays, include uniform steps as root descents and
+classify each nonempty group once. A ray with no previous leaf descends.
+
+| Scene | All active rays reuse | Mixed choices | All descend |
+|---|---:|---:|---:|
+| Checkerboard | 5,856 | 1,152 | 1,408 |
+| Seeded Raw8 | 18 | 0 | 192 |
+| Sparse band | 2,540 | 1,682 | 561 |
+
+Only 53.1% of the sparse group's steps allow every active ray to skip
+the root. This model uses packet order and logical intervals. It cannot
+show how the compiler schedules branches or how many lanes execute an
+instruction. During exclusive RTX access, use separate
+[shader profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
+captures to compare active threads per warp, registers per thread and
+spills where available. Keep profiling outside the timed suite.
 
 ## Second experiment · defer viewer palette lookup
 

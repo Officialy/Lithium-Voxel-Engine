@@ -15,6 +15,10 @@ const CM_BUDGET: u32 = 3u;
 const CM_INVALID_SNAPSHOT: u32 = 4u;
 const CM_INVALID_RAY: u32 = 5u;
 
+// Pipeline specialization for Q12Traversal::LastLeaf. All other pipelines
+// start each lookup at the root.
+override CM_REUSE_LAST_LEAF: bool = false;
+
 @group(0) @binding(0) var<storage, read> cm_words: array<u32>;
 
 // Header words, all offsets in u32 words:
@@ -195,28 +199,50 @@ struct CmBlock {
     origin: vec3<i32>,
     edge: i32,
     probes: u32,
+    // A mixed leaf's tagged V1 reference is nonzero even for payload zero.
+    leaf: u32,
 }
 
 fn cm_block_status(status: u32, cell: vec3<i32>, probes: u32) -> CmBlock {
-    return CmBlock(status, 0u, cell, 1, probes);
+    return CmBlock(status, 0u, cell, 1, probes, 0u);
 }
 
 // Root and child probes match cm_tree::TreeSnapshot::ray_block, including
 // implicit default children. The caller validated the whole header once.
 fn cm_lookup_block(cell: vec3<i32>, work: u32) -> CmBlock {
+    return cm_lookup_from(cell, work, 0u);
+}
+
+// A nonzero reference must come from the preceding interval in this
+// invocation and the same aligned leaf of this immutable upload.
+fn cm_lookup_from(cell: vec3<i32>, work: u32, leaf: u32) -> CmBlock {
     if !cm_inside(cell) {
         return cm_block_status(CM_INVALID_RAY, cell, 0u);
     }
     if work == 0u {
         return cm_block_status(CM_BUDGET, cell, 0u);
     }
-    let root_cell = vec3<u32>(cell) / CM_REGION_EDGE;
-    let root_index = root_cell.x + cm_words[4] * (root_cell.y + cm_words[5] * root_cell.z);
-    var reference = cm_words[CM_HEADER_WORDS + root_index];
-    var origin = vec3<i32>(root_cell) * i32(CM_REGION_EDGE);
+    var reference: u32;
+    var origin: vec3<i32>;
     var edge = i32(CM_REGION_EDGE);
     var depth = 0u;
     var probes = 1u;
+    if CM_REUSE_LAST_LEAF && leaf != 0u {
+        // Work counts logical tree probes, including those served locally.
+        probes += CM_REGION_DEPTH;
+        if work < probes {
+            return cm_block_status(CM_BUDGET, cell, work);
+        }
+        reference = leaf;
+        depth = CM_REGION_DEPTH;
+        edge = i32(CM_LEAF_EDGE);
+        origin = cell & vec3<i32>(-edge);
+    } else {
+        let root_cell = vec3<u32>(cell) / CM_REGION_EDGE;
+        let root_index = root_cell.x + cm_words[4] * (root_cell.y + cm_words[5] * root_cell.z);
+        reference = cm_words[CM_HEADER_WORDS + root_index];
+        origin = vec3<i32>(root_cell) * i32(CM_REGION_EDGE);
+    }
     loop {
         // Rust twin: cm_gpu's high-two-bit reference tag and low30 payload.
         let tag = reference >> 30u;
@@ -225,7 +251,7 @@ fn cm_lookup_block(cell: vec3<i32>, work: u32) -> CmBlock {
             if payload > 255u {
                 return cm_block_status(CM_INVALID_SNAPSHOT, cell, probes);
             }
-            return CmBlock(CM_HIT, payload, origin, edge, probes);
+            return CmBlock(CM_HIT, payload, origin, edge, probes, 0u);
         }
         if tag == 3u {
             if payload != 0u || depth != 0u {
@@ -240,7 +266,7 @@ fn cm_lookup_block(cell: vec3<i32>, work: u32) -> CmBlock {
             let local = vec3<u32>(cell - origin);
             let index = local.x + CM_LEAF_EDGE * (local.y + CM_LEAF_EDGE * local.z);
             let decoded = cm_leaf_material(payload, index);
-            return CmBlock(decoded.x, decoded.y, cell, 1, probes);
+            return CmBlock(decoded.x, decoded.y, cell, 1, probes, reference);
         }
         if depth >= CM_REGION_DEPTH || payload >= cm_words[8] {
             return cm_block_status(CM_INVALID_SNAPSHOT, cell, probes);
@@ -270,7 +296,7 @@ fn cm_lookup_block(cell: vec3<i32>, work: u32) -> CmBlock {
         let bit = child_index & 31u;
         let mask = select(mask_lo, mask_hi, child_index >= 32u);
         if ((mask >> bit) & 1u) == 0u {
-            return CmBlock(CM_HIT, default_material, origin, edge, probes);
+            return CmBlock(CM_HIT, default_material, origin, edge, probes, 0u);
         }
         var rank = countOneBits(mask & cm_mask_prefix(bit));
         if child_index >= 32u {

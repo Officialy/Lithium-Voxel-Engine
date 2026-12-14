@@ -94,6 +94,20 @@ module is composed independently because its input binding has a different
 meaning. Both modules use the same snapshot buffer, three-binding layout,
 status codes and `CmHit` result. Snapshot format version remains one.
 
+## Optional last-leaf reuse
+
+`SnapshotGpu::new` uses `Q12Traversal::Root`. Calling
+`with_q12_traversal(device, Q12Traversal::LastLeaf)` compiles a Q12
+pipeline on the same device and retains the immutable upload. Both
+arithmetic paths support this choice. Integer queries, the viewer
+and the main application's renderer keep their existing defaults.
+
+Only consecutive cells inside one aligned 8³ mixed leaf can reuse its
+tagged reference. Each cell still passes through the original material
+decoder and pays four logical probes. A shorter allowance exhausts
+before decoding the next cell. There are no new bindings or packet
+fields. See the [B05 comparison](1cm-b05-bench.md) for the workloads.
+
 ## Exact arithmetic and bounds
 
 Let `Q = 4096`, origin cell `c`, fractional ticks `f`, displacement ticks

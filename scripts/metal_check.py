@@ -138,6 +138,9 @@ def main():
                 print(f"centimetre shader composition failed: {error}", file=sys.stderr)
                 return 2
             jobs += [(parts[-1], variant) for variant, parts in CM_MODULES.items()]
+            for variant in ("cm_q12_int64", "cm_q12_fallback"):
+                cm_sources[variant + "_leaf"] = cm_sources[variant]
+                jobs.append(("cm_trace_q12.wgsl", variant + "_leaf"))
         jobs += [(n, "rq") for n in RQ_VARIANTS]
         for name, variant in jobs:
             if variant == "rq":
@@ -160,8 +163,11 @@ def main():
                 f.write(src)
             # Ray queries require MSL 2.4 and native 64-bit integers require
             # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
-            version = {"rq": "2.4", "int64": "2.3", "cm_q12_int64": "2.3"}.get(variant, "2.0")
+            base_variant = (variant or "").removesuffix("_leaf")
+            version = {"rq": "2.4", "int64": "2.3", "cm_q12_int64": "2.3"}.get(base_variant, "2.0")
             extra = ["--metal-version", version]
+            if variant and variant.endswith("_leaf"):
+                extra.extend(["--override", "CM_REUSE_LAST_LEAF=1"])
             r = subprocess.run([NAGA, *extra, wgsl, msl], capture_output=True, text=True)
             if r.returncode != 0:
                 print(f"{label}: naga failed\n{r.stderr[-800:]}")

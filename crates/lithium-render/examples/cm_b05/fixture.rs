@@ -14,6 +14,7 @@ use lithium_render::cm_gpu::{CmGpuError, HEADER_WORDS, PackedSnapshot};
 pub(super) const SEED: u32 = 0xb05c_2026;
 pub(super) const SLAB_DEPTH: u32 = 128;
 pub(super) const SLABS: u32 = REGION_EDGE_CM as u32 / SLAB_DEPTH;
+const SPARSE_BAND_CM: u32 = SLAB_DEPTH / 2;
 const RANDOM_PRESENT: [u128; SLABS as usize] = [33_423_219, 33_423_808, 33_423_133, 33_424_025];
 
 pub(super) fn window() -> Result<ExportWindow> {
@@ -24,6 +25,8 @@ pub(super) fn window() -> Result<ExportWindow> {
 pub(super) enum Scene {
     Checker,
     Random,
+    // Mixed leaves in the first 64 cm along X, then uniform air.
+    Sparse,
     // Index of a complete layer of first-level subtrees. Only rays whose
     // entire segment stays in this layer may use the resulting upload.
     Slab(u32),
@@ -31,15 +34,29 @@ pub(super) enum Scene {
 
 // Each coordinate has the same material regardless of generation order
 // and whether the caller is producing a full region or one layer.
-pub(super) fn random_material(index: u32) -> u8 {
+fn seeded_hash(index: u32) -> u32 {
     let mut v = index ^ SEED;
     v = (v ^ (v >> 16)).wrapping_mul(0x7feb_352d);
     v = (v ^ (v >> 15)).wrapping_mul(0x846c_a68b);
-    ((v ^ (v >> 16)) >> 24) as u8
+    v ^ (v >> 16)
+}
+
+pub(super) fn random_material(index: u32) -> u8 {
+    (seeded_hash(index) >> 24) as u8
 }
 
 impl Scene {
     fn leaf(self, [x, y, z]: [u32; 3]) -> DenseLeaf {
+        if self == Self::Sparse {
+            let mut cells = [0; LEAF_CELL_COUNT];
+            if x < SPARSE_BAND_CM {
+                // Hash the region's x-fastest leaf index. Its top nine
+                // hash bits select one x-fastest cell within the leaf.
+                let leaf = x / 8 + 64 * (y / 8 + 64 * (z / 8));
+                cells[(seeded_hash(leaf) >> 23) as usize] = 7;
+            }
+            return cells;
+        }
         if let Self::Slab(layer) = self
             && z / SLAB_DEPTH != layer
         {
@@ -62,25 +79,28 @@ impl Scene {
         match self {
             Self::Checker => 512_u128.pow(3) / 2,
             Self::Random => RANDOM_PRESENT.iter().sum(),
+            Self::Sparse => 8 * 64 * 64,
             Self::Slab(layer) => RANDOM_PRESENT[layer as usize],
         }
     }
 
-    // One root branch, then either 64 or 16 fully mixed subtrees.
     fn limits(self) -> ExportLimits {
-        let children = if matches!(self, Self::Slab(_)) {
-            TREE_CHILD_COUNT / SLABS as usize
-        } else {
-            TREE_CHILD_COUNT
+        // Both a slab and the sparse band intersect 16 first-level cubes.
+        // Only the near half of each sparse cube contains mixed leaves.
+        let (children, per_child, record_bytes) = match self {
+            Self::Checker => (TREE_CHILD_COUNT, TREE_CHILD_COUNT, 72),
+            Self::Random => (TREE_CHILD_COUNT, TREE_CHILD_COUNT, 516),
+            Self::Slab(_) => (TREE_CHILD_COUNT / SLABS as usize, TREE_CHILD_COUNT, 516),
+            Self::Sparse => (TREE_CHILD_COUNT / SLABS as usize, TREE_CHILD_COUNT / 2, 12),
         };
-        let grandchildren = children * TREE_CHILD_COUNT;
+        let grandchildren = children * per_child;
         let leaves = grandchildren * TREE_CHILD_COUNT;
         ExportLimits {
             roots: 2,
             branches: 1 + children + grandchildren,
             child_refs: children + grandchildren + leaves,
             leaves,
-            leaf_bytes: leaves * if self == Self::Checker { 72 } else { 516 },
+            leaf_bytes: leaves * record_bytes,
         }
     }
 
@@ -96,10 +116,11 @@ impl Scene {
 
     pub(super) fn generate(self) -> Result<TreeSnapshot> {
         let cap = self.limits();
-        let (unique, charged, serialized) = if self == Self::Checker {
-            (1, 128, 72)
-        } else {
-            (cap.leaves, cap.leaves * 1024, cap.leaf_bytes)
+        let (unique, charged, serialized) = match self {
+            Self::Checker => (1, 128, 72),
+            // The seed visits all 512 possible single-cell positions.
+            Self::Sparse => (LEAF_CELL_COUNT, LEAF_CELL_COUNT * 32, LEAF_CELL_COUNT * 12),
+            Self::Random | Self::Slab(_) => (cap.leaves, cap.leaves * 1024, cap.leaf_bytes),
         };
         let mut world = TreeWorld::new(
             RegistryKey([0xb5; 32]),
@@ -154,10 +175,10 @@ impl Scene {
             return Err(format!("{self:?} expected a leaf-byte refusal").into());
         }
         let export = snapshot.export(window, cap)?;
-        let codec = if self == Self::Checker {
-            LeafCodec::Binary
-        } else {
-            LeafCodec::Raw8
+        let codec = match self {
+            Self::Checker => LeafCodec::Binary,
+            Self::Sparse => LeafCodec::Sparse,
+            Self::Random | Self::Slab(_) => LeafCodec::Raw8,
         };
         if export.branches().len() != cap.branches
             || export.children().len() != cap.child_refs
@@ -190,6 +211,33 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_band_has_one_seeded_cell_per_leaf_then_known_air() {
+        for (origin, occupied) in [
+            ([0, 0, 0], 141),
+            ([8, 0, 0], 470),
+            ([0, 8, 0], 400),
+            ([0, 0, 8], 36),
+            ([56, 504, 504], 66),
+        ] {
+            let mut expected = [0; LEAF_CELL_COUNT];
+            expected[occupied] = 7;
+            assert_eq!(Scene::Sparse.leaf(origin), expected);
+        }
+        for origin in [[64, 0, 0], [64, 504, 504], [504; 3]] {
+            assert_eq!(Scene::Sparse.leaf(origin), [0; LEAF_CELL_COUNT]);
+        }
+    }
+
+    #[test]
+    fn sparse_band_interns_every_local_position_and_exports_all_occurrences() -> Result<()> {
+        let scene = Scene::Sparse;
+        let snapshot = scene.generate()?;
+        let packed = scene.pack(&snapshot)?;
+        assert_eq!(size_of_val(packed.words()), 797_080);
+        Ok(())
+    }
 
     #[test]
     fn seeded_x_fastest_materials_are_stable_across_layers() {

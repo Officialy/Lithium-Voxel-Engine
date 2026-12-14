@@ -150,8 +150,8 @@ default uniform material, not necessarily occupied children. Live leaf and
 branch admission budgets include retained snapshots but do not bound the
 entire process heap. `TreeWorld::generate_region` stages one full root
 from a deterministic sequence of 8³ leaf inputs under those same budgets.
-The [B05 correctness fixture](docs/1cm-b05.md) uses it to check a full
-checkerboard upload and four bounded random-material uploads against
+The [B05 correctness fixture](docs/1cm-b05.md) uses it to check full
+checkerboard and sparse uploads and four bounded random layers against
 complete CPU regions. It verifies default-limit refusal before an
 optional second CPU Vulkan device can accept the full random pack.
 The second device owns all of its pipelines and resources.
@@ -175,6 +175,10 @@ pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
 Q12 event ordering uses native u64 cross-products when the device has
 enabled `SHADER_INT64`. The baseline comparator constructs the same
 products in two u32 words. Both share traversal and wire layouts.
+By default each lookup begins at the root. An opt-in Q12 pipeline
+can reuse the previous mixed leaf of the same ray while still charging
+all logical probes and validating each addressed cell. The reference
+expires on leaving that aligned leaf. No cache persists across rays.
 Synchronous queries remain available for validation.
 `Q12Batch` records the same traversal into a caller-owned encoder using two
 `48 * capacity` byte buffers. Exact active binding ranges exclude unused

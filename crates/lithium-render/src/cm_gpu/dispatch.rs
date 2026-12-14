@@ -5,9 +5,21 @@ use lithium_core::cm_store::RegistryKey;
 use lithium_core::cm_tree::ExportWindow;
 use wgpu::util::DeviceExt;
 
+/// Choice of where to begin each Q12 lookup. Both paths charge the same
+/// logical probe budget and validate the material at every visited cell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Q12Traversal {
+    /// Always descend from the root. This is the reference path.
+    #[default]
+    Root,
+    /// Retain one mixed-leaf reference for consecutive cells of one ray.
+    LastLeaf,
+}
+
 /// One owned immutable storage upload and its lookup/trace pipelines.
 /// Synchronous queries serve validation; [`super::Q12Batch`] records reusable
 /// queries into a caller-owned encoder without reading results back.
+#[derive(Clone)]
 pub struct SnapshotGpu {
     pub(super) buffer: wgpu::Buffer,
     pub(super) layout: wgpu::BindGroupLayout,
@@ -39,13 +51,28 @@ impl SnapshotGpu {
     ) -> Result<Self, CmGpuError> {
         Ok(Self {
             buffer: snapshot_buffer(device, packed.words())?,
-            layout: self.layout.clone(),
-            lookup: self.lookup.clone(),
-            trace: self.trace.clone(),
-            trace_q12: self.trace_q12.clone(),
             window: packed.window(),
             registry: packed.registry(),
             revision: packed.revision(),
+            ..self.clone()
+        })
+    }
+
+    /// Specialize Q12 traversal on the original device, keeping the same
+    /// immutable buffer and receipt identity. Compile once outside the
+    /// frame loop. [`Self::with_snapshot`] carries the chosen pipeline on.
+    pub fn with_q12_traversal(
+        &self,
+        device: &wgpu::Device,
+        traversal: Q12Traversal,
+    ) -> Result<Self, CmGpuError> {
+        let trace_q12 = crate::shader::validated(device, "cm Q12 traversal", || {
+            let layout = pipeline_layout(device, &self.layout);
+            q12_pipeline(device, &layout, traversal)
+        })?;
+        Ok(Self {
+            trace_q12,
+            ..self.clone()
         })
     }
 
@@ -73,18 +100,7 @@ impl SnapshotGpu {
                     label: Some("cm snapshot query"),
                     source: wgpu::ShaderSource::Wgsl(shader_source().into()),
                 });
-                let q12_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("cm snapshot Q12 trace"),
-                    source: wgpu::ShaderSource::Wgsl(
-                        shader_source_q12_for(device.features()).into(),
-                    ),
-                });
-                let pipeline_layout =
-                    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                        label: Some("cm snapshot query"),
-                        bind_group_layouts: &[Some(&layout)],
-                        immediate_size: 0,
-                    });
+                let pipeline_layout = pipeline_layout(device, &layout);
                 let pipeline = |module, entry| {
                     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                         label: Some(entry),
@@ -97,7 +113,7 @@ impl SnapshotGpu {
                 };
                 let lookup = pipeline(&module, "cm_lookup_main");
                 let trace = pipeline(&module, "cm_trace_main");
-                let trace_q12 = pipeline(&q12_module, "cm_trace_q12_main");
+                let trace_q12 = q12_pipeline(device, &pipeline_layout, Q12Traversal::Root);
                 (layout, lookup, trace, trace_q12)
             })?;
         Ok(Self {
@@ -245,6 +261,37 @@ impl SnapshotGpu {
         readback.unmap();
         Ok(results)
     }
+}
+
+fn pipeline_layout(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> wgpu::PipelineLayout {
+    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("cm snapshot query"),
+        bind_group_layouts: &[Some(layout)],
+        immediate_size: 0,
+    })
+}
+
+fn q12_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    traversal: Q12Traversal,
+) -> wgpu::ComputePipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("cm snapshot Q12 trace"),
+        source: wgpu::ShaderSource::Wgsl(shader_source_q12_for(device.features()).into()),
+    });
+    let reuse = traversal == Q12Traversal::LastLeaf;
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("cm_trace_q12_main"),
+        layout: Some(layout),
+        module: &module,
+        entry_point: Some("cm_trace_q12_main"),
+        compilation_options: wgpu::PipelineCompilationOptions {
+            constants: &[("CM_REUSE_LAST_LEAF", f64::from(reuse))],
+            ..Default::default()
+        },
+        cache: None,
+    })
 }
 
 fn snapshot_buffer(device: &wgpu::Device, words: &[u32]) -> Result<wgpu::Buffer, CmGpuError> {

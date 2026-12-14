@@ -3,6 +3,10 @@
 use super::*;
 use lithium_core::cm_ray::{ExactRay, RayOrigin};
 
+#[path = "q12/leaf.rs"]
+mod leaf;
+use leaf::Traversals;
+
 const Q: i32 = Q12_TICKS_PER_CM as i32;
 const WORK: u32 = 16_384;
 
@@ -126,19 +130,16 @@ pub(super) fn compare_q12(
 
 fn batch(
     software: &Software,
-    gpu: &SnapshotGpu,
+    gpu: &Traversals,
     snapshot: &TreeSnapshot,
     rays: &[CmRayQ12],
     totals: &mut Totals,
 ) -> Vec<CmHit> {
-    assert_eq!(gpu.revision(), snapshot.revision());
-    assert_eq!(gpu.registry(), snapshot.registry());
-    let observed = gpu
-        .trace_q12(&software.device, &software.queue, rays)
-        .unwrap();
-    assert_eq!(observed.len(), rays.len());
+    assert_eq!(gpu.root.revision(), snapshot.revision());
+    assert_eq!(gpu.root.registry(), snapshot.registry());
+    let observed = gpu.trace(software, rays);
     for (&input, &hit) in rays.iter().zip(&observed) {
-        compare_q12(snapshot, gpu.window(), input, hit, totals);
+        compare_q12(snapshot, gpu.root.window(), input, hit, totals);
     }
     observed
 }
@@ -343,7 +344,7 @@ fn software_vulkan_q12_adversarial_and_translated_parity() {
     let mut totals = Totals::default();
     let window = window([0; 3], [2; 3]);
     let (snapshot, cases) = adversarial(window);
-    let gpu = SnapshotGpu::new(&software.device, &packed(&snapshot, window)).unwrap();
+    let gpu = Traversals::new(&software, &packed(&snapshot, window));
     let rays: Vec<_> = cases.iter().map(|case| case.input).collect();
     let hits = batch(&software, &gpu, &snapshot, &rays, &mut totals);
     // Native runs also compare complete records with a separate device
@@ -355,10 +356,8 @@ fn software_vulkan_q12_adversarial_and_translated_parity() {
         .contains(wgpu::Features::SHADER_INT64)
     {
         let baseline = super::software();
-        let other = SnapshotGpu::new(&baseline.device, &packed(&snapshot, window)).unwrap();
-        let fallback = other
-            .trace_q12(&baseline.device, &baseline.queue, &rays)
-            .unwrap();
+        let other = Traversals::new(&baseline, &packed(&snapshot, window));
+        let fallback = other.trace(&baseline, &rays);
         assert_eq!(
             hits, fallback,
             "native and baseline Q12 adversarial records"
@@ -393,7 +392,7 @@ fn software_vulkan_q12_adversarial_and_translated_parity() {
     {
         let window = super::window(anchor, [2; 3]);
         let snapshot = random_fixture(window);
-        let gpu = SnapshotGpu::new(&software.device, &packed(&snapshot, window)).unwrap();
+        let gpu = Traversals::new(&software, &packed(&snapshot, window));
         let hits = batch(&software, &gpu, &snapshot, &rays, &mut totals);
         if let Some(previous) = &reference {
             assert_eq!(
@@ -418,7 +417,10 @@ fn software_vulkan_q12_adversarial_and_translated_parity() {
                     )
                 })
                 .collect();
-            let old_hits = gpu.trace(&software.device, &software.queue, old).unwrap();
+            let old_hits = gpu
+                .root
+                .trace(&software.device, &software.queue, old)
+                .unwrap();
             let new_hits = batch(&software, &gpu, &snapshot, &new, &mut totals);
             for (old, new) in old_hits.into_iter().zip(new_hits) {
                 assert_eq!(
@@ -499,8 +501,7 @@ fn software_vulkan_q12_decodes_every_leaf_codec() {
         world.edit(world.snapshot().revision(), &edits).unwrap();
         let snapshot = world.snapshot();
         let packed = packed(&snapshot, window);
-        let gpu = SnapshotGpu::upload(&software.device, &packed, &super::codecs::leaf_words(&leaf))
-            .unwrap();
+        let gpu = Traversals::upload(&software, &packed, &super::codecs::leaf_words(&leaf));
         let rays: Vec<_> = (0..64)
             .flat_map(|i| {
                 let fraction = ((i * 67 + 1) % 4096) as u32;
@@ -538,7 +539,7 @@ fn software_vulkan_q12_statuses_and_malformed_inputs() {
     edit(&mut world, window, [200; 3], 0);
     let snapshot = world.snapshot();
     let packed = packed(&snapshot, window);
-    let gpu = SnapshotGpu::new(&software.device, &packed).unwrap();
+    let gpu = Traversals::new(&software, &packed);
     let mut totals = Totals::default();
     for (cell, probes, status) in [
         ([200; 3], 4, CmStatus::Miss),
@@ -599,10 +600,7 @@ fn software_vulkan_q12_statuses_and_malformed_inputs() {
     for input in &bad {
         assert!(input.to_exact(window).is_err(), "{input:?}");
     }
-    for (input, hit) in bad.iter().zip(
-        gpu.trace_q12(&software.device, &software.queue, &bad)
-            .unwrap(),
-    ) {
+    for (input, hit) in bad.iter().zip(gpu.trace(&software, &bad)) {
         assert_eq!(hit.kind(), Some(CmStatus::InvalidRay), "{input:?}");
         assert_eq!(hit.probes, 0);
     }
@@ -635,20 +633,16 @@ fn software_vulkan_q12_statuses_and_malformed_inputs() {
     for (name, index, value) in corruptions {
         let mut words = base.to_vec();
         words[index] = value;
-        let broken = SnapshotGpu::upload(&software.device, &packed, &words).unwrap();
-        let hit = broken
-            .trace_q12(&software.device, &software.queue, &[probe])
-            .unwrap()[0];
+        let broken = Traversals::upload(&software, &packed, &words);
+        let hit = broken.trace(&software, &[probe])[0];
         assert_eq!(
             hit.kind(),
             Some(CmStatus::InvalidSnapshot),
             "{name}: {hit:?}"
         );
     }
-    let short = SnapshotGpu::upload(&software.device, &packed, &base[..15]).unwrap();
-    let hit = short
-        .trace_q12(&software.device, &software.queue, &[bad[0]])
-        .unwrap()[0];
+    let short = Traversals::upload(&software, &packed, &base[..15]);
+    let hit = short.trace(&software, &[bad[0]])[0];
     assert_eq!(
         hit.kind(),
         Some(CmStatus::InvalidSnapshot),
@@ -660,4 +654,5 @@ fn software_vulkan_q12_statuses_and_malformed_inputs() {
         bad.len(),
         corruptions.len() + 1
     );
+    leaf::check_reuse(&software);
 }

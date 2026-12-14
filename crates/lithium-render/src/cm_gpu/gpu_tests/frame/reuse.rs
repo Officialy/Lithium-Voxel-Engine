@@ -30,6 +30,39 @@ fn image(
     )
 }
 
+fn retrace_variants(
+    software: &Software,
+    batch: &mut Q12Batch,
+    root: &SnapshotGpu,
+    leaf: &SnapshotGpu,
+    first: &Q12TraceReceipt,
+) -> [HitReadback; 2] {
+    let device = &software.device;
+    let (pipeline, bindings) = batch.pipeline_and_bindings();
+    assert_eq!(pipeline, &root.trace_q12);
+    assert_ne!(pipeline, &leaf.trace_q12);
+    assert!(first.belongs_to(leaf));
+    let bindings = bindings.clone();
+    let rays = batch.rays_buffer().clone();
+    let hits = batch.hits_buffer().clone();
+    [leaf, root].map(|upload| {
+        batch.rebind_snapshot(device, upload).unwrap();
+        assert_eq!(
+            batch.pipeline_and_bindings(),
+            (&upload.trace_q12, &bindings)
+        );
+        assert_eq!(batch.rays_buffer(), &rays);
+        assert_eq!(batch.hits_buffer(), &hits);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let receipt = batch.record_uploaded(&mut encoder).unwrap();
+        assert!(receipt.same_snapshot(first) && receipt.belongs_to(upload));
+        assert_eq!(receipt.count(), first.count());
+        let capture = HitReadback::encode(device, &mut encoder, &hits, batch.capacity());
+        software.queue.submit([encoder.finish()]);
+        capture
+    })
+}
+
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_batch_reuses_active_prefix_and_recovers_after_growth() {
@@ -37,6 +70,9 @@ fn software_vulkan_batch_reuses_active_prefix_and_recovers_after_growth() {
     let device = &software.device;
     let window = window([0; 3], [1; 3]);
     let upload_a = uniform_upload(&software, window, 7);
+    let leaf = upload_a
+        .with_q12_traversal(device, Q12Traversal::LastLeaf)
+        .unwrap();
     let upload_b = uniform_upload(&software, window, 9);
     assert_eq!(upload_a.registry(), upload_b.registry());
     assert_eq!(upload_a.revision(), upload_b.revision());
@@ -65,6 +101,9 @@ fn software_vulkan_batch_reuses_active_prefix_and_recovers_after_growth() {
     let first_hits = HitReadback::encode(device, &mut first, batch.hits_buffer(), 129);
     let first_image = image(device, &mut first, &diagnostic);
     software.queue.submit([first.finish()]);
+
+    let rebound = retrace_variants(&software, &mut batch, &upload_a, &leaf, &receipt_a);
+    drop(leaf);
 
     // Queue the next frame after submission, without waiting for completion.
     batch.rebind_snapshot(device, &upload_b).unwrap();
@@ -97,6 +136,10 @@ fn software_vulkan_batch_reuses_active_prefix_and_recovers_after_growth() {
     let second_image = image(device, &mut second, &diagnostic);
     software.queue.submit([second.finish()]);
     let first_hits = first_hits.read(device);
+    for capture in rebound {
+        assert_eq!(capture.read(device), first_hits);
+    }
+    eprintln!("centimetre same-upload pipeline rebind: 130 retained records, root → leaf → root");
     let second_hits = second_hits.read(device);
     for (ray, actual) in rays_a.iter().zip(&first_hits) {
         assert_eq!(*actual, initial_hit(7, ray.cell));

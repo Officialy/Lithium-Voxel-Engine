@@ -49,8 +49,8 @@ point output and the exact checks performed by the frame preview.
 The [material preview](1cm-materials.md) applies two unlit tables to
 one trace and verifies registry and image ownership. The same guide
 includes the opt-in discrete Vulkan surface and material check.
-The [B05 correctness fixture](1cm-b05.md) checks dense checkerboard and
-random-material queries, including the default storage binding limit
-and optional full-region layer crossings.
-The [B05 trace benchmark](1cm-b05-bench.md) measures repeated checked
-packet sets and records device timestamps where available.
+The [B05 correctness fixture](1cm-b05.md) checks checkerboard, random
+and sparse rays with both root traversal and last-leaf reuse. It covers
+probe exhaustion, default binding limits and optional full-region crossings.
+The [B05 trace benchmark](1cm-b05-bench.md) can compare those pipelines
+in paired runs and record device timestamps where available.

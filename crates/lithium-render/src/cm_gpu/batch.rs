@@ -140,6 +140,13 @@ impl Q12Batch {
         &self.rays
     }
 
+    // The two traversals produce identical records, so a rebind test must
+    // inspect the selected pipeline independently of its output.
+    #[cfg(test)]
+    pub(super) fn pipeline_and_bindings(&self) -> (&wgpu::ComputePipeline, &wgpu::BindGroup) {
+        (&self.pipeline, &self.bindings)
+    }
+
     // Check a prospective material binding even before the first trace.
     pub(super) fn registry(&self) -> RegistryKey {
         self.registry
@@ -224,8 +231,8 @@ impl Q12Batch {
         Ok(())
     }
 
-    /// Bind a new immutable upload without replacing query buffers. An
-    /// unchanged window retains uploaded packets; a changed window requires
+    /// Bind a new immutable upload or Q12 pipeline without replacing query
+    /// buffers. An unchanged window retains packets. A changed window requires
     /// a fresh upload because its integer anchor interprets those packets.
     /// Already submitted commands and receipts retain their old association.
     pub fn rebind_snapshot(
@@ -235,6 +242,10 @@ impl Q12Batch {
     ) -> Result<(), CmGpuError> {
         check_batch(&device.limits(), self.capacity, self.active_count)?;
         if self.snapshot == snapshot.buffer {
+            // A traversal specialization shares the exact immutable buffer.
+            if self.pipeline != snapshot.trace_q12 {
+                self.pipeline.clone_from(&snapshot.trace_q12);
+            }
             return Ok(());
         }
         let bindings = bind(
