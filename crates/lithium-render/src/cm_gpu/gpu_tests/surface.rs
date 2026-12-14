@@ -7,26 +7,6 @@ use lithium_core::cm_ray::RayOrigin;
 
 const Q: i32 = Q12_TICKS_PER_CM as i32;
 
-// Keep baseline coverage on every CPU ICD. CI repeats these same tests
-// with native arithmetic required, so a fallback cannot mask a regression.
-pub(super) fn surface_software() -> Software {
-    let native = std::env::var_os("LITHIUM_CM_TEST_INT64").is_some();
-    let software = if native {
-        software_with_features(wgpu::Features::SHADER_INT64)
-    } else {
-        software()
-    };
-    assert_eq!(
-        software
-            .device
-            .features()
-            .contains(wgpu::Features::SHADER_INT64),
-        native
-    );
-    eprintln!("Q12 surface SHADER_INT64 enabled: {native}");
-    software
-}
-
 struct Capture {
     receipt: Q12TraceReceipt,
     readback: wgpu::Buffer,
@@ -152,7 +132,7 @@ pub(super) fn perspective(window: ExportWindow, size: UVec2) -> Vec<CmRayQ12> {
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_surface_perspective_edit_growth_and_shrink() {
-    let software = surface_software();
+    let software = q12_software();
     let device = &software.device;
     let window = window([-WORLD_LIMIT_CM / 512; 3], [2; 3]);
     let wall = |registry| {
@@ -251,7 +231,7 @@ fn software_vulkan_surface_perspective_edit_growth_and_shrink() {
 fn software_vulkan_surface_seams_rounding_and_unresolved_statuses() {
     use CmSurfaceKind::*;
 
-    let software = surface_software();
+    let software = q12_software();
     let device = &software.device;
     let window = window([-1; 3], [2; 3]);
     let mut world = world();

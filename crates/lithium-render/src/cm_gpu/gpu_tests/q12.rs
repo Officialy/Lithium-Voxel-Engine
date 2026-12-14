@@ -339,13 +339,35 @@ fn q12_corpus() -> Vec<CmRayQ12> {
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_q12_adversarial_and_translated_parity() {
-    let software = software();
+    let software = q12_software();
     let mut totals = Totals::default();
     let window = window([0; 3], [2; 3]);
     let (snapshot, cases) = adversarial(window);
     let gpu = SnapshotGpu::new(&software.device, &packed(&snapshot, window)).unwrap();
     let rays: Vec<_> = cases.iter().map(|case| case.input).collect();
     let hits = batch(&software, &gpu, &snapshot, &rays, &mut totals);
+    // Native runs also compare complete records with a separate device
+    // that cannot compile the native module. This includes the crossing
+    // products that differ by just one near 2^32 and 2^44.
+    if software
+        .device
+        .features()
+        .contains(wgpu::Features::SHADER_INT64)
+    {
+        let baseline = super::software();
+        let other = SnapshotGpu::new(&baseline.device, &packed(&snapshot, window)).unwrap();
+        let fallback = other
+            .trace_q12(&baseline.device, &baseline.queue, &rays)
+            .unwrap();
+        assert_eq!(
+            hits, fallback,
+            "native and baseline Q12 adversarial records"
+        );
+        eprintln!(
+            "Q12 native and baseline parity: {} adversarial records",
+            hits.len()
+        );
+    }
     for (case, observed) in cases.iter().zip(hits) {
         match case.expected {
             Expected::Miss => assert_eq!(observed.kind(), Some(CmStatus::Miss), "{:?}", case.input),
@@ -421,7 +443,7 @@ fn software_vulkan_q12_adversarial_and_translated_parity() {
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_q12_decodes_every_leaf_codec() {
-    let software = software();
+    let software = q12_software();
     let window = window([0; 3], [1; 3]);
     let mut sparse = [7; 512];
     sparse[3] = 255;
@@ -508,7 +530,7 @@ fn software_vulkan_q12_decodes_every_leaf_codec() {
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_q12_statuses_and_malformed_inputs() {
-    let software = software();
+    let software = q12_software();
     let window = window([0; 3], [2; 3]);
     let mut world = world();
     region(&mut world, window, [0; 3], 7);

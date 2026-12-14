@@ -59,6 +59,26 @@ fn software_with_features(required_features: wgpu::Features) -> Software {
     Software { device, queue }
 }
 
+// Keep baseline coverage on every CPU ICD. CI repeats these same tests
+// with native arithmetic required, so a fallback cannot mask a regression.
+fn q12_software() -> Software {
+    let native = std::env::var_os("LITHIUM_CM_TEST_INT64").is_some();
+    let software = if native {
+        software_with_features(wgpu::Features::SHADER_INT64)
+    } else {
+        software()
+    };
+    assert_eq!(
+        software
+            .device
+            .features()
+            .contains(wgpu::Features::SHADER_INT64),
+        native
+    );
+    eprintln!("Q12 trace SHADER_INT64 enabled: {native}");
+    software
+}
+
 fn world() -> TreeWorld {
     world_with_registry(RegistryKey([0x51; 32]))
 }

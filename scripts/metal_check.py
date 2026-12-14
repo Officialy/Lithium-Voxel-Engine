@@ -48,7 +48,8 @@ RQ_ALIASES = {"trace_backend.wgsl": "trace_rq.wgsl"}
 # snapshot decoder. Their distinct input bindings require separate modules.
 CM_MODULES = {
     "cm": ("cm_snapshot.wgsl", "cm_trace.wgsl"),
-    "cm_q12": ("cm_snapshot.wgsl", "cm_trace_q12.wgsl"),
+    "cm_q12_fallback": ("cm_snapshot.wgsl", "cm_q12_compare_fallback.wgsl", "cm_trace_q12.wgsl"),
+    "cm_q12_int64": ("cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_trace_q12.wgsl"),
 }
 CM_PARTS = {name for parts in CM_MODULES.values() for name in parts}
 
@@ -92,7 +93,7 @@ fn main() { print!("{}", cm_scale::wgsl_constants()); }
     result = subprocess.run([executable], capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"running the centimetre scale emitter failed\n{result.stderr[-800:]}")
-    # Match cm_gpu::shader_source and shader_source_q12 exactly; these
+    # Match cm_gpu::shader_source and shader_source_q12_for exactly. These
     # modules do not use the legacy #include expansion path.
     sources = {}
     for variant, parts in CM_MODULES.items():
@@ -147,7 +148,7 @@ def main():
                 label = f"{name} ({variant})"
             elif variant in cm_sources:
                 src = cm_sources[variant]
-                label = f"{name} (cm_scale + cm_snapshot)"
+                label = f"{name} ({variant})"
             else:
                 src = compose(shaders, name)
                 label = name
@@ -159,7 +160,7 @@ def main():
                 f.write(src)
             # Ray queries require MSL 2.4 and native 64-bit integers require
             # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
-            version = {"rq": "2.4", "int64": "2.3"}.get(variant, "2.0")
+            version = {"rq": "2.4", "int64": "2.3", "cm_q12_int64": "2.3"}.get(variant, "2.0")
             extra = ["--metal-version", version]
             r = subprocess.run([NAGA, *extra, wgsl, msl], capture_output=True, text=True)
             if r.returncode != 0:

@@ -152,7 +152,9 @@ entire process heap. `TreeWorld::generate_region` stages one full root
 from a deterministic sequence of 8³ leaf inputs under those same budgets.
 The [B05 correctness fixture](docs/1cm-b05.md) uses it to check a full
 checkerboard upload and four bounded random-material uploads against
-complete CPU regions, including refusal of an oversized storage binding.
+complete CPU regions. It verifies default-limit refusal before an
+optional second CPU Vulkan device can accept the full random pack.
+The second device owns all of its pipelines and resources.
 
 `TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
 and a half-open displacement segment. Exact dyadic comparisons determine
@@ -167,8 +169,10 @@ quarter-origin/integer-displacement or Q12 tick segment queries in at most
 two roots per axis. Lossless adapters reject off-lattice binary64 rays.
 `lithium-render::cm_camera::PerspectiveQ12` explicitly quantizes host
 pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
-Its separate shader uses exact two-u32 crossing products without optional
-64-bit features. Synchronous queries remain available for validation.
+Q12 event ordering uses native u64 cross-products when the device has
+enabled `SHADER_INT64`. The baseline comparator constructs the same
+products in two u32 words. Both share traversal and wire layouts.
+Synchronous queries remain available for validation.
 `Q12Batch` records the same traversal into a caller-owned encoder using two
 `48 * capacity` byte buffers. Exact active binding ranges exclude unused
 capacity, and receipts retain the actual immutable upload association.

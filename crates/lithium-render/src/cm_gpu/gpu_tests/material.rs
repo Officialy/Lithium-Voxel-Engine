@@ -7,7 +7,7 @@ use glam::UVec2;
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_lazy_material_checks_identity_before_allocating_or_reusing() {
-    let software = surface::surface_software();
+    let software = q12_software();
     let device = &software.device;
     let queue = &software.queue;
     let window = window([0; 3], [1; 3]);
@@ -199,7 +199,7 @@ impl Capture {
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_material_registry_recolor_edit_and_resize() {
-    let software = surface::surface_software();
+    let software = q12_software();
     let device = &software.device;
     let queue = &software.queue;
     let encoder = || device.create_command_encoder(&Default::default());
@@ -368,7 +368,7 @@ fn software_vulkan_material_registry_recolor_edit_and_resize() {
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_material_initial_tied_and_unresolved() {
-    let software = surface::surface_software();
+    let software = q12_software();
     let device = &software.device;
     let window = window([0; 3], [2; 3]);
     let mut world = world();

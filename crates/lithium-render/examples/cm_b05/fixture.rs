@@ -31,7 +31,7 @@ pub(super) enum Scene {
 
 // Each coordinate has the same material regardless of generation order
 // and whether the caller is producing a full region or one layer.
-fn random_material(index: u32) -> u8 {
+pub(super) fn random_material(index: u32) -> u8 {
     let mut v = index ^ SEED;
     v = (v ^ (v >> 16)).wrapping_mul(0x7feb_352d);
     v = (v ^ (v >> 15)).wrapping_mul(0x846c_a68b);

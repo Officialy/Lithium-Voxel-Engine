@@ -30,13 +30,15 @@ The separate `cm_trace_q12.wgsl` module accepts exact 1/4096 cm ray ticks
 over the same cells and window. `cm_camera::PerspectiveQ12` supplies
 perspective inputs with explicit nearest-even quantization; its samples
 include the identical reconstructed CPU ray and rounding differences.
-Neither strict GPU adapter silently rounds. Two-word integer products
-preserve exact crossing order without optional 64-bit shader features.
+Neither strict GPU adapter silently rounds. The Q12 tracer selects
+native u64 crossing products on devices with `SHADER_INT64` enabled
+and exact two-word products on other devices.
 See [the camera and Q12 contract](../1cm-perspective.md).
 The [B05 correctness check](../1cm-b05.md) uses this same tracer with
-integer packets and a complete CPU reference. Each random-material
-upload covers one 128 cm layer. Every segment must stay in that layer,
-including its path through known air on the exterior side.
+integer packets and a complete CPU reference. At default limits, each
+random-material upload covers one 128 cm layer and its rays stay in
+that layer. The optional full upload must reproduce the layer results
+and trace additional segments across every internal Z boundary.
 
 Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
 child references, leaves and canonical payload bytes. Each synchronous

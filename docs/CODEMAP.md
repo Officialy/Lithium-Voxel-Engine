@@ -616,7 +616,7 @@ module converts hit records into GPU color/status textures. See
 | `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
 | `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
 | `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
-| `examples/cm_b05/`, `examples/support/cm_compare.rs` | [B05](1cm-b05.md) full references, bounded uploads, storage refusals, exact Q12 parity shared with camera checks | `Scene`, `rays::packets`, `cm_compare::compare` |
+| `examples/cm_b05/`, `examples/support/cm_compare.rs` | [B05](1cm-b05.md) full references, default refusal, optional whole-region binding and layer crossings, exact Q12 parity shared with camera checks | `Scene`, `rays::packets`, `seams::packets`, `resident::verify`, `cm_compare::compare` |
 | `examples/cm_hardware_check.rs` | Opt-in native Q12 and material parity on one named discrete Vulkan adapter | Exclusive access and `SHADER_INT64`, separate isolated CPU Vulkan fixture test |
 | `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
 | `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
@@ -929,9 +929,11 @@ exception branches. `cm_trace.wgsl` defines the 48-byte I/O records and
 `cm_lookup_main` / `cm_trace_main` entries. It uses exact bounded rational
 events for quarter-origin/integer-displacement segments. Both are composed
 after `cm_scale::wgsl_constants()` by `cm_gpu::shader_source`; neither uses
-legacy `common.wgsl`. `shader_source_q12` separately combines the same
-decoder with `cm_trace_q12.wgsl`, which defines `cm_trace_q12_main` and
-exact two-u32 products for Q12 event ordering. Reusable batches bind exact
+legacy `common.wgsl`. `shader_source_q12_for` combines the same decoder
+with `cm_q12_compare_int64.wgsl` for devices with `SHADER_INT64` enabled
+or `cm_q12_compare_fallback.wgsl` otherwise. Both feed
+`cm_trace_q12_main` in `cm_trace_q12.wgsl`. The public
+`shader_source_q12` returns the baseline source. Reusable batches bind exact
 active byte ranges to this same shader without changing traversal.
 `cm_diagnostic.wgsl` is standalone: it consumes `CmHit` records and an
 explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face

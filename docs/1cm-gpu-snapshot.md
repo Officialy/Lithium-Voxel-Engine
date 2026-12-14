@@ -131,8 +131,10 @@ semantics. `from_exact` rejects values outside that lattice. The explicit
 returns the matching CPU reference segment plus rounding differences.
 It does not silently clip rays to the window.
 
-The distinct `cm_trace_q12_main` entry uses two-u32 exact products for
-crossing terms up to `2^22` and products up to `2^44`. It shares the
+The distinct `cm_trace_q12_main` entry compares exact products up to
+`2^44` for crossing terms up to `2^22`. A device with `SHADER_INT64`
+enabled uses native u64 products. Other devices use two u32 words.
+Both variants share the
 snapshot decoder and 48-byte result layout. The snapshot ABI stays V1;
 the two ray types have separate entry points and cannot be interchanged.
 See [the numerical proof, input policy and example](1cm-perspective.md).

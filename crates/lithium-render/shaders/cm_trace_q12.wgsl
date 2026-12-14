@@ -1,5 +1,5 @@
-// Exact bounded Q12 segment traversal. This source is composed separately
-// from cm_trace.wgsl, after cm_scale constants and cm_snapshot.wgsl.
+// Exact bounded Q12 segment traversal. Compose after the cm_scale constants,
+// cm_snapshot.wgsl and one cm_q12_compare implementation.
 // Rust twins: cm_gpu::{CmRayQ12, CmHit, Q12_TICKS_PER_CM}.
 const CM_Q12_TICKS: u32 = 4096u;
 const CM_Q12_MAX_TICKS: u32 = 1024u * CM_Q12_TICKS;
@@ -57,24 +57,6 @@ fn cm_q12_valid_ray(ray: CmRayQ12) -> bool {
     return all(end >= vec3<i32>(0)) && all(end <= cm_snapshot_extent() * i32(CM_Q12_TICKS));
 }
 
-// Full u32*u32 -> (low32, high32), with no native 64-bit requirement.
-// Each 16-bit product fits u32; both middle sums are at most 0xffff0000.
-// The final high word is at most 0xfffffffe. Only the left shift discards
-// bits: these are already included in high, as required for the low word.
-fn cm_q12_product(a: u32, b: u32) -> vec2<u32> {
-    let a0 = a & 65535u;
-    let a1 = a >> 16u;
-    let b0 = b & 65535u;
-    let b1 = b >> 16u;
-    let w0 = a0 * b0;
-    let first = a1 * b0 + (w0 >> 16u);
-    let carry = first >> 16u;
-    let second = (first & 65535u) + a0 * b1;
-    let high = a1 * b1 + carry + (second >> 16u);
-    let low = (second << 16u) | (w0 & 65535u);
-    return vec2<u32>(low, high);
-}
-
 // Shader-local exact event ratio; not a Rust-visible storage-buffer ABI.
 struct CmQ12Time {
     numerator: u32,
@@ -102,11 +84,13 @@ fn cm_q12_plane_time(ray: CmRayQ12, axis: u32, plane: i32) -> CmQ12Time {
 fn cm_q12_time_less(a: CmQ12Time, b: CmQ12Time) -> bool {
     let left = cm_q12_product(a.numerator, b.denominator);
     let right = cm_q12_product(b.numerator, a.denominator);
-    return left.y < right.y || (left.y == right.y && left.x < right.x);
+    return cm_q12_product_less(left, right);
 }
 
 fn cm_q12_time_equal(a: CmQ12Time, b: CmQ12Time) -> bool {
-    return all(cm_q12_product(a.numerator, b.denominator) == cm_q12_product(b.numerator, a.denominator));
+    let left = cm_q12_product(a.numerator, b.denominator);
+    let right = cm_q12_product(b.numerator, a.denominator);
+    return cm_q12_product_equal(left, right);
 }
 
 fn cm_q12_trace_segment(ray: CmRayQ12) -> CmHit {

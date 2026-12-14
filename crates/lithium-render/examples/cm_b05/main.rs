@@ -6,6 +6,8 @@ mod cm_compare;
 mod cm_software;
 mod fixture;
 mod rays;
+mod resident;
+mod seams;
 
 use cm_software::Result;
 use fixture::{SLAB_DEPTH, SLABS, Scene};
@@ -13,6 +15,20 @@ use lithium_core::cm_tree::{Query, TreeSnapshot};
 use lithium_render::cm_gpu::{
     CmGpuError, CmHit, CmRayQ12, CmStatus, Q12_TICKS_PER_CM, SnapshotGpu,
 };
+
+fn check_exact(full: &TreeSnapshot, input: CmRayQ12, hit: CmHit) -> Result<()> {
+    let window = fixture::window()?;
+    let exact = input.to_exact(window)?;
+    cm_compare::compare(full, window, input, &exact, hit)?;
+    let probes = hit.probes as usize;
+    if probes == 0
+        || !matches!(full.raycast(&exact, probes), Query::Ready(_))
+        || !matches!(full.raycast(&exact, probes - 1), Query::BudgetExceeded)
+    {
+        return Err(format!("incorrect probe count for {input:?}: {hit:?}").into());
+    }
+    Ok(())
+}
 
 #[derive(Default)]
 struct Capture {
@@ -34,9 +50,8 @@ impl Capture {
         if packets.len() != rays::COUNT || hits.len() != packets.len() {
             return Err("incomplete B05 query batch".into());
         }
-        let window = fixture::window()?;
         for (&input, &hit) in packets.iter().zip(hits) {
-            let exact = input.to_exact(window)?;
+            check_exact(full, input, hit)?;
             // The unused part of a slab upload must be unobservable even on
             // a miss. Linear segments stay within the bounds of their ends.
             let scale = Q12_TICKS_PER_CM as i32;
@@ -45,14 +60,6 @@ impl Capture {
             let end = start + input.displacement_q12[2];
             if !(0..depth).contains(&start) || !(0..=depth).contains(&end) {
                 return Err(format!("ray escapes layer {layer}: {input:?}").into());
-            }
-            cm_compare::compare(full, window, input, &exact, hit)?;
-            let probes = hit.probes as usize;
-            if probes == 0
-                || !matches!(full.raycast(&exact, probes), Query::Ready(_))
-                || !matches!(full.raycast(&exact, probes - 1), Query::BudgetExceeded)
-            {
-                return Err(format!("incorrect probe count for {input:?}: {hit:?}").into());
             }
             match hit.kind() {
                 Some(CmStatus::Hit) if input.cell[0] < 512 => self.exterior_hits += 1,
@@ -94,8 +101,26 @@ impl Capture {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Binding {
+    Default,
+    Full,
+    IfSupported,
+}
+
 fn main() -> Result<()> {
-    let (device, queue) = cm_software::software_device(wgpu::Features::empty())?;
+    let mut args = std::env::args_os().skip(1);
+    let binding = match (args.next(), args.next()) {
+        (None, None) => Binding::Default,
+        (Some(arg), None) if arg == "--full" => Binding::Full,
+        (Some(arg), None) if arg == "--full-if-supported" => Binding::IfSupported,
+        _ => return Err("usage: cm_b05 [--full | --full-if-supported]".into()),
+    };
+    let (device, queue) = cm_software::software_device(wgpu::Features::SHADER_INT64)?;
+    eprintln!(
+        "B05 Q12 trace SHADER_INT64 enabled: {}",
+        device.features().contains(wgpu::Features::SHADER_INT64)
+    );
     eprintln!(
         "B05 V1 seed={:#010x} query_buffers={} bytes",
         fixture::SEED,
@@ -126,7 +151,8 @@ fn main() -> Result<()> {
     {
         return Err("expected full B05 Raw8 storage binding refusal".into());
     }
-    drop(packed);
+    // Preserve exactly the rejected words only for the second device.
+    let resident_pack = (binding != Binding::Default).then_some(packed);
     if upload.trace_q12(&device, &queue, &inputs)? != before {
         return Err("failed upload changed the checkerboard".into());
     }
@@ -134,6 +160,10 @@ fn main() -> Result<()> {
 
     // Keep the complete CPU reference alive across all four bounded uploads.
     let mut capture = Capture::default();
+    let mut reference = Vec::new();
+    if resident_pack.is_some() {
+        reference.try_reserve_exact(SLABS as usize * rays::COUNT)?;
+    }
     for layer in 0..SLABS {
         let scene = Scene::Slab(layer);
         let packed = scene.pack(&scene.generate()?)?;
@@ -142,6 +172,16 @@ fn main() -> Result<()> {
         let inputs = rays::packets((layer * SLAB_DEPTH) as i32);
         let hits = upload.trace_q12(&device, &queue, &inputs)?;
         capture.check(&full, layer, &inputs, &hits)?;
+        if resident_pack.is_some() {
+            reference.extend_from_slice(&hits);
+        }
     }
-    capture.report(Scene::Random)
+    capture.report(Scene::Random)?;
+    if let Some(packed) = resident_pack {
+        drop(upload);
+        drop(queue);
+        drop(device);
+        resident::verify(&full, packed, &reference, binding)?;
+    }
+    Ok(())
 }

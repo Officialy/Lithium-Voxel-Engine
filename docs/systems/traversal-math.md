@@ -36,8 +36,10 @@ See [the full GPU contract](../1cm-gpu-snapshot.md#exact-restricted-ray-contract
 The Q12 shader uses `Q=4096`, fractional ticks `f` and displacement ticks
 `d`. The positive event is `(Q*(p-c)-f)/abs(d)`; negative travel uses
 `(Q*(c-p)+f)/abs(d)`. Terms are bounded by `2^22` and products by `2^44`.
-Two 16-bit limbs per u32 produce exact `(low32,high32)` products for
-lexicographic comparison. Its visit guard is
+With `SHADER_INT64` enabled both factors widen to u64 before the multiply.
+The baseline uses two 16-bit limbs per u32 to produce exact
+`(low32,high32)` products for lexicographic comparison. Both order
+near ties and detect exact ties identically. The visit guard is
 `4 + sum(ceil(abs(d_axis)/Q)) <= 3076`. The host camera rounds once,
 nearest ties to even, then constructs the identical CPU dyadic segment.
 These operations refine ray coordinates, not cell size. See

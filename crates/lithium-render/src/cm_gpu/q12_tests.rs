@@ -59,14 +59,48 @@ fn cm_q12_shader_has_baseline_capabilities_and_exact_wire_layout() {
         ]
     );
     let source = shader_source_q12();
-    let module = naga::front::wgsl::parse_str(&source)
-        .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
-    naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::empty(),
-    )
-    .validate(&module)
-    .expect("Q12 traversal must require only baseline WGSL capabilities");
+    assert_eq!(
+        source,
+        shader_source_q12_for(wgpu::Features::TIMESTAMP_QUERY)
+    );
+    let module = validate_q12(&source, naga::valid::Capabilities::empty());
+    assert!(!module.types.iter().any(|(_, ty)| matches!(
+        ty.inner.scalar(),
+        Some(naga::Scalar::U64 | naga::Scalar::I64)
+    )));
+}
+
+#[test]
+fn cm_q12_native_products_require_shader_int64() {
+    let source =
+        shader_source_q12_for(wgpu::Features::SHADER_INT64 | wgpu::Features::TIMESTAMP_QUERY);
+    let module = validate_q12(&source, naga::valid::Capabilities::SHADER_INT64);
+    let result = module
+        .functions
+        .iter()
+        .find(|(_, f)| f.name.as_deref() == Some("cm_q12_product"))
+        .and_then(|(_, f)| f.result.as_ref())
+        .expect("native cross product has a result");
+    assert_eq!(
+        module.types[result.ty].inner,
+        naga::TypeInner::Scalar(naga::Scalar::U64)
+    );
+    assert!(
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .is_err()
+    );
+}
+
+fn validate_q12(source: &str, capabilities: naga::valid::Capabilities) -> naga::Module {
+    let module = naga::front::wgsl::parse_str(source)
+        .unwrap_or_else(|error| panic!("{}", error.emit_to_string(source)));
+    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities)
+        .validate(&module)
+        .unwrap();
     let (_, ticks) = module
         .constants
         .iter()
@@ -78,12 +112,9 @@ fn cm_q12_shader_has_baseline_capabilities_and_exact_wire_layout() {
         panic!("Q12 shader scale must be an explicit u32 literal");
     };
     assert_eq!(*shader_ticks, Q12_TICKS_PER_CM);
-    assert!(
-        module
-            .entry_points
-            .iter()
-            .any(|entry| entry.name == "cm_trace_q12_main")
-    );
+    assert_eq!(module.entry_points.len(), 1);
+    assert_eq!(module.entry_points[0].name, "cm_trace_q12_main");
+    assert_eq!(module.entry_points[0].workgroup_size, [64, 1, 1]);
     for (name, expected) in [
         ("CmRayQ12", &[0, 12, 16, 28, 32, 44][..]),
         ("CmHit", &[0, 4, 8, 12, 16, 28, 32, 44][..]),
@@ -100,6 +131,7 @@ fn cm_q12_shader_has_baseline_capabilities_and_exact_wire_layout() {
         let offsets: Vec<_> = members.iter().map(|member| member.offset).collect();
         assert_eq!(offsets, expected, "{name}");
     }
+    module
 }
 
 #[test]

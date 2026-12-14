@@ -1,4 +1,6 @@
-use super::{CmGpuError, CmHit, CmRay, CmRayQ12, PackedSnapshot, shader_source, shader_source_q12};
+use super::{
+    CmGpuError, CmHit, CmRay, CmRayQ12, PackedSnapshot, shader_source, shader_source_q12_for,
+};
 use lithium_core::cm_store::RegistryKey;
 use lithium_core::cm_tree::ExportWindow;
 use wgpu::util::DeviceExt;
@@ -20,6 +22,8 @@ pub struct SnapshotGpu {
 impl SnapshotGpu {
     /// Upload a packed snapshot on a caller-owned device. This function
     /// never initializes an adapter or changes the active renderer.
+    /// Q12 event comparisons use native unsigned 64-bit products when
+    /// [`wgpu::Features::SHADER_INT64`] is enabled, or exact word pairs otherwise.
     pub fn new(device: &wgpu::Device, packed: &PackedSnapshot) -> Result<Self, CmGpuError> {
         Self::upload(device, packed, packed.words())
     }
@@ -71,7 +75,9 @@ impl SnapshotGpu {
                 });
                 let q12_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                     label: Some("cm snapshot Q12 trace"),
-                    source: wgpu::ShaderSource::Wgsl(shader_source_q12().into()),
+                    source: wgpu::ShaderSource::Wgsl(
+                        shader_source_q12_for(device.features()).into(),
+                    ),
                 });
                 let pipeline_layout =
                     device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

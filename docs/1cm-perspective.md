@@ -88,7 +88,8 @@ instead of rounding them. `to_exact` reconstructs and checks the packet.
 Only the separately named camera producer performs rounding.
 
 `SnapshotGpu::trace_q12` uses `cm_trace_q12_main`, composed from generated
-centimetre constants, `cm_snapshot.wgsl` and `cm_trace_q12.wgsl`. The older
+centimetre constants, `cm_snapshot.wgsl`, one exact comparison helper and
+`cm_trace_q12.wgsl`. The older
 module is composed independently because its input binding has a different
 meaning. Both modules use the same snapshot buffer, three-binding layout,
 status codes and `CmHit` result. Snapshot format version remains one.
@@ -112,10 +113,15 @@ boundary. These terms and their signed endpoint sums fit i32.
 
 All candidate planes lie inside the window, so valid event numerators and
 denominators are at most `2^22`. Ordering `N1/D1` against `N2/D2` requires
-products up to `2^44`. The shader's `cm_q12_product` splits each u32 into
-two 16-bit limbs and returns the exact product as `(low32, high32)`.
-Lexicographic high/low comparison preserves ordering and exact ties,
-without native 64-bit shader types or optional device features.
+products up to `2^44`. `SnapshotGpu` selects the comparison helper once,
+using the features enabled on its device. With `SHADER_INT64`,
+`cm_q12_compare_int64.wgsl` widens both factors before multiplication
+and directly compares u64 results. Without the feature,
+`cm_q12_compare_fallback.wgsl` splits each factor into two 16-bit limbs
+and compares the high and low u32 words lexicographically. Both preserve
+ordering and exact ties. The baseline module contains no 64-bit types.
+If the native shader fails to compile, creation fails. A replacement
+upload on the same device reuses the selected pipelines.
 
 Uniform-air skips use integer binary searches to find interval ownership
 after the chosen exit event. Every exactly tied axis advances. Near ties
@@ -139,12 +145,18 @@ With the software-Vulkan environment described in
 ```sh
 scripts/check.sh
 cargo test --locked -p lithium-render cm_gpu::gpu_tests -- --ignored --nocapture --test-threads=1
+LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::q12 -- --ignored --nocapture --test-threads=1
 python3 scripts/metal_check.py
 cargo run --locked -p lithium-render --example cm_perspective_preview -- /absolute/path/cm_perspective_preview.png
 cargo run --locked -p lithium-render --example cm_snapshot_preview -- /absolute/path/cm_snapshot_preview.png
 ```
 
-The perspective example uses the same frame, base and exact-width spindles
+The second test command requires a CPU driver supporting native Int64.
+It also compares 66 adversarial records against a separate baseline
+device, including cross-products differing by one near 2^32 and 2^44.
+
+The perspective example requests native Int64 when supported.
+It uses the same frame, base and exact-width spindles
 as the orthographic example. Each view has a single camera origin and
 pixel-dependent perspective directions. It compares every GPU result to
 the CPU ray before writing the image: status, cell, material, all entry

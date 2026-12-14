@@ -56,8 +56,9 @@ returns this native module. If the feature is absent or disabled,
 `cm_surface_fallback.wgsl` supplies the arithmetic instead. Each module
 contains only one implementation, so a baseline validator never sees
 64-bit types. A native shader compilation failure is reported to the
-caller. The viewer requests `SHADER_INT64` when available. Its diagnostic
-mode needs only the baseline Q12 tracer.
+caller. The viewer requests `SHADER_INT64` when available. The
+[Q12 tracer](1cm-perspective.md#exact-arithmetic-and-bounds) uses the
+same device feature to select its crossing arithmetic even in diagnostics.
 
 The compatibility shader uses three base-512 digits per axis, processing
 the vector from its highest digit down. Start with zero quotient and

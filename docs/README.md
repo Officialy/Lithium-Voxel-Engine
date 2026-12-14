@@ -50,4 +50,5 @@ The [material preview](1cm-materials.md) applies two unlit tables to
 one trace and verifies registry and image ownership. The same guide
 includes the opt-in discrete Vulkan surface and material check.
 The [B05 correctness fixture](1cm-b05.md) checks dense checkerboard and
-random-material queries, including the default storage binding limit.
+random-material queries, including the default storage binding limit
+and optional full-region layer crossings.

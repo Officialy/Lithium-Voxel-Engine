@@ -73,7 +73,11 @@ fn main() -> Result<()> {
         },
     )?;
     let packed = PackedSnapshot::new(&export, 16 << 20)?;
-    let (device, queue) = software_device(wgpu::Features::empty())?;
+    let (device, queue) = software_device(wgpu::Features::SHADER_INT64)?;
+    eprintln!(
+        "Q12 trace SHADER_INT64 enabled: {}",
+        device.features().contains(wgpu::Features::SHADER_INT64)
+    );
     let upload = SnapshotGpu::new(&device, &packed)?;
     verify_metadata(&snapshot, window, &packed, &upload)?;
     eprintln!(

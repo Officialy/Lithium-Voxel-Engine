@@ -122,11 +122,22 @@ pub fn shader_source() -> String {
     source
 }
 
-/// The Q12 query module, composed separately because its input binding has
-/// a distinct ray type. It shares the V1 snapshot decoder and `CmHit` ABI.
+/// Baseline Q12 query module for devices without optional shader features.
+/// The native variant shares the V1 decoder, traversal and `CmHit` ABI.
 pub fn shader_source_q12() -> String {
+    shader_source_q12_for(wgpu::Features::empty())
+}
+
+// Choose before module validation so the baseline shader has no 64-bit types.
+fn shader_source_q12_for(features: wgpu::Features) -> String {
+    let comparison = if features.contains(wgpu::Features::SHADER_INT64) {
+        include_str!("../shaders/cm_q12_compare_int64.wgsl")
+    } else {
+        include_str!("../shaders/cm_q12_compare_fallback.wgsl")
+    };
     let mut source = lithium_core::cm_scale::wgsl_constants();
     source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
+    source.push_str(comparison);
     source.push_str(include_str!("../shaders/cm_trace_q12.wgsl"));
     source
 }
