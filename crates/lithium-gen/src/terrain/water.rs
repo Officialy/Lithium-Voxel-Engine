@@ -644,18 +644,18 @@ fn column_in(
         let mut valley = f32::INFINITY;
         for (r, segs) in rivers {
             match r.hit(segs, x, z, ground) {
-                Some(RiverHit::Channel { level, bed }) => {
-                    if chan.is_none_or(|(l, b)| level > l || (level == l && bed < b)) {
-                        chan = Some((level, bed));
-                    }
+                Some(RiverHit::Channel { level, bed })
+                    if chan.is_none_or(|(l, b)| level > l || (level == l && bed < b)) =>
+                {
+                    chan = Some((level, bed));
                 }
-                Some(RiverHit::Bank { level, levee }) => {
-                    if bank.is_none_or(|(l, v)| level > l || (level == l && levee && !v)) {
-                        bank = Some((level, levee));
-                    }
+                Some(RiverHit::Bank { level, levee })
+                    if bank.is_none_or(|(l, v)| level > l || (level == l && levee && !v)) =>
+                {
+                    bank = Some((level, levee));
                 }
                 Some(RiverHit::Valley { ground: g }) => valley = valley.min(g),
-                None => {}
+                _ => {}
             }
         }
         let open = |level: f32| {

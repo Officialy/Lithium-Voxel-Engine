@@ -95,7 +95,7 @@ impl Columns {
         }
         self.stale = false;
         // Only the body links or the bodies changed: the body part again.
-        let full = !(kept && !self.flat.reshaped);
+        let full = !kept || self.flat.reshaped;
         let rests = if full {
             let mut voxels = std::mem::take(&mut self.form_probes);
             voxels.clear();

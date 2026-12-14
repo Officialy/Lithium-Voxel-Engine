@@ -29,7 +29,7 @@ fn world(material: u8) -> World {
     let coords: Vec<IVec3> = w.levels[0].window_coords().collect();
     for c in coords {
         b.clear();
-        if c.y < 0 || (c.y == 0 && false) {
+        if c.y < 0 {
             for z in 0..64 {
                 for y in 0..64 {
                     for x in 0..64 {
