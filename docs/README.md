@@ -49,3 +49,11 @@ point output and the exact checks performed by the frame preview.
 The [material preview](1cm-materials.md) applies two unlit tables to
 one trace and verifies registry and image ownership. The same guide
 includes the opt-in discrete Vulkan surface and material check.
+
+## Procedural tree research
+
+[Realistic oak and redwood generation](research/procedural-trees.md) compares
+procedural approaches, audits the existing tree code, and proposes a
+metre-space branch graph, six specimen fixtures and bounded 1 cm voxelization.
+It is a research proposal, not an implemented generator or a completed
+centimetre runtime integration.

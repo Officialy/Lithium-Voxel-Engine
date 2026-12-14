@@ -1,5 +1,45 @@
 # Centimetre development — next steps and session handoff
 
+## Parallel tree research · 14 December 2026
+
+Branch: `research/procedural-trees`, based on
+`1c59567eab2bd7c73543dc3803f297533180d55a` from
+`hard-fork/1cm-foundation`. The source revision below remains the engine
+checkpoint; this research branch does not advance its implementation gates.
+
+The [procedural tree research](research/procedural-trees.md) compares
+architectural rules, space colonization, self-organizing growth and reference
+fitting. It proposes explicit English-oak and coast-redwood profiles, six
+specimen targets, a stable branch graph, physically sized foliage, and bounded
+hierarchical voxelization for a 10,000-variant catalogue. The source audit
+records the existing metre-space generator, coarse oak foliage dimensions,
+current centimetre APIs, and the 10.24 m-per-axis GPU preview limit.
+
+This checkpoint changes documentation only. No new trees have been generated,
+and no runtime code, content settings or shaders have changed. The local
+`bash scripts/check.sh` attempt stopped at `cargo fmt` because Cargo is not
+installed. Rust checks and GPU validation remain unrun for this research
+branch; previous engine results below are historical evidence for their named
+revision, not a new test run.
+
+Documentation checks passed for 52 local links across the three changed
+documents, balanced code fences, whitespace and dimensional arithmetic.
+`git diff --check` passed. The research proposal received separate source/API
+and algorithm reviews; their two wording refinements are included.
+
+Next tree work, independently of the engine tasks below:
+
+1. Implement stable branch/bud IDs and explicit physical profiles in an
+   isolated `lithium-gen` module. Require valid topology and repeatable hashes.
+2. Generate the three oak and three coast-redwood fixture recipes, with
+   leafless and foliated previews. Compare the simple scaffold against
+   constrained crown growth before expanding the algorithm.
+3. Produce one native 1 cm branch-junction crop and one foliage/spray crop.
+   Check exact occupancy, negative coordinates and adjacent-region agreement.
+4. Measure graph, leaf and scratch memory before designing the bounded bulk
+   importer and baking representative full-size trees. Keep larger-scene
+   renderer work separate; the current GPU window cannot hold those trees.
+
 ## Current checkpoint · 13 December 2026
 
 | Item | State |
