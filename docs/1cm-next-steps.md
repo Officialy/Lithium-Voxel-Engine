@@ -5,42 +5,39 @@
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Pushed implementation | [b7f0eeb6403893b63676595fc677d307a1022ed9](https://github.com/Officialy/Lithium-Voxel-Engine/commit/b7f0eeb6403893b63676595fc677d307a1022ed9), tree `a2f1372ce324a73aeeb7e62f67e5ec021e5b8676` |
-| Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) is open in draft. No merge or force-push |
-| Evidence | [Whole-region B05 and native Q12](1cm-resident-checkpoint.md), [hosted run 49239634556](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49239634556) and [bounded B05](1cm-b05-checkpoint.md) |
-| Workspace | The pushed documentation follow-up contains the handoff, execution record and research note. No other changes remain. Captures and build output stay outside Git. VoxelFluids is untouched |
+| Committed and pushed implementation | [d84490933d8c769e2234f2739dc90b28e2336851](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d84490933d8c769e2234f2739dc90b28e2336851), tree `47219ddeb42111fb77caef3b0440be8e739aa493` |
+| Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
+| Evidence | [B05 release benchmark](1cm-b05-bench-checkpoint.md), [hosted workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49248913153), [earlier whole-region and Q12 checks](1cm-resident-checkpoint.md) |
+| Workspace | The pushed documentation-only follow-up contains this handoff and execution checkpoint. No other changes remain. Logs, build products and raw samples stay outside Git. VoxelFluids is untouched |
 
-## What works
+## Completed work
 
-[Q12 traversal](1cm-perspective.md#exact-arithmetic-and-bounds) now
-uses native u64 crossing products whenever the device has enabled
-`SHADER_INT64`. The exact baseline comparator remains available.
-Both share one traversal body and the same 48-byte inputs and hits.
-Material and surface passes keep their existing registry and buffer
-ownership checks.
+A [dedicated measurement path](1cm-b05-bench.md) now verifies a full
+CPU oracle and pinned checksum before timing each fixed scene. It
+retains four Q12 batches and their immutable uploads. The reporting
+script launches five fresh processes per scene with seeded pair order,
+300 warmup submissions and 1,800 measured submissions each. Hit
+captures, timing readbacks, report writes and per-frame packet
+uploads are outside the timed loop. It records host intervals, optional
+device intervals and setup costs separately.
 
-The [B05 fixture](1cm-b05.md) keeps the 128 MiB refusal and four-layer
-checks. An optional second CPU Vulkan device requests an exact
-138,495,320-byte binding. The full upload must reproduce all 5,120
-random records byte for byte. Another 1,152 rays start in air, cross
-the internal Z seams and hit the adjacent occupied cell. No adapter
-limit changes apply to the main application.
+The [B05 correctness fixture](1cm-b05.md) keeps its CPU-only adapter
+selection and storage-limit checks. The new hardware mode and the
+existing material check share a strict named discrete Vulkan selector
+requiring `SHADER_INT64`. No shader, material, geometry, viewer
+controls or runtime density changed.
 
 ## Reproduce
 
-Use an isolated Vulkan CPU driver for B05. Set `VK_DRIVER_FILES` and
-`VK_ICD_FILENAMES` for this shell only to the CPU driver's JSON path.
+With a process-local CPU driver selected as described in the
+[benchmark guide](1cm-b05-bench.md#run), use a fresh output directory.
 
 ```powershell
 $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
-cargo test --locked -p lithium-render --example cm_b05
-cargo run --locked --release -p lithium-render --example cm_b05
-cargo run --locked --release -p lithium-render --example cm_b05 -- --full
+python -B scripts/test_cm_b05_bench.py
+python -B scripts/cm_b05_bench.py --software --out D:\Lithium-Build\b05-software
+cargo run --locked --release -p lithium-render --example cm_b05 -- --full-if-supported
 ```
-
-The last command fails explicitly on adapters below the required limit.
-Use `--full-if-supported` to report the unsupported case and keep the
-bounded results. All other failures remain errors.
 
 The [viewer](1cm-viewer.md) still starts with the diagnostic frame and
 bars. V selects registry-checked materials, L toggles directional light
@@ -67,44 +64,31 @@ $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
 cargo run --locked --release -p lithium-render --example cm_hardware_check -- "NVIDIA GeForce RTX 3070 Ti"
 ```
 
-## Actual verification on `b7f0eeb`
+## Verification on `d844909`
 
-See the [execution checkpoint](1cm-resident-checkpoint.md) for exact
-commands, limits, failures, recovery and logs.
+See the [execution checkpoint](1cm-b05-bench-checkpoint.md) for
+commands and detailed results.
 
-- Windows `cargo build --locked --release`, seven examples and Git Bash
-  `scripts/check.sh` passed. The workspace had 1,746 passed, zero failed
-  and 98 ignored. The standalone suite passed 64 tests and
-  `python scripts/metal_check.py` passed all 60 checks.
-- Windows SwiftShader passed the 14 query and six viewer suites, four
-  preview hashes and all three B05 modes. `--full` verified 5,120
-  byte-identical random records and 1,152 seam hits without Int64.
-- WSL lavapipe enabled native Int64. Three Q12 suites passed, including
-  parity on 66 adversarial records. The software hardware-check fixture
-  verified 4,941 results and points, 5,256 wide products and 9,882
-  color/status pairs. Bounded B05 passed. The 128 MiB limit caused
-  the expected strict refusal and conditional skip. The release viewer
-  passed 42 Xvfb capture checks at 1.5 scale including ten unchanged
-  reference views.
-- Both hosted jobs passed on the exact implementation. Linux had
-  1,748 workspace passes, zero failures and 98 ignored. The logs confirm
-  64 standalone tests, 60 Metal checks, 14 query and six viewer suites,
-  ten required Int64 cases, four preview hashes and both B05 checksums.
-  The full binding was explicitly skipped on the 128 MiB adapter.
-- The RTX 3070 Ti was busy during two sampling windows totaling
-  270 samples and a later spot check. No physical dispatch ran. Native
-  Int64 and full residency were tested on separate software adapters.
-
-## Research
-
-The [Texel Atlas review](1cm-texel-atlas.md) includes an independent
-integer replay matching both B05 checksums. Consecutive lookups in the
-same mixed leaf accounted for 69.62% of checkerboard visits and 0.41%
-of seeded random visits. Test cache overhead on both scenes once
-release measurements are available. Viewer palette packing would save
-at most 675 KiB at the current internal resolution cap. Neither idea
-changes the full snapshot binding requirement. No renderer behavior
-changed as a result of this research.
+- Windows `scripts/check.sh` passed on an LF archive verified against
+  the source tree, including formatting, Clippy, 1,750 workspace
+  tests passed, zero failed, 98 ignored and the default pack.
+  All eleven B05 tests and seven Python reporting tests passed.
+- Windows SwiftShader repeated 5,120 whole-region records and 1,152
+  seam hits. The new smoke runs passed with device timestamps on both
+  SwiftShader and Mesa llvmpipe. WSL also passed the release native
+  material fixture, including 4,941 results and 9,882 color/status
+  pairs. The initial WSL layer offset type error was corrected.
+- The WSL release protocol recorded 9,000 completed submissions per
+  scene on the native Int64 software device. Mean wall time and p99
+  were 11.764 and 17.465 ms for checkerboard, 7.022 and 11.932
+  ms for random layers. These are software timings on a shared host.
+- Both [hosted jobs](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49248913153) passed on the exact implementation.
+  Linux recorded 1,752 workspace passes, zero failures and
+  98 ignored. The workflow also checked both native benchmark
+  smoke scenes and required the explicit full-binding outcome.
+- All 48 RTX samples showed active encoding, with 28–79% total GPU
+  utilization. No physical GPU dispatch ran. Native Int64 with full
+  residency on the same adapter remains open.
 
 ## Next actions and acceptance
 
@@ -120,15 +104,23 @@ changed as a result of this research.
    shaded images from the same pose. Require stable silhouettes and
    unchanged unresolved overlays. A light-only draw must reuse the
    retained image. Record the surface format and scale factors.
-3. **Build a release measurement path separate from B05 correctness.**
-   Use the [R4 benchmark protocol](project-bible/validation/15-benchmark.md).
-   Retain a fixed packet sequence, reuse query buffers and verify one
-   untimed capture before measuring. Separate cold construction, upload,
-   GPU execution and queue latency. Record adapter, seed, clock settings,
-   memory and raw samples. Require warmup and five independent runs.
-   Report unavailable counters explicitly. Keep per-frame readbacks
-   and oracle checks outside the measured path.
-4. **Cover both full residency and native arithmetic together** on
+3. **Establish physical B05 timing.** With sustained exclusive access
+   and an uncontended host, use `python -B scripts/cm_b05_bench.py
+   --hardware "NVIDIA GeForce RTX 3070 Ti" --out D:\Lithium-Build\b05-rtx`
+   on a clean revision. Record thermal and power conditions, driver,
+   clocks, settings and background workloads. Require two correct
+   checksums in every pair and 9,000 measurements per scene. Retain
+   all raw data and report mean and p99 wall and device intervals.
+4. **Evaluate one previous-leaf reference per ray.** Use the
+   [Texel Atlas findings](1cm-texel-atlas.md) to design a controlled
+   comparison with the baseline. Keep traversal semantics identical
+   on native and baseline arithmetic, including corrupt snapshots,
+   minimum probe counts, one-probe-short exhaustion and all 1,152
+   seam hits on capable adapters. Add a sparse long-ray workload and
+   measure cache overhead on the seeded dense scene. Use interleaved
+   variants with separate checksums and retain a change only with
+   demonstrated benefit.
+5. **Cover both full residency and native arithmetic together** on
    a CPU Vulkan adapter supporting both features when available. Check
    both device feature logs, all 5,120 original records and all 1,152
    seam hits. Keep B01 and B03 open until larger windows can represent
