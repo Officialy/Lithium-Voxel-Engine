@@ -1,6 +1,113 @@
 # Centimetre development — next steps and session handoff
 
-## Standalone tree generator R01 · 14 December 2026
+## Standalone tree generator R02 · 14 December 2026
+
+Branch: `research/procedural-trees`, continuing R01 handoff
+`85aaf4e335966038bb22c76f9b056e980b40bdea`. The engine base remains
+`1c59567eab2bd7c73543dc3803f297533180d55a`; this work does not advance or merge
+the separate centimetre runtime branch. The [coverage checkpoint](arbor-coverage.md)
+records the mathematical contract, reproduction commands, measurements and
+limits. The [arbor guide](arbor-generator.md) covers the authoring API and the
+unchanged graph generator.
+
+Published implementation:
+[`399492b5cf4923d97451634e517a9481c47818de`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/399492b5cf4923d97451634e517a9481c47818de),
+tree `51c68ef4a57f81b5985457afca87dbf8f286ca0a`. The remote branch was fetched,
+and its tree matched the checked local index exactly. This handoff is a
+documentation-only follow-up to that tested implementation. No merge or
+force-push was performed.
+
+### Completed R02 work
+
+- Replaced centre-only wood sampling with conservative closed-cell overlap
+  against a ball swept along each segment with linearly interpolated radius.
+  The bounded, cell-local `f64` predicate includes face/edge/corner contacts
+  without query heap allocation. Physical branch radii are unchanged; newly
+  covered boundary cells receive bark.
+- Added closed-cell coverage of redwood spray ribs and selected feather axes.
+  Each feather starts on its rib and is clipped to the sampling envelope.
+  The mask retains gaps between rows. Bounds include the numerical allowances
+  needed to keep valid candidates, without adding per-needle records or BVH
+  primitives. Oak retains its lobed centre-sampled leaf mask.
+- Advanced `VOXELIZER_VERSION` to 2 and retained `ARBOR_VERSION = 1`. All six
+  geometry JSON exports and the recipe manifest are byte-for-byte identical
+  to R01. The saved R01 10,000-graph catalogue audit remains historical evidence
+  for unchanged graph code; it was not repeated or relabelled as an R02 bake.
+- Added bounded `arbor_support` diagnostics that isolate each selected leaf
+  or spray with its own supporting segment. The paired 1,536-record audit
+  changes from 1,276 records with unsupported cells on R01 to zero on R02.
+  The expanded audit checks 24,576 records and 1,331,600 foliage cells, with
+  zero unsupported, empty or boundary-unresolved results.
+- Regenerated the twelve 96³ native crops and four previews. Independent
+  analysis of the full-tree crops finds 41,993 foliage cells with observed
+  wood paths, 884 boundary-unresolved cells and zero enclosed unsupported
+  cells. A clipped crop cannot establish a path that continues outside it.
+  Whole-tree previews draw analytic geometry; detail previews draw native
+  voxel bytes. Neither is an engine screenshot or a full-tree voxel bake.
+
+### Actual R02 verification
+
+- `RUST_TEST_THREADS=1 CARGO_BUILD_JOBS=4 bash scripts/check.sh` exited 0:
+  formatting, strict workspace/all-target Clippy, **1,781 passed, 0 failed,
+  98 existing ignores**, then the separate built-in default-pack recheck
+  (**1 repeated test passed**).
+- All 44 arbor tests are included: 24 unit tests, 12 existing integration
+  tests and eight new coverage integration tests. These include 3,000
+  minimum-radius twig placements, independent overlap oracles, closed contact,
+  accepted attachment tolerance, negative/large coordinates, seams,
+  two/four-worker equality, and the 14 observed redwood support regressions.
+- `cargo test --locked --workspace --example arbor_support` separately
+  passed both diagnostic tests on the final source.
+- The first parallel workspace run stopped on an existing core wall-clock
+  assertion (32 steps after a nominal 250 ms sleep, maximum 31). The same
+  built test passed in isolation and in the full serial gate. No assertion
+  was weakened or core code changed. The earlier strict-Clippy attempt also
+  caught test-only `powi(2)`, which was replaced with explicit multiplication
+  before the final source checkpoint. All attempt logs are retained.
+- The before/after manifest of 1,105 Rust files is identical, SHA-256
+  `740279a859d1b6c9ed69b3e2362d115e4c2753830d3290c72fa0133eea9b6436`.
+  `Cargo.lock` is unchanged, SHA-256
+  `737b7d669ad44da63ec621c70a05023d1cf7bcf31838cc4010be19ef0223b4fa`.
+  Release executable hashes are also unchanged. Export headers, payloads,
+  classes, counts and support totals reconcile with the CSV/JSON evidence.
+- Documentation links and whitespace checks passed. No generated output is
+  tracked in git, and no GPU was used.
+
+This remains standalone CPU authoring code. Semantic bytes 0–4 need material
+registry mapping before import. The audit measures six-neighbour wood and
+26-neighbour foliage paths within its stated bounds; it does not establish
+whole-tree root connectivity, the runtime foliage reach, cross-region support,
+felling or rendering. Whole-cell occupancy overstates subcell twig and needle
+volume. Extreme manually authored kilometre-long segments also retain the
+documented `f32` attachment versus `f64` sweep limitation. The live terrain
+path on this branch remains generator version 35 at 16 cells per metre.
+
+### Next tree actions and acceptance
+
+1. **Build sparse, bounded authoring export.** Classify empty space and uniform
+   wood interiors hierarchically, then emit stable pages or regions with
+   explicit scratch-memory, output and job budgets. A nominal 90 × 18 × 18 m
+   box contains 29.16 billion centimetre cells, so do not allocate a dense
+   full-tree box. Define material mapping and cache identity from the recipe,
+   graph version 1, voxelizer version 2, lattice transform and material table.
+   Compare paged results with the existing sampler across region seams and
+   retain explicit incomplete states when a budget is exhausted.
+2. **Improve species architecture against references.** Compare constrained
+   oak crown growth with the current scaffold, improve old-redwood replacement
+   axes and reiteration, and review fixed-seed leafless and foliated silhouettes.
+   Keep light/collision effects and physical thickness changes explicit. Change
+   the graph version only when its geometry contract changes intentionally.
+3. **Integrate when the centimetre backend is ready.** Coordinate with the
+   active runtime branch, resolve semantic classes through its registry, express
+   foliage support reach in physical units, and test cross-region edits,
+   support and root connectivity under the target runtime rules. Begin with
+   bounded regions and measured upload/refusal behaviour. Full redwoods need
+   paging beyond the current preview window and separate renderer acceptance.
+
+The R01 section below is historical. Its thin-wood action is completed by R02;
+the ordered R02 actions above are the current tree continuation plan.
+
+## Historical standalone tree generator R01 · 14 December 2026
 
 Branch: `research/procedural-trees`, continuing the research publication at
 `a331d39ce7859897d9d6dcd41f542140a5cfcfb2`. The branch retains its engine base
