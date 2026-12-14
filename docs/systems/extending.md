@@ -2969,6 +2969,15 @@ both before using a result for an authoritative action; material presence
 does not define solidity or opacity. Read [the API and numerical
 contract](../1cm-ray-traversal.md) before adapting metre-based inputs.
 
+To generate a complete experimental region, supply
+`TreeWorld::generate_region` with the expected revision, region key,
+`REGION_GENERATION_WORK` and a callback from region-local leaf minima
+in centimetres to 512 x-fastest material IDs. Derive materials from the
+seed and coordinates so independently generated parts agree. Keep the
+callback free of external writes because admission can fail after a
+prefix. See [Tree64](../1cm-tree.md#whole-region-generation) and the
+[B05 example](../1cm-b05.md).
+
 `TreeSnapshot::export` and `lithium_render::cm_gpu::{PackedSnapshot,
 SnapshotGpu}` let an experimental consumer choose explicit export budgets,
 an integer region window, a caller-owned device and per-query work limits.

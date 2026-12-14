@@ -1,6 +1,6 @@
 //! Strict adapter selection for software-only captures and GPU tests.
 
-use crate::cm_preview::Result;
+pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Require a Vulkan CPU adapter and enable the supported subset of the
 /// caller's optional shader features.

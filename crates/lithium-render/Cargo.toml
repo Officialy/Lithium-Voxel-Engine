@@ -57,3 +57,7 @@ winit.workspace = true
 [[example]]
 name = "cm_viewer"
 test = true
+
+[[example]]
+name = "cm_b05"
+test = true

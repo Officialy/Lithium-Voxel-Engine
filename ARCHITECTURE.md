@@ -148,7 +148,11 @@ revision-checked atomic edits/fills and bounded exact non-air counts.
 Missing regions are unknown. Branch mask bits denote exceptions from a
 default uniform material, not necessarily occupied children. Live leaf and
 branch admission budgets include retained snapshots but do not bound the
-entire process heap.
+entire process heap. `TreeWorld::generate_region` stages one full root
+from a deterministic sequence of 8³ leaf inputs under those same budgets.
+The [B05 correctness fixture](docs/1cm-b05.md) uses it to check a full
+checkerboard upload and four bounded random-material uploads against
+complete CPU regions, including refusal of an oversized storage binding.
 
 `TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
 and a half-open displacement segment. Exact dyadic comparisons determine

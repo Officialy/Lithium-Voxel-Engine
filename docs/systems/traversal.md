@@ -33,6 +33,10 @@ include the identical reconstructed CPU ray and rounding differences.
 Neither strict GPU adapter silently rounds. Two-word integer products
 preserve exact crossing order without optional 64-bit shader features.
 See [the camera and Q12 contract](../1cm-perspective.md).
+The [B05 correctness check](../1cm-b05.md) uses this same tracer with
+integer packets and a complete CPU reference. Each random-material
+upload covers one 128 cm layer. Every segment must stay in that layer,
+including its path through known air on the exterior side.
 
 Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
 child references, leaves and canonical payload bytes. Each synchronous

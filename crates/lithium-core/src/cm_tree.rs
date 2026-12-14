@@ -13,6 +13,9 @@ mod export;
 pub use export::{
     ExportBranch, ExportError, ExportLimits, ExportRef, ExportWindow, SnapshotExport,
 };
+#[path = "cm_tree/generate.rs"]
+mod generate;
+pub use generate::REGION_GENERATION_WORK;
 
 use crate::centimetres::{RegionKey, RegionLocal, WorldVoxel};
 use crate::cm_leaf::{CompressedLeaf, DenseLeaf};
@@ -93,7 +96,7 @@ pub enum TreeError {
     RegionBudget,
     /// Input edit count exceeds the configured transaction limit.
     EditBudget,
-    /// Caller-supplied hierarchical fill work allowance was exhausted.
+    /// Caller-supplied fill or generation work allowance was exhausted.
     WorkBudget,
     /// Leaf payload/index admission failure.
     Leaf(StoreError),

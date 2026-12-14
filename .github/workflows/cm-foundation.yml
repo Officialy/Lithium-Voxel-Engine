@@ -92,6 +92,8 @@ jobs:
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer unlit_viewer -- --ignored --nocapture --test-threads=1
           # Run the named adapter check's fixture under the CPU-only ICD.
           cargo test --locked -p lithium-render --example cm_hardware_check native_fixture_on_software_vulkan -- --ignored --nocapture --test-threads=1
+          # Full B05 CPU references, checked storage refusal and slab parity.
+          cargo run --locked -p lithium-render --example cm_b05
           # Reused trace -> GPU image -> GPU composition, with every final
           # hit/color/status checked. Keep both previous capture regressions.
           cargo run --locked -p lithium-render --example cm_frame_preview -- "${RUNNER_TEMP}/cm-frame.png" 2>&1 | tee "${RUNNER_TEMP}/cm-frame.log"

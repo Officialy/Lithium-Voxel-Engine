@@ -230,6 +230,7 @@ in [the CPU review checkpoint](1cm-review-checkpoint.md) and
 | `cm_leaf.rs` | Canonical lossless 8³ material codecs | `CompressedLeaf`, `LeafCodec`, `DenseLeaf` |
 | `cm_store.rs` | Registry-scoped immutable interning and logical admission limits | `LeafStore`, `LeafHandle`, `RegistryKey`, `StoreStats` |
 | `cm_tree.rs`, `cm_tree/fill_tests.rs` | Snapshot Tree64, atomic cell/box edits, non-air counts; mixed fill/edit/snapshot differential tests | `TreeWorld`, `TreeSnapshot`, `CellBox`, `Query`, private `ray_block` |
+| `cm_tree/generate.rs` | Revision-checked bulk generation from region-local 8³ leaves, rollback and reuse | `TreeWorld::generate_region`, `REGION_GENERATION_WORK` |
 | `cm_tree/export.rs`, `cm_tree/export_tests.rs` | Deterministic bounded owned export, unknown/default preservation and pinned metadata | `ExportWindow`, `ExportLimits`, `SnapshotExport`, `ExportRef`, `ExportBranch`, `TreeSnapshot::export` |
 | `cm_ray.rs`, `cm_ray/numeric.rs` | Half-open CPU segment traversal, hierarchical air skips and bounded exact dyadic event comparisons | `RayOrigin`, `ExactRay`, `RayHit`, `EntryFaces`, `TreeSnapshot::raycast` |
 | `cm_ray/tests.rs`, `cm_ray/differential_tests.rs` | Edge cases and independent dense integer-rational reference traversal | 4,096 seeded and 2,736 boundary/tie segments |
@@ -615,6 +616,7 @@ module converts hit records into GPU color/status textures. See
 | `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
 | `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
 | `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
+| `examples/cm_b05/`, `examples/support/cm_compare.rs` | [B05](1cm-b05.md) full references, bounded uploads, storage refusals, exact Q12 parity shared with camera checks | `Scene`, `rays::packets`, `cm_compare::compare` |
 | `examples/cm_hardware_check.rs` | Opt-in native Q12 and material parity on one named discrete Vulkan adapter | Exclusive access and `SHADER_INT64`, separate isolated CPU Vulkan fixture test |
 | `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
 | `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
