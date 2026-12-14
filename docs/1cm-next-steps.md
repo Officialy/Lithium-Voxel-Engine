@@ -5,7 +5,61 @@ chat response should state the next concrete steps and point to this page.
 Record completed work and its evidence before listing the next task, so a
 later session can continue from the actual implementation boundary.
 
-## Current workstream checkpoint: R06 coupled storm integration
+## Current workstream checkpoint: R07 synchronized storm viewer
+
+Development on 14 December 2026 is published on `feat/atmosphere-lightning` at
+[`2345322`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2345322e7655ed3d551657ead052d540e475e6f6).
+Its tree is `91c6cda306ae3e328988c9cda10a9b66db0fabf7`, exactly matching the
+locally checked implementation. The [R07 contract](atmosphere/storm-viewer-r07.md)
+and [atmosphere handoff](atmosphere-next-steps.md) own the behavior, resource
+bounds, evidence and ordered next actions. The incorporated centimetre
+foundation and its historical evidence remain preserved.
+
+Completed: an opt-in windowed storm example and sequential capture through one
+accepted camera/snapshot owner, direct lightning presentation, a shared rendered
+sample clock, bounded prepared exposure, actual Kira playback, replay/retirement
+and explicit material-path muting/restoration. Rejected camera or resize
+proposals cannot move only the acoustic listener. Pending range corrections
+accumulate while the accepted image continues receiving exposure updates.
+
+The complete local gate passed: 1,949 workspace tests, zero failures and 100
+ignored; formatting, strict all-target Clippy and default-pack load passed.
+The R07 example contributes 32 CPU tests, with its separate software-Vulkan
+owner regression also passing. The full release build and final 14-second
+capture passed: 840 video frames, 672,000 audio frames, 460,800 exact ray/point
+comparisons, identical replay flashes and nonzero 24,000-frame PCM prefixes,
+unavailable-path silence, and two fully retired events. Final RGBA, WAV,
+timeline and graph hashes match the preceding checked capture exactly.
+
+The first [hosted R07 run](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49225364790)
+passed its standalone job but failed a newer Clippy lint in an existing thunder
+test. The test-only
+[`9c34e13` followup](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9c34e139dff37f3292b4cddb94e2063e628c0d24)
+passed 16 focused tests and strict local Clippy; its
+[new hosted run](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49226057489)
+is running as of 06:25:59 UTC on 14 December 2026: standalone passed and integrated
+CPU checks are in progress. Runtime code is unchanged. Inspect this hosted run
+before resuming implementation and resolve any concrete failure; its GPU/audio/
+Metal stages were still pending when this checkpoint was recorded.
+Local software Vulkan used llvmpipe, LLVM 19.1.7, Mesa 25.0.7-2+deb13u1.
+No native window interaction, hardware audio, physical audio/display
+synchronization, RTX performance or Apple runtime is established by those
+checks. The ordinary application still uses its legacy density. This slice
+adds neither voxel-constrained growth nor cloud scattering; surface flash
+remains an unshadowed approximation. B source synthesis remains unchanged.
+
+Next: add bounded candidate-segment voxel constraints and a reachable electrical
+target fixture, then improve physical channel direction and attachment;
+add conservative segment culling and asynchronous acoustic queries; integrate
+cloud emission and occluded light; evaluate GPU field work and hardware ray
+queries against CPU/software references; then finish target acceptance and
+authoritative weather-event persistence. The atmosphere handoff records the
+acceptance boundaries and order in detail.
+
+This closeout changes only the two handoffs. The R06 and older sections below
+are historical records; their pending-viewer plans are superseded by R07.
+
+## R06 historical workstream checkpoint: coupled storm integration
 
 Development on 14 December 2026 is published on
 `feat/atmosphere-lightning` at `379cf432538ac5f9f067411ab2a97add265a64b1`,
@@ -213,7 +267,7 @@ also needs declared material/registry and unavailable-data mappings.
 
 Metre-camera adaptation, jitter, wider windows, streaming and target-device
 performance each need their own contract or measurement. They are not
-implied by the diagnostic image or the planned viewer. The
+implied by the diagnostic image or bounded laboratory viewers. The
 [frame source audit](1cm-frame-next-slice.md) records the concrete legacy
 consumer differences.
 

@@ -1,6 +1,167 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint: R06 engine ownership, propagation and GPU exposure
+## Current checkpoint: R07 synchronized storm viewer
+
+| Item | State |
+|---|---|
+| Branch | `feat/atmosphere-lightning` |
+| Implementation | [`2345322`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2345322e7655ed3d551657ead052d540e475e6f6) |
+| Test-only compatibility followup | [`9c34e13`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9c34e139dff37f3292b4cddb94e2063e628c0d24) |
+| Prior published checkpoint | `c4d578c78b3e0b3aadbc5bae83ec3a579df175cc` |
+| Checked source tree | `91c6cda306ae3e328988c9cda10a9b66db0fabf7` |
+| Session | 14 December 2026 |
+| Publication | Published to the existing feature branch under the continuing authorization |
+| Contract | [R07 storm viewer](atmosphere/storm-viewer-r07.md) and [numerical approximation](systems/atmosphere-math.md#r07-cumulative-exposure-approximation) |
+| Source direction | Preserve the user-selected B source; no new listening verdict |
+
+### Delivered behavior
+
+`cm_storm_viewer` presents lightning and drives the actual Kira thunder voice
+through one accepted runtime owner. One physical graph, pulse pair, exact Q12
+camera, immutable centimetre snapshot and scheduled device-frame origin feed
+both media. The window path opens hardware audio explicitly; `--silent` uses
+a stepped inspection clock. Sequential capture exercises that same owner with
+device-free Kira.
+
+Complete visual proposals are validated before submission. Camera changes reuse
+the pass; resize and snapshot changes stage replacements. Direct color
+presentation preserves emission over known air. Rejected proposals retain the
+accepted geometry and listener. Resize recovery preserves cumulative range
+corrections, suppresses identical failures and advances accepted exposure so a
+failed resize cannot freeze a flash.
+
+Background preparation builds a cumulative exposure table on a 100 microsecond
+grid. Runtime uses bounded interpolation without pulse quadrature or allocation.
+Complete-bin energy is retained within numerical rounding; energy may be
+redistributed within a bin. Exposure intervals follow the voice's rendered
+sample counter and commit after image submission. Hidden and long-stalled views
+discard stale intervals explicitly. This does not measure DAC/display timing.
+
+Audio keeps the B waveform and source identity. Material queries use accepted
+geometry and complete endpoint/snapshot/registry/profile cache identity under
+fixed work allowances. Unknown paths receive zero-pressure targets. Initially
+unknown components start muted and can resume at their current cursor; later
+targets ramp over 50 ms. Replays receive new IDs only after prior ownership is
+reclaimed. Device rate/epoch changes require restarting this example.
+
+### Actual R07 verification
+
+| Gate | Result |
+|---|---|
+| Complete `scripts/check.sh` | Passed: formatting, strict all-target Clippy, workspace tests and default-pack load |
+| Workspace tests | 1,949 passed, 0 failed, 100 ignored |
+| R07 example CPU suite | 32 passed, 0 failed, 1 GPU test ignored; included in workspace total |
+| Explicit R07 software-Vulkan owner regression | Passed: 1 test, direct presentation, reuse, snapshot identity and rollback |
+| Full `cargo build --release --locked` | Passed |
+| Final release sequential capture and independent checker | Passed; RGBA, WAV, timeline and graph hashes unchanged from the preceding checked capture |
+| Added documentation links and whitespace | Passed |
+| Compatibility followup | Passed: 11 thunder-voice tests, 5 reference-capture tests and strict workspace all-target Clippy; runtime code unchanged |
+| Hosted CI | Running at 06:25:59 UTC on 14 December 2026: [followup workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49226057489); standalone passed, integrated CPU checks running; first run failed the newer Clippy rule described below |
+
+The 14-second seed-7 capture has 840 video frames and 672,000 stereo sample
+frames at 48 kHz. Six images supply 460,800 exact CPU/GPU ray-and-point
+comparisons. Primary and restrike images match their replay images byte for
+byte. The first 24,000 event-relative PCM frames also match and contain nonzero
+audio. The checker verifies causal onset, finite pulse support, unavailable-path
+silence, complete tails and two naturally retired events. Voice accounting
+returns to its 1,750,808-byte baseline with zero event reservations.
+
+The sequence moves the camera at 1–2.5 s, enables a wall at 2.5–5 s, makes
+geometry unavailable at 3–3.5 s, restores the initial camera/scene at 5 s and
+requests replay at 7 s. Each step renders PCM first, accepts its visual interval,
+then publishes acoustic targets for later blocks. The 20 Hz path cadence and
+50 ms ramp are explicit; camera/material switching is not sample-exact.
+
+The fixture retains 191 physical edges, 54 branch points, 764 visual segments
+and 24 acoustic components. The exposure table uses 918,384 bytes. Maximum image
+size is 320×240, with at most 64 Mi pixel/segment visits admitted. The unchanged
+linear shader still scans 58,675,200 pairs for a nonzero full-size exposure.
+The accepted/staging camera vectors reserve 7,372,800 logical bytes. The fixed
+acoustic cache retains 11,808 bytes; this capture records 35 path updates, 840
+queries, 420 cache hits and 123,398 charged probes.
+
+Local execution used Rust 1.95.0 and software Vulkan llvmpipe, LLVM 19.1.7,
+Mesa 25.0.7-2+deb13u1. The ignored hardware/benchmark tests remain excluded from
+the ordinary workspace gate. No native window interaction, physical audio
+device, DAC/display latency, RTX performance or Apple runtime was tested.
+The fixed sample clock and blocking capture readback are correctness evidence,
+not a real-time performance measurement. No WGSL changed in R07; earlier Metal
+translation evidence belongs to R06 until the hosted followup check completes.
+
+The prior R06 hosted run reached a Rust 1.100.1 Clippy diagnostic for stereo
+`chunks_exact(2)` inspection. R07 uses `as_chunks::<2>()` in that capture path.
+The first R07 run exposed the same lint in an existing thunder test; the published test-only
+followup updates that loop and two PCM24 inspection loops. Runtime sound and
+rendering remain unchanged. Hosted results are recorded separately from local
+validation.
+
+### Remaining boundary and ordered next actions
+
+On resumption, inspect that hosted run first and resolve any concrete failure.
+Local gates above have completed; the hosted GPU/audio/Metal stages were still
+pending when this checkpoint was recorded.
+
+The main application retains its legacy voxel density. The storm viewer is a
+finite centimetre integration laboratory. Physical growth still has visible
+six-neighbour directional bias and no validated terrain/conductor attachment;
+surface flash is unshadowed. Cloud-volume emission and actual RTX ray queries
+remain unimplemented. B's native source remains 22.05 kHz/PCM16-equivalent;
+48 kHz/PCM24 export does not create new source detail.
+
+1. **Constrain physical candidates before changing their directions.** Add
+   bounded snapshot/profile-bound checks for each proposed channel segment and
+   a deliberately reachable grounded-target fixture. Preserve the six-neighbour
+   field/current oracle first, with an unrestricted adapter reproducing the
+   existing graph. Unknown geometry, unbound electrical materials and exhausted
+   work remain explicit outcomes. Follow with orientation-bias fixtures and a
+   separately validated richer candidate scheme; visual refinement stays out
+   of electrical and acoustic authority.
+2. **Reduce runtime work.** Add conservative tiled or hierarchical segment
+   culling against unchanged composite/hit/status references. Move material-path
+   queries to a bounded asynchronous lane with snapshot/pose generations so
+   stale results cannot replace current targets.
+3. **Integrate cloud emission and occluded light.** Inject pulse-driven channel
+   emission into a cloud volume and replace the unshadowed surface proxy with
+   bounded visibility queries. Give transport/scattering tiers explicit work
+   and quality limits.
+4. **Prototype GPU electrical work and hardware ray queries separately.**
+   Compare residuals, charge constraints and growth outcomes with the CPU
+   reference. Measure acceleration-structure build/update cost and feature-gated
+   ray-query lighting on supported hardware, retaining the software fallback.
+5. **Complete target acceptance and weather orchestration.** Exercise the native
+   window, audio output, DPI/minimize/recovery and actual timing; collect listening
+   feedback. Add stable persisted/replicated event identities and configurable
+   storm scheduling after those contracts are established.
+
+The immediate attachment fixture needs a deliberate geometry change.
+`DipoleConfig::centimetre` places its 19-sample vertical field at 50–612.5 cm,
+with 31.25 cm spacing, whereas the R07 floor occupies 0–12 cm. Existing lattice
+targets cannot reach that floor. The roof occupies 208–220 cm between field
+samples at 206.25 and 237.5 cm, so checking only candidate endpoints would miss
+a crossing. Use segment-level centimetre queries and an explicitly bound
+electrical material profile; the acoustic transmission table is not an
+electrical conductor model. A later 26-neighbour mode must normalize drive by
+physical edge length and define diagonal contact and new candidate/work bounds.
+Off-grid growth requires a separate field/graph coupling contract.
+
+The attachment slice must validate candidates before random selection or graph
+mutation. An unavailable candidate cannot silently vanish from the probability
+distribution. Retain exact contact cell/face/position separately from its field
+cell; an approximate `RayHit::t_m` is not authoritative impact geometry. Require
+a converged final field covering the complete attached graph before publishing
+a return pulse. `GrowthStop::Attached` alone does not certify that solve. Route
+the same pulse's root from the attachment node into both light and audio; the
+current laboratory helper starts at `NodeId(0)`. An all-clear adapter must retain
+the existing RNG order, graph/times, solver results and mapped source inputs.
+Admit geometry queries and their cache separately; six directions at 192
+accepted parent nodes bound directed candidate-edge entries to 1,152.
+
+Generated media and evidence stay outside Git. This documentation closeout
+changes only the two handoffs; executable source is the implementation above.
+The following R06 and older sections retain historical evidence and superseded
+plans. The R06 merge preserves the incorporated centimetre foundation history.
+
+## R06 historical checkpoint: engine ownership, propagation and GPU exposure
 
 | Item | State |
 |---|---|
