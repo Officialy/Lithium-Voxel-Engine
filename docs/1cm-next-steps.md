@@ -7,6 +7,12 @@ Branch: `research/procedural-trees`, based on
 `hard-fork/1cm-foundation`. The source revision below remains the engine
 checkpoint; this research branch does not advance its implementation gates.
 
+Published research commit: `d8bdecccc5682bdb876de815791eeeab8add8370`,
+tree `7005e5c025309398c53aefd48ca8a9dc9ae5f155`. The remote branch was
+verified at that commit with byte-identical files to the checked local tree.
+This publication record is a later documentation-only follow-up. No merge or
+force-push was performed.
+
 The [procedural tree research](research/procedural-trees.md) compares
 architectural rules, space colonization, self-organizing growth and reference
 fitting. It proposes explicit English-oak and coast-redwood profiles, six
