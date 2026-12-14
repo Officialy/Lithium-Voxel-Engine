@@ -1,32 +1,45 @@
 # Centimetre development — next steps and session handoff
 
-## Current checkpoint · 13 December 2026
+## Current checkpoint · 14 December 2026
 
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Pushed implementation | [779d95891b7eeff3e87e64a532318080b0cdef77](https://github.com/Officialy/Lithium-Voxel-Engine/commit/779d95891b7eeff3e87e64a532318080b0cdef77), tree `9d699f458365a19ee0e4f1c65e41e8bb015b3b05` |
+| Pushed implementation | [bc6484e91e42affb014bd30774aae85882ab657d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/bc6484e91e42affb014bd30774aae85882ab657d), tree `7ebb1be80fea523fe5b7aabda1beaf71ab9483d6` |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
-| Evidence | [Lighting and recovery](1cm-lighting-checkpoint.md), [hosted run 49178396978](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49178396978) and [unlit baseline](1cm-unlit-viewer-checkpoint.md) |
-| Workspace | Documentation follow-up only. The handoff, both checkpoints and the range-control clarification are separate from the tested implementation. Generated captures and logs remain ignored. No independent VoxelFluids changes |
+| Evidence | [B05 execution](1cm-b05-checkpoint.md), [hosted run 49186462241](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49186462241) and [previous viewer checkpoint](1cm-lighting-checkpoint.md) |
+| Workspace | The handoff and execution record are a documentation-only follow-up. No other checkout changes remain. Build products and captures stay out of Git. VoxelFluids is untouched |
 
 ## What works
 
-The [viewer](1cm-viewer.md) starts in diagnostic mode. Press **V** for
-registry-checked materials, **L** to switch directional light on or off
-and **P** to switch the palette. V remembers the lighting selection.
-A lighting change draws from the retained material color and status.
-The six directional gains use the actual signed entry faces. Initial
-and tied hits keep their unlit colors. Pending, exhausted and invalid
-results keep their diagnostic patterns. No extra image is allocated.
+The [B05 fixture](1cm-b05.md) materializes a complete 5.12 m
+checkerboard and seeded random-material region in turn. The new
+[Tree64 generator](1cm-tree.md#whole-region-generation) stages one
+8³ leaf at a time under the existing live resource budgets. It publishes
+a single revision only after success.
 
-Rejected resizes preserve the last accepted image. Repeated **[** presses
-can reduce the attempted range across several redraws. A rejected
-increase rolls back to the accepted range. An expose preserves retry
-state and restoring the original size clears it. The named Vulkan checker
-now validates two material tables as well as the exact Q12 geometry.
+A full checkerboard fits the default storage binding. The 138,495,320-byte
+random pack must fail that check and preserve the previous GPU results.
+Four independent 128 cm Z layers cover the random queries. All rays
+stay in their layer and use the complete CPU scene as their reference.
+The 10,240 results include exact hits, misses, signed entry faces,
+rational times and minimum probe allowances. Timings, general cross-layer
+rays and full Raw8 residency are outside this fixture.
 
 ## Reproduce
+
+Use an isolated Vulkan CPU driver for B05. Set `VK_DRIVER_FILES` and
+`VK_ICD_FILENAMES` for this shell only to the CPU driver's JSON path.
+
+```powershell
+$env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
+cargo test --locked -p lithium-render --example cm_b05
+cargo run --locked --release -p lithium-render --example cm_b05
+```
+
+The [viewer](1cm-viewer.md) still starts with the diagnostic frame and
+bars. V selects registry-checked materials, L toggles directional light
+and P switches palettes. Use a fresh shell with no driver overrides.
 
 Use a process-local Cargo output directory. Launch from the repository
 root with exclusive graphics access.
@@ -49,38 +62,33 @@ $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
 cargo run --locked --release -p lithium-render --example cm_hardware_check -- "NVIDIA GeForce RTX 3070 Ti"
 ```
 
-## Actual verification on `779d958`
+## Actual verification on `bc6484e`
 
-- The Windows release workspace and six centimetre examples built.
-  Git Bash `scripts/check.sh` on the verified LF archive passed
-  formatting, all-target Clippy, 1,735 Windows workspace tests with
-  0 failed and 98 ignored, and the separate default-pack check.
-- `cargo test --locked -p lithium-render --example cm_viewer` passed
-  18 host tests. The `--lib cm_gpu::` filter passed 36. The standalone
-  foundation executable built by `rustc --edition=2024 --test
-  scripts/cm_foundation.rs` passed 61. `python scripts/metal_check.py`
-  passed 59 translation and pattern checks.
-- SwiftShader on Windows used the compatibility arithmetic. The ignored
-  example and `cm_gpu::gpu_tests` runs with `--test-threads=1` passed
-  six viewer and 14 query suites. Four preview hashes matched their
-  previous values. The discrete CLI rejected the CPU-only loader.
-- The native CPU Vulkan fixture passed in WSL with 4,941 exact queries
-  and points, 5,256 wide component products and 9,882 color/status pairs.
-- Both hosted jobs passed on `779d958`. Linux recorded 1,737 passed,
-  0 failed and 98 ignored. The 61 standalone tests, pack check, 59 Metal
-  checks, 14 baseline query suites, six viewer suites, seven required
-  native Int64 cases and four capture hashes passed.
-- The WSL release viewer passed the isolated X11 window check
-  with 42 captures and native shader Int64 on CPU Vulkan.
-- The separate release `measure_serial_camera_updates` diagnostic sample
-  on WSL llvmpipe recorded 35.46 ms mean and 41.15 ms p99 under host
-  load. No physical-device or directional-mode timing is inferred.
-- The guarded RTX 3070 Ti check recorded 205 samples without exclusive
-  access. Separate checks also showed concurrent 3D and video workloads.
-  Hardware execution is pending. No competing process was stopped.
+- Windows `cargo build --locked --release` and the release viewer,
+  hardware checker and B05 example built. Git Bash `scripts/check.sh`
+  passed on the byte-verified LF archive, including formatting,
+  all-target Clippy, 1,743 Windows tests, 0 failed, 98 ignored and
+  the extra default-pack check. All 64 standalone foundation tests and
+  59 Metal translation and pattern checks passed.
+- `cargo test --locked -p lithium-render --example cm_b05` passed five
+  host tests after refreshing stale core dev artifacts. The release
+  B05 run passed on both Windows SwiftShader and WSL llvmpipe. The
+  same 10,240 exact results and checksums passed on hosted llvmpipe.
+- Windows CPU Vulkan passed 14 query and six viewer suites and
+  reproduced all four preview hashes. Native Int64 ran separately on
+  WSL llvmpipe through `native_fixture_on_software_vulkan`, verifying
+  4,941 results and points, 5,256 wide products and 9,882 color/status
+  pairs. The named CLI rejected the CPU-only Windows loader.
+- The hosted standalone and integrated jobs passed on the exact source,
+  including 1,745 Linux workspace tests, 0 failed, 98 ignored, seven
+  required native Int64 cases and 59 Metal checks.
+- Two checks of the RTX 3070 Ti recorded 240 and 60 samples with
+  concurrent 3D and video workloads. No exclusive interval was found.
+  Physical dispatch and native Windows interactions remain pending.
+  No competing process was stopped.
 
-See the [execution checkpoint](1cm-lighting-checkpoint.md) for commands,
-exact job links, capture hashes and environment limits.
+The [execution checkpoint](1cm-b05-checkpoint.md) records the commands,
+software adapters, counts, capture hashes and job links.
 
 ## Next actions and acceptance
 
@@ -96,12 +104,17 @@ exact job links, capture hashes and environment limits.
    shaded images from the same pose. Require stable silhouettes and
    unchanged unresolved overlays. A light-only draw must reuse the
    retained image. Record the surface format and scale factors.
-3. **Prepare the [R4 benchmark fixtures](project-bible/validation/15-benchmark.md).**
-   Start with B05, which fits one 5.12 m region. Require deterministic
-   checkerboard and random-material queries, CPU parity, bounded
-   admission and explicit memory accounting. Keep B01 and B03 open
-   until their larger scenes can be represented faithfully. Record
-   correctness captures separately from release timings.
+3. **Extend the B05 checks to a full random binding on capable devices.**
+   Query adapter limits before requesting exactly the larger size for
+   an opt-in run. Keep the default 128 MiB rejection and layer checks.
+   Require identical results for all 5,120 existing random packets
+   against the complete CPU scene, then add rays that actually cross
+   the Z layer seams. Report unsupported adapters explicitly.
+4. **Measure separately under the [R4 protocol](project-bible/validation/15-benchmark.md).**
+   Record adapter, limits, exact seed, peak memory, allocation lifetime,
+   cold and warm phases, and raw timings. Keep correctness readbacks
+   outside the timing path. B01 and B03 remain open until larger
+   windows can represent their full extent.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.
