@@ -9,6 +9,15 @@ centimetre runtime's implementation gates. The
 [arbor guide](arbor-generator.md) contains the reproducible commands, output
 format, dimensions, memory figures, hashes and algorithm limits.
 
+Published implementation:
+[`552da1586796b3904aa97ded41e99c7b369c2277`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/552da1586796b3904aa97ded41e99c7b369c2277),
+tree `9f0144a8b418ff7b962db27cee3e46a5be93290d`. The preparatory Clippy changes
+are isolated in
+[`a210bdd30142f7176c9572fcfc1b9295bba70e16`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/a210bdd30142f7176c9572fcfc1b9295bba70e16).
+The fetched remote implementation tree matched the checked local tree exactly.
+This publication record is a documentation-only follow-up to that tested
+implementation. No merge or force-push was performed.
+
 ### Completed tree work
 
 - Added `lithium_gen::arbor`: explicit parent-attached branch and bud graphs,
