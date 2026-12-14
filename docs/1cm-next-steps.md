@@ -5,27 +5,28 @@
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Committed and pushed implementation | [d84490933d8c769e2234f2739dc90b28e2336851](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d84490933d8c769e2234f2739dc90b28e2336851), tree `47219ddeb42111fb77caef3b0440be8e739aa493` |
+| Committed and pushed implementation | [ecc632ac80e7cacee96fb63ba273899858a7800c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/ecc632ac80e7cacee96fb63ba273899858a7800c), tree `1b2d3f4d7f7c2b6d3e4cdb97c42eb136b4f12bac` |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
-| Evidence | [B05 release benchmark](1cm-b05-bench-checkpoint.md), [hosted workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49248913153), [earlier whole-region and Q12 checks](1cm-resident-checkpoint.md) |
+| Evidence | [B05 last-leaf comparison](1cm-leaf-cache-checkpoint.md), [hosted workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49258870582), [earlier whole-region and Q12 checks](1cm-resident-checkpoint.md) |
 | Workspace | The pushed documentation-only follow-up contains this handoff and execution checkpoint. No other changes remain. Logs, build products and raw samples stay outside Git. VoxelFluids is untouched |
 
 ## Completed work
 
-A [dedicated measurement path](1cm-b05-bench.md) now verifies a full
-CPU oracle and pinned checksum before timing each fixed scene. It
-retains four Q12 batches and their immutable uploads. The reporting
-script launches five fresh processes per scene with seeded pair order,
-300 warmup submissions and 1,800 measured submissions each. Hit
-captures, timing readbacks, report writes and per-frame packet
-uploads are outside the timed loop. It records host intervals, optional
-device intervals and setup costs separately.
+The first [Texel Atlas experiment](1cm-texel-atlas.md) now has an
+opt-in Q12 pipeline. It retains the previous mixed leaf only while
+the same ray remains inside its aligned 8³ cells. Every material
+still passes the decoder and consumes its full logical probe budget.
+Changing pipelines on the same upload retains the packet and hit
+buffers, bindings and receipt identity. The default stays at the root.
 
-The [B05 correctness fixture](1cm-b05.md) keeps its CPU-only adapter
-selection and storage-limit checks. The new hardware mode and the
-existing material check share a strict named discrete Vulkan selector
-requiring `SHADER_INT64`. No shader, material, geometry, viewer
-controls or runtime density changed.
+[B05](1cm-b05.md) adds long rays through a 64 cm band with one
+occupied cell per leaf. Both traversal modes must return identical
+records for each scene and when given one probe too few. A new
+[paired release protocol](1cm-b05-bench.md#compare-last-leaf-reuse)
+checks the complete CPU reference before timing each process.
+Reuse helped consistently on checkerboard and sparse rays. The
+random workload gave mixed results. The viewer and main application
+keep their previous behavior.
 
 ## Reproduce
 
@@ -35,7 +36,7 @@ With a process-local CPU driver selected as described in the
 ```powershell
 $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
 python -B scripts/test_cm_b05_bench.py
-python -B scripts/cm_b05_bench.py --software --out D:\Lithium-Build\b05-software
+python -B scripts/cm_b05_bench.py --software --compare-leaf --out D:\Lithium-Build\b05-leaf-software
 cargo run --locked --release -p lithium-render --example cm_b05 -- --full-if-supported
 ```
 
@@ -64,31 +65,39 @@ $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
 cargo run --locked --release -p lithium-render --example cm_hardware_check -- "NVIDIA GeForce RTX 3070 Ti"
 ```
 
-## Verification on `d844909`
+## Verification on `ecc632a`
 
-See the [execution checkpoint](1cm-b05-bench-checkpoint.md) for
-commands and detailed results.
+See the [execution checkpoint](1cm-leaf-cache-checkpoint.md) for
+commands, environment, exact results and timing distributions.
 
-- Windows `scripts/check.sh` passed on an LF archive verified against
-  the source tree, including formatting, Clippy, 1,750 workspace
-  tests passed, zero failed, 98 ignored and the default pack.
-  All eleven B05 tests and seven Python reporting tests passed.
-- Windows SwiftShader repeated 5,120 whole-region records and 1,152
-  seam hits. The new smoke runs passed with device timestamps on both
-  SwiftShader and Mesa llvmpipe. WSL also passed the release native
-  material fixture, including 4,941 results and 9,882 color/status
-  pairs. The initial WSL layer offset type error was corrected.
-- The WSL release protocol recorded 9,000 completed submissions per
-  scene on the native Int64 software device. Mean wall time and p99
-  were 11.764 and 17.465 ms for checkerboard, 7.022 and 11.932
-  ms for random layers. These are software timings on a shared host.
-- Both [hosted jobs](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49248913153) passed on the exact implementation.
-  Linux recorded 1,752 workspace passes, zero failures and
-  98 ignored. The workflow also checked both native benchmark
-  smoke scenes and required the explicit full-binding outcome.
-- All 48 RTX samples showed active encoding, with 28–79% total GPU
-  utilization. No physical GPU dispatch ran. Native Int64 with full
-  residency on the same adapter remains open.
+- Windows ran `cargo test --locked -p lithium-render --example cm_b05`
+  and `python -B scripts/test_cm_b05_bench.py` with 13 and 12 passes.
+  `python scripts/metal_check.py` passed all 62 checks, including both
+  arithmetic modes with the cache enabled.
+- `scripts/check.sh` passed 1,752 workspace tests with zero failures
+  and 98 ignored, plus fmt, all-target Clippy and the pack check.
+  A first run failed the session step timing assertion during a WSL
+  build. It passed five isolated reruns and the full repeat unchanged.
+- Windows SwiftShader passed all 14 explicit centimetre suites and
+  `cm_b05 --full`. Both traversal modes matched on 15,360 full and
+  15,360 reduced budgets, then 5,120 full-region records and 1,152
+  seam hits on a second device. SwiftShader used baseline arithmetic.
+- WSL Mesa enabled native Int64 and passed the same bounded B05
+  checks, three explicit Q12 suites and the registry-checked fixture
+  with 4,941 results and points and 9,882 color/status pairs. Its
+  binding limit of 134,217,728 bytes caused an explicit full-region skip.
+- Both [hosted jobs](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49258870582) passed on the implementation.
+  Linux recorded 1,754 workspace passes, zero failures and 98 ignored.
+  All six native smoke cases, four preview hashes and 62 Metal checks
+  passed.
+- On the clean WSL release build, all 54,000 samples were verified
+  from 30 CSVs. Last-leaf reuse reduced mean wall time by 15.19% for
+  checkerboard and 10.76% for sparse over five pairs each. The random
+  mean fell 2.47% overall but rose in three pairs. These are CPU
+  Vulkan results on a shared host.
+- The RTX 3070 Ti showed active video encoding in all 48 samples
+  and in later spot checks. No physical dispatch or interactive
+  Windows check ran. No other client was stopped.
 
 ## Next actions and acceptance
 
@@ -104,27 +113,31 @@ commands and detailed results.
    shaded images from the same pose. Require stable silhouettes and
    unchanged unresolved overlays. A light-only draw must reuse the
    retained image. Record the surface format and scale factors.
-3. **Establish physical B05 timing.** With sustained exclusive access
-   and an uncontended host, use `python -B scripts/cm_b05_bench.py
-   --hardware "NVIDIA GeForce RTX 3070 Ti" --out D:\Lithium-Build\b05-rtx`
-   on a clean revision. Record thermal and power conditions, driver,
-   clocks, settings and background workloads. Require two correct
-   checksums in every pair and 9,000 measurements per scene. Retain
-   all raw data and report mean and p99 wall and device intervals.
-4. **Evaluate one previous-leaf reference per ray.** Use the
-   [Texel Atlas findings](1cm-texel-atlas.md) to design a controlled
-   comparison with the baseline. Keep traversal semantics identical
-   on native and baseline arithmetic, including corrupt snapshots,
-   minimum probe counts, one-probe-short exhaustion and all 1,152
-   seam hits on capable adapters. Add a sparse long-ray workload and
-   measure cache overhead on the seeded dense scene. Use interleaved
-   variants with separate checksums and retain a change only with
-   demonstrated benefit.
-5. **Cover both full residency and native arithmetic together** on
+3. **Measure physical B05 traversal.** With sustained exclusive access
+   and an uncontended host, run the paired protocol on a clean revision.
+
+   ```powershell
+   $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
+   python -B scripts/cm_b05_bench.py --hardware "NVIDIA GeForce RTX 3070 Ti" --compare-leaf --out D:\Lithium-Build\b05-leaf-rtx
+   ```
+
+   Confirm three checksums in both modes, 15 valid pairs, 9,000
+   samples per scene and mode, mean and p99 for wall and device time.
+   Record driver, power, clocks and background workloads. Capture
+   registers, spills and active threads separately where available.
+   Keep root traversal as the default unless repeated hardware runs
+   show a gain across representative scenes with identical records.
+4. **Cover both full residency and native arithmetic together** on
    a CPU Vulkan adapter supporting both features when available. Check
    both device feature logs, all 5,120 original records and all 1,152
    seam hits. Keep B01 and B03 open until larger windows can represent
    those scenes faithfully.
+5. **If hardware remains busy, test deferred palette lookup** as a
+   viewer-only experiment. Preserve the raw material outputs. Require
+   exact presented pixels across unlit, lit and diagnostic views,
+   invalid IDs and both color transfers. Verify that a palette change
+   reuses geometry. Compare storage and frame cost at native size and
+   when upscaling before retaining an alternative path.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.
