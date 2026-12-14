@@ -97,14 +97,20 @@ bytes per pixel, traces one ray per pixel, converts the hits and presents
 one fullscreen triangle. Geometry edits skip packet generation, palette
 changes also skip tracing and idle views sleep. Selecting material output
 adds one point reconstruction per newly consumed trace and one material
-resolve per change of points or table. The diagnostic path skips both.
+resolve per change of points or raw table. The diagnostic path skips both.
+The [indexed viewer](../1cm-viewer.md#indexed-materials) resolves
+once per consumed trace. Changing only the palette queues a 1,024-byte
+write and reuses the existing index image. Presentation reads a
+palette word per valid hit at the physical output resolution.
+The [paired benchmark](../1cm-palette-bench.md) includes this draw.
 Switching directional lighting changes only the fullscreen draw. It
 requires a second material presentation pipeline and binding on first
 use. The fragment cost scales with physical surface area, bounded by
 16,777,216 pixels. It adds no per-pixel storage or compute dispatch.
 At capacity the host packet vector holds 8,294,400 logical bytes. GPU
 buffers, textures and palettes total 17,972,224 bytes initially and
-24,885,248 after first material use. The immutable upload, swapchain and
+24,885,248 after first raw material use, or 24,194,048 with indexed
+materials. The immutable upload, swapchain and
 queued resource lifetimes are additional.
 
 The prototype remains separate from the application's frame loop. No

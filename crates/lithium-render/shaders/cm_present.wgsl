@@ -1,6 +1,11 @@
 // Only the material fragment entries require the R32Uint status texture.
 @group(0) @binding(0) var image: texture_2d<f32>;
 @group(0) @binding(1) var statuses: texture_2d<u32>;
+// Indexed presentation replaces the color image with CmMaterialTable RGBA bytes.
+@group(0) @binding(2) var<storage, read> colors: array<u32, 256>;
+
+// Rust twin: DIAGNOSTIC_MALFORMED.
+const MALFORMED: u32 = 1u << 16u;
 
 // Shader-only vertex/fragment interface. No Rust buffer twin.
 struct VsOut {
@@ -15,22 +20,23 @@ fn vs_main(@builtin(vertex_index) i: u32) -> VsOut {
     return VsOut(vec4<f32>(p, 0.0, 1.0), vec2<f32>(p.x, -p.y) * 0.5 + 0.5);
 }
 
-fn nearest_pixel(uv: vec2<f32>) -> vec2<u32> {
-    let size = textureDimensions(image);
+fn nearest_pixel(uv: vec2<f32>, size: vec2<u32>) -> vec2<u32> {
     return min(vec2<u32>(uv * vec2<f32>(size)), size - vec2<u32>(1u));
+}
+
+fn valid_hit(flags: u32) -> bool {
+    return (flags & (255u | MALFORMED)) == 1u;
 }
 
 // Match cm_gpu::diagnostic_pixel at the source resolution. Each checker
 // alternates when the selected bit differs between the two coordinates.
-fn material_color(pixel: vec2<u32>, flags: u32) -> vec4<f32> {
+fn overlay(pixel: vec2<u32>, flags: u32) -> vec4<f32> {
     // Rust twins: DIAGNOSTIC_STATUS_MASK, DIAGNOSTIC_MALFORMED and CmStatus.
     let status = flags & 255u;
     let checker = pixel.x ^ pixel.y;
     var rgb: vec3<f32>;
-    if (flags & (1u << 16u)) != 0u || status > 5u {
+    if (flags & MALFORMED) != 0u || status > 5u {
         rgb = select(vec3<f32>(48, 0, 48), vec3<f32>(255, 0, 255), (checker & 1u) != 0u);
-    } else if status == 1u {
-        return textureLoad(image, pixel, 0);
     } else if status == 0u {
         rgb = vec3<f32>(16, 24, 32);
     } else if status == 2u {
@@ -43,6 +49,13 @@ fn material_color(pixel: vec2<u32>, flags: u32) -> vec4<f32> {
         rgb = select(vec3<f32>(8, 24, 64), vec3<f32>(32, 96, 255), (checker & 2u) != 0u);
     }
     return vec4<f32>(rgb / 255.0, 1.0);
+}
+
+fn material_color(pixel: vec2<u32>, flags: u32) -> vec4<f32> {
+    if valid_hit(flags) {
+        return textureLoad(image, pixel, 0);
+    }
+    return overlay(pixel, flags);
 }
 
 // sRGB attachments apply the forward transfer on store. Float surfaces
@@ -80,10 +93,7 @@ fn face_gain(flags: u32) -> f32 {
     }
 }
 
-fn shaded_color(pixel: vec2<u32>, linear_target: bool) -> vec4<f32> {
-    let flags = textureLoad(statuses, pixel, 0).x;
-    let source = material_color(pixel, flags);
-    let gain = face_gain(flags);
+fn shade(source: vec4<f32>, gain: f32, linear_target: bool) -> vec4<f32> {
     // Bypass both transfer functions on untouched display bytes.
     if !linear_target && gain == 1.0 {
         return source;
@@ -97,34 +107,66 @@ fn shaded_color(pixel: vec2<u32>, linear_target: bool) -> vec4<f32> {
     return vec4<f32>(select(hi, lo, rgb <= vec3<f32>(0.0031308)), source.a);
 }
 
+fn shaded_color(uv: vec2<f32>, linear_target: bool) -> vec4<f32> {
+    let pixel = nearest_pixel(uv, textureDimensions(image));
+    let flags = textureLoad(statuses, pixel, 0).x;
+    return shade(material_color(pixel, flags), face_gain(flags), linear_target);
+}
+
+fn indexed_color(uv: vec2<f32>, linear_target: bool) -> vec4<f32> {
+    let pixel = nearest_pixel(uv, textureDimensions(statuses));
+    let word = textureLoad(statuses, pixel, 0).x;
+    // cm_material.wgsl puts the material ID above all 17 status and face
+    // bits. Only the flags may participate in the single-face switch.
+    var flags = word & 0x1ffffu;
+    if valid_hit(flags) {
+        let id = word >> 17u;
+        if id > 0u && id <= 255u {
+            return shade(unpack4x8unorm(colors[id]), face_gain(flags), linear_target);
+        }
+        flags |= MALFORMED;
+    }
+    return shade(overlay(pixel, flags), 1.0, linear_target);
+}
+
+@fragment
+fn fs_indexed_display(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    return indexed_color(uv, false);
+}
+
+@fragment
+fn fs_indexed_linear(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    return indexed_color(uv, true);
+}
+
 @fragment
 fn fs_shaded_display(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return shaded_color(nearest_pixel(uv), false);
+    return shaded_color(uv, false);
 }
 
 @fragment
 fn fs_shaded_linear(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return shaded_color(nearest_pixel(uv), true);
+    return shaded_color(uv, true);
 }
 
 @fragment
 fn fs_display(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return textureLoad(image, nearest_pixel(uv), 0);
+    return textureLoad(image, nearest_pixel(uv, textureDimensions(image)), 0);
 }
 
 @fragment
 fn fs_linear(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    return linear_color(textureLoad(image, nearest_pixel(uv), 0));
+    return linear_color(textureLoad(image, nearest_pixel(uv, textureDimensions(image)), 0));
 }
 
 @fragment
 fn fs_material_display(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let pixel = nearest_pixel(uv);
+    let pixel = nearest_pixel(uv, textureDimensions(image));
     return material_color(pixel, textureLoad(statuses, pixel, 0).x);
 }
 
 @fragment
 fn fs_material_linear(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let pixel = nearest_pixel(uv);
+    let pixel = nearest_pixel(uv, textureDimensions(image));
     return linear_color(material_color(pixel, textureLoad(statuses, pixel, 0).x));
 }

@@ -42,6 +42,39 @@ table must match each replacement snapshot. For a simultaneous registry
 and table change use `CmMaterialPass::rebind_snapshot` or a new owner.
 A rejected table leaves the current output and trace usable.
 
+## Indexed presentation
+
+For a consumer that needs only presentation, `CmImageBatch` can
+produce a single `CmIndexedOutput` instead of the raw pair. The
+[viewer](1cm-viewer.md#indexed-materials) selects this with `--indexed`.
+The standalone `CmMaterialPass` and the material preview always keep
+their independent raw RGBA and status outputs.
+
+1. Call `prepare_indexed_material(device, queue, &table)` on first
+   use and table changes. A mismatched registry fails before any
+   palette write or change of output.
+2. After tracing, call `record_materials` as for raw images. Each
+   fresh trace reconstructs points and dispatches `cm_indexed_main`
+   over the active rectangle. Table changes alone queue one write
+   to the retained palette and leave the index texture unchanged.
+3. Read `indexed_material()` and bind `index_view()` as an unsigned
+   texture plus `palette_buffer()` as 256 read-only RGBA words.
+   Submit before the next table or packet update. Bindings survive
+   palette changes. Rebuild them after resizing or switching outputs.
+
+| R32Uint bits | Meaning |
+|---|---|
+| 0–16 | Original status, signed face, initial, tied and malformed flags |
+| 17–24 | ID 1–255 for a validated hit, zero otherwise |
+| 25–31 | Zero |
+
+Mask off the ID before applying lighting. Invalid and unavailable
+records use the same display overlays at the source pixel coordinate.
+When the output kind changes, a new surface pass needs reconstruction
+even if a previous output consumed the same trace. An unchanged batch
+and upload can reuse hits. Only one output is active at a time.
+The viewer holds its diagnostic targets independently.
+
 ## Registry and source identity
 
 Supply a complete `[[u8; 4]; 256]` table with the world's full 32-byte

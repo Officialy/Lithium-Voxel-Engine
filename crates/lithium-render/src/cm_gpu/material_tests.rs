@@ -142,14 +142,32 @@ fn material_shader_accepts_baseline_and_matches_storage_abis() {
     let source = material_shader_source();
     let module = naga::front::wgsl::parse_str(source)
         .unwrap_or_else(|error| panic!("{}", error.emit_to_string(source)));
-    naga::valid::Validator::new(
+    let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
         naga::valid::Capabilities::empty(),
     )
     .validate(&module)
     .unwrap();
-    assert_eq!(module.entry_points[0].name, "cm_material_main");
-    assert_eq!(module.entry_points[0].workgroup_size, [8, 8, 1]);
+    for (name, expected) in [
+        ("cm_material_main", &[0, 1, 2, 3, 4][..]),
+        ("cm_indexed_main", &[0, 1, 4][..]),
+    ] {
+        let index = module
+            .entry_points
+            .iter()
+            .position(|entry| entry.name == name)
+            .unwrap();
+        assert_eq!(module.entry_points[index].workgroup_size, [8, 8, 1]);
+        let entry = info.get_entry_point(index);
+        let mut used: Vec<_> = module
+            .global_variables
+            .iter()
+            .filter(|(handle, _)| !entry[*handle].is_empty())
+            .map(|(_, var)| var.binding.as_ref().unwrap().binding)
+            .collect();
+        used.sort_unstable();
+        assert_eq!(used, expected);
+    }
     for (name, bytes, expected) in [
         (
             "CmHit",

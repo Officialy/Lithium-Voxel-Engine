@@ -609,7 +609,8 @@ module converts hit records into GPU color/status textures. See
 | `src/cm_gpu/diagnostic.rs`, `diagnostic_map.rs` | Reusable RGBA8/status textures, immutable display palette and integer reference mapping | `CmDiagnostic`, `DiagnosticPalette`, `DiagnosticPixel`, `diagnostic_pixel`, `diagnostic_shader_source` |
 | `src/cm_gpu/surface.rs`, `surface_point.rs` | Paired Q12 trace and local point reconstruction, storage ABI and signed integer reference | `CmSurfacePass`, `CmSurfacePoint`, `CmSurfaceKind`, `surface_point`, `surface_shader_source` |
 | `src/cm_gpu/gpu_tests/surface.rs` | CPU Vulkan checks for positions, exact entry planes, status, upload identity and active range | Queued edit, growth, shrink and registry switch |
-| `src/cm_gpu/image_batch.rs` | Share one trace across diagnostic and optional unlit output, invalidate paired points on trace | `CmImageBatch`, `prepare_material`, `CmMaterialOutput` |
+| `src/cm_gpu/image_batch.rs` | Share one trace across diagnostics and one optional material output. Replace targets atomically on resize | `CmImageBatch`, `prepare_material`, `prepare_indexed_material` |
+| `src/cm_gpu/indexed.rs`, `gpu_tests/material/indexed.rs` | Packed status and checked ID, retained palette and synthetic malformed pairs | `CmIndexedOutput`, `MATERIAL_ID_SHIFT` |
 | `src/cm_gpu/material.rs`, `material_map.rs`, `material_tests.rs`, `gpu_tests/material.rs` | [Registry-bound unlit image](1cm-materials.md), host oracle, ABI and CPU Vulkan checks | `CmMaterialPass`, `CmMaterialTable`, `material_pixel`, `record_materials` |
 | `src/cm_gpu/tests.rs`, `q12_tests.rs`, `frame_tests.rs` | Adapter-free packing, rejection, diagnostic mapping and actual WGSL layout tests | Naga baseline validation; byte/status reference cases |
 | `src/cm_gpu/gpu_tests.rs` and children | Ignored actual compute execution and CPU parity | Explicit Vulkan fallback, CPU-device requirement |
@@ -623,7 +624,8 @@ module converts hit records into GPU color/status textures. See
 | `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
 | `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
 | `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `Recovery`, `Lighting`, `View::due`, `Scene::stage` |
-| `examples/cm_viewer/frame.rs`, `frame_tests.rs`, `unlit_tests.rs` | Upload, reuse, resize and submit one view per encoder | `SnapshotGpu::with_snapshot`, `Frame::submit`, GPU edit, rejection and resize checks |
+| `examples/cm_viewer/frame.rs`, `frame_tests.rs`, `unlit_tests.rs`, `indexed_tests.rs` | Upload, reuse, resize and submit one view per encoder | `Frame::indexed`, `Frame::submit`, GPU edit, rejection and resize checks |
+| `examples/cm_viewer/indexed_bench.rs` | [Paired offscreen viewer measurement](1cm-palette-bench.md) with independent targets and byte comparisons | `--bench-palette`, `completed`, `verify`, `report` |
 
 | File | Responsibility | Key items |
 |---|---|---|
@@ -944,7 +946,9 @@ flags through `cm_diagnostic_main`. Its source is exposed by
 `diagnostic_shader_source`; it imports neither world nor tracing code.
 `cm_present.wgsl` reads that color texture in diagnostic mode. The unlit
 and shaded entries read material color and status at the same nearest
-texel. Only the shaded entries apply the six signed-face gains.
+texel. The indexed entries read a single R32Uint texel and obtain
+valid hit colors from a storage palette. Both paths use the same
+signed-face gains when lighting is enabled.
 `cm_surface.wgsl` reads matched Q12 packets and hits and emits 32-byte
 point records through `cm_surface_main`. Its arithmetic comes from
 `cm_surface_int64.wgsl` on devices with `SHADER_INT64` enabled and
@@ -953,6 +957,8 @@ both surface variants and both trace modules and checks the standalone
 diagnostic, presentation and material modules. `cm_material.wgsl` reads
 the active hits, points and 256 RGBA words through `cm_material_main`.
 It writes an unlit RGBA8 image and R32Uint status/face flags.
+The alternate `cm_indexed_main` entry binds only hits, points and
+one R32Uint target. It encodes a validated material ID in bits 17–24.
 
 Shaders are assembled by `ShaderLoader::load` (`crates/lithium-render/src/shader.rs`).
 A line starting with `#include "file.wgsl"` is replaced by that file, recursively,

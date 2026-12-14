@@ -2,21 +2,29 @@
 
 use super::*;
 
-/// A single active image with an optional, reusable unlit material output.
+enum Output {
+    Raw(CmMaterialOutput),
+    Indexed(CmIndexedOutput),
+}
+
+/// A single active image with one optional, reusable material output.
 ///
 /// Creation reserves 96 bytes per slot for packets and hits. Trace methods
 /// never reconstruct points or resolve colors. A diagnostic consumer can
 /// bind [`Self::hits_buffer`] without paying for material storage or work.
 /// Call [`Self::prepare_material`] before the first material use and when
 /// changing the table, then call [`Self::record_materials`] to consume the
-/// latest trace. Do not write the exposed outputs externally.
+/// latest trace. For deferred color lookup, use
+/// [`Self::prepare_indexed_material`] instead. Selecting a different
+/// output replaces the previous targets. Reacquire downstream bindings.
+/// Do not write the exposed outputs externally.
 ///
 /// Submit the recorded encoder before reusing this owner. A trace and its
 /// consumers can share one encoder. Never discard an encoder and reuse its
 /// results. Use independent owners for concurrent views in one submission.
 pub struct CmImageBatch {
     trace: ImageTrace,
-    material: Option<CmMaterialOutput>,
+    material: Option<Output>,
 }
 
 impl CmImageBatch {
@@ -37,7 +45,12 @@ impl CmImageBatch {
     /// Preserve capacity on shrink. A changed shape needs a new full upload
     /// and downstream image bindings, even if the pixel count stays equal.
     pub fn resize(&mut self, device: &wgpu::Device, size: UVec2) -> Result<(), CmGpuError> {
-        self.trace.resize(device, size, self.material.as_mut())
+        self.trace
+            .resize(device, size, |batch| match &mut self.material {
+                Some(Output::Raw(output)) => output.resize(device, batch, size),
+                Some(Output::Indexed(output)) => output.resize(device, batch, size),
+                None => Ok(()),
+            })
     }
 
     /// Change geometry. The current table, if any, must match the upload.
@@ -49,7 +62,11 @@ impl CmImageBatch {
         snapshot: &SnapshotGpu,
     ) -> Result<(), CmGpuError> {
         if let Some(output) = &self.material {
-            output.table.check(snapshot.registry())?;
+            let table = match output {
+                Output::Raw(output) => &output.table,
+                Output::Indexed(output) => &output.table,
+            };
+            table.check(snapshot.registry())?;
         }
         self.trace.rebind(device, snapshot)
     }
@@ -64,23 +81,63 @@ impl CmImageBatch {
         table: &CmMaterialTable,
     ) -> Result<(), CmGpuError> {
         table.check(self.trace.batch.registry())?;
-        if let Some(output) = &mut self.material {
+        if let Some(Output::Raw(output)) = &mut self.material {
             return output.update_table(device, &self.trace.batch, table);
         }
         admit(&device.limits(), self.trace.size, self.trace.max_pixels)?;
-        self.material = Some(CmMaterialOutput::new(
+        self.material = Some(Output::Raw(CmMaterialOutput::new(
             device,
             &self.trace.batch,
             table,
             self.trace.size,
-        )?);
+        )?));
+        self.trace.needs_points = true;
         Ok(())
     }
 
-    /// Current material resources. Their contents are current in queue
+    /// Prepare a single R32Uint image and a registry-checked GPU palette.
+    /// This adds 32 bytes per reserved slot, four per pixel and 1,024
+    /// palette bytes. A table-only change queues a write into the retained
+    /// palette. Submit before reusing it for another appearance. No image
+    /// resolve is required until the geometry trace changes.
+    pub fn prepare_indexed_material(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        table: &CmMaterialTable,
+    ) -> Result<(), CmGpuError> {
+        table.check(self.trace.batch.registry())?;
+        if let Some(Output::Indexed(output)) = &mut self.material {
+            output.update_table(queue, table);
+            return Ok(());
+        }
+        admit_image(&device.limits(), self.trace.size, self.trace.max_pixels)?;
+        self.material = Some(Output::Indexed(CmIndexedOutput::new(
+            device,
+            &self.trace.batch,
+            table,
+            self.trace.size,
+        )?));
+        self.trace.needs_points = true;
+        Ok(())
+    }
+
+    /// Raw RGBA and status outputs. Their contents are current in queue
     /// order only after a successful [`Self::record_materials`] call.
     pub fn material(&self) -> Option<&CmMaterialOutput> {
-        self.material.as_ref()
+        match &self.material {
+            Some(Output::Raw(output)) => Some(output),
+            _ => None,
+        }
+    }
+
+    /// Indexed presentation resources, valid in queue order after
+    /// [`Self::record_materials`]. No raw RGBA target exists in this mode.
+    pub fn indexed_material(&self) -> Option<&CmIndexedOutput> {
+        match &self.material {
+            Some(Output::Indexed(output)) => Some(output),
+            _ => None,
+        }
     }
 
     /// Reserved slots, including any inactive tail after a shrink.
@@ -112,7 +169,7 @@ impl CmImageBatch {
     }
 
     /// Reconstruct points only for a fresh trace, then resolve only when
-    /// the trace or table changed. A clean pair records no GPU work.
+    /// the trace or raw color table changed. A clean pair records no GPU work.
     pub fn record_materials(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -121,7 +178,18 @@ impl CmImageBatch {
             .material
             .as_mut()
             .ok_or(CmGpuError::MaterialUninitialized)?;
-        self.trace.record_materials(encoder, output)
+        match output {
+            Output::Raw(raw) => self.trace.record_materials(encoder, raw),
+            Output::Indexed(indexed) => {
+                let (receipt, changed) =
+                    self.trace
+                        .record_points(encoder, &indexed.table, &indexed.surface)?;
+                if changed {
+                    indexed.resolve(encoder, self.trace.size);
+                }
+                Ok(receipt)
+            }
+        }
     }
 }
 
@@ -156,7 +224,7 @@ impl ImageTrace {
         &mut self,
         device: &wgpu::Device,
         size: UVec2,
-        output: Option<&mut CmMaterialOutput>,
+        resize_output: impl FnOnce(&Q12Batch) -> Result<(), CmGpuError>,
     ) -> Result<(), CmGpuError> {
         if size == self.size {
             return Ok(());
@@ -165,9 +233,7 @@ impl ImageTrace {
         let batch = validated(device, "cm image batch", || {
             self.batch.resized_image(device, count)
         })??;
-        if let Some(material) = output {
-            material.resize(device, &batch, size)?;
-        }
+        resize_output(&batch)?;
         self.batch = batch;
         self.size = size;
         self.traced = None;
@@ -215,18 +281,29 @@ impl ImageTrace {
         encoder: &mut wgpu::CommandEncoder,
         output: &mut CmMaterialOutput,
     ) -> Result<Q12TraceReceipt, CmGpuError> {
+        let (receipt, changed) = self.record_points(encoder, &output.table, &output.surface)?;
+        if changed || output.dirty {
+            output.resolve(encoder, self.size);
+        }
+        Ok(receipt)
+    }
+
+    fn record_points(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        table: &CmMaterialTable,
+        surface: &CmSurfacePass,
+    ) -> Result<(Q12TraceReceipt, bool), CmGpuError> {
         let receipt = self
             .traced
             .as_ref()
             .ok_or(CmGpuError::MaterialUninitialized)?;
-        output.table.check(receipt.registry())?;
-        if self.needs_points {
-            output.surface.reconstruct(encoder);
-        }
-        if self.needs_points || output.dirty {
-            output.resolve(encoder, self.size);
+        table.check(receipt.registry())?;
+        let changed = self.needs_points;
+        if changed {
+            surface.reconstruct(encoder);
             self.needs_points = false;
         }
-        Ok(receipt.clone())
+        Ok((receipt.clone(), changed))
     }
 }

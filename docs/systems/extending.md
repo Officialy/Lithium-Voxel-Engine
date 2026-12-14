@@ -3032,11 +3032,20 @@ pass. Use `prepare_material` on first use and table changes, then
 `record_materials` before sampling its color and status. Keep the original
 registry key with each table. A different upload requires another trace.
 
+For deferred palette lookup, call
+`prepare_indexed_material(device, queue, &table)` and then
+`record_materials`. Bind `indexed_material()`'s integer view and
+read-only palette to the presentation pass. The next submission
+includes any queued palette change. Submit before another update.
+Rebind after resizing. Changing output kind replaces both the point
+pass and image resources while retaining any current trace. See the
+[indexed contract](../1cm-materials.md#indexed-presentation).
+
 For a directional preview, see `face_gains` in the viewer's `present.rs`.
 Supply six linear multipliers in the order −X, +X, −Y, +Y, −Z, +Z. The
 shaded pipeline specializes `cm_present.wgsl` at creation. If the light
 changes, replace that pipeline and its binding, then present again.
-Keep the unlit textures available. A face comes from the status word.
+Keep the selected material output available. A face comes from the status word.
 Initial and tied hits have no unique normal. The example keeps their
 color unchanged and preserves all diagnostic patterns.
 

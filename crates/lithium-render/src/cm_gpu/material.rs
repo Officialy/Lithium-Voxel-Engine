@@ -14,6 +14,9 @@ use glam::UVec2;
 mod image_batch;
 pub use image_batch::CmImageBatch;
 use image_batch::ImageTrace;
+#[path = "indexed.rs"]
+mod indexed;
+pub use indexed::{CmIndexedOutput, MATERIAL_ID_SHIFT};
 #[path = "material_map.rs"]
 mod mapping;
 pub use mapping::{CmMaterialTable, material_pixel};
@@ -62,7 +65,9 @@ impl CmMaterialPass {
     /// storage. A different shape always needs a new full packet upload,
     /// even if the pixel count is unchanged. Rebind downstream texture views.
     pub fn resize(&mut self, device: &wgpu::Device, size: UVec2) -> Result<(), CmGpuError> {
-        self.trace.resize(device, size, Some(&mut self.output))
+        self.trace.resize(device, size, |batch| {
+            self.output.resize(device, batch, size)
+        })
     }
 
     /// Select an upload and compatible table together, even when changing
@@ -367,14 +372,10 @@ fn admit(limits: &wgpu::Limits, size: UVec2, max_pixels: usize) -> Result<usize,
     Ok(count)
 }
 
-fn bind(
-    device: &wgpu::Device,
-    layout: &wgpu::BindGroupLayout,
-    batch: &Q12Batch,
-    surface: &CmSurfacePass,
-    palette: &wgpu::Buffer,
-    targets: &Targets,
-) -> wgpu::BindGroup {
+fn active_inputs<'a>(
+    batch: &'a Q12Batch,
+    surface: &'a CmSurfacePass,
+) -> [wgpu::BindGroupEntry<'a>; 2] {
     let range = |binding, buffer, stride| wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
@@ -383,16 +384,31 @@ fn bind(
             size: wgpu::BufferSize::new(batch.active_count() as u64 * stride),
         }),
     };
+    [
+        range(0, batch.hits_buffer(), size_of::<CmHit>() as u64),
+        range(
+            1,
+            surface.points_buffer(),
+            size_of::<CmSurfacePoint>() as u64,
+        ),
+    ]
+}
+
+fn bind(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    batch: &Q12Batch,
+    surface: &CmSurfacePass,
+    palette: &wgpu::Buffer,
+    targets: &Targets,
+) -> wgpu::BindGroup {
+    let [hits, points] = active_inputs(batch, surface);
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("cm active unlit image"),
         layout,
         entries: &[
-            range(0, batch.hits_buffer(), size_of::<CmHit>() as u64),
-            range(
-                1,
-                surface.points_buffer(),
-                size_of::<CmSurfacePoint>() as u64,
-            ),
+            hits,
+            points,
             wgpu::BindGroupEntry {
                 binding: 2,
                 resource: palette.as_entire_binding(),

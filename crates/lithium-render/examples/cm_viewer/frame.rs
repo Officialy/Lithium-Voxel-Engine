@@ -24,6 +24,9 @@ pub(super) enum SubmitError {
 }
 
 #[cfg(test)]
+#[path = "indexed_tests.rs"]
+mod indexed_tests;
+#[cfg(test)]
 #[path = "frame_tests.rs"]
 mod tests;
 #[cfg(test)]
@@ -54,6 +57,7 @@ pub(super) struct Frame {
     snapshot: TreeSnapshot,
     upload: SnapshotGpu,
     batch: CmImageBatch,
+    indexed: bool,
     tables: [CmMaterialTable; 2],
     // Each material pipeline has its own inferred bind group layout.
     unlit: Option<Presenter>,
@@ -71,6 +75,15 @@ pub(super) struct Frame {
 }
 
 impl Frame {
+    /// Choose the output before the first material frame. Both constructors
+    /// initially allocate only the diagnostic resources.
+    pub fn indexed(device: &Device, format: TextureFormat, view: View) -> Result<Self> {
+        Ok(Self {
+            indexed: true,
+            ..Self::new(device, format, view)?
+        })
+    }
+
     pub fn new(device: &Device, format: TextureFormat, view: View) -> Result<Self> {
         let n = count(view.size, &device.limits())?;
         let mut scene = Scene::new()?;
@@ -97,6 +110,7 @@ impl Frame {
             snapshot,
             upload,
             batch,
+            indexed: false,
             tables,
             unlit: None,
             shaded: None,
@@ -120,20 +134,12 @@ impl Frame {
         if format != self.format {
             self.presenter = Presenter::new(device, format, self.image.color_view());
             self.format = format;
-            if let Some(image) = self.batch.material() {
-                for (slot, lighting) in [
-                    (&mut self.unlit, Lighting::Unlit),
-                    (&mut self.shaded, Lighting::Directional),
-                ] {
-                    if slot.is_some() {
-                        *slot = Some(Presenter::material(
-                            device,
-                            format,
-                            image.color_view(),
-                            image.status_view(),
-                            lighting,
-                        ));
-                    }
+            for (slot, lighting) in [
+                (&mut self.unlit, Lighting::Unlit),
+                (&mut self.shaded, Lighting::Directional),
+            ] {
+                if slot.is_some() {
+                    *slot = Some(material_presenter(device, format, &self.batch, lighting));
                 }
             }
         }
@@ -171,8 +177,10 @@ impl Frame {
             }
             self.image.resize(device, next.size)?;
             self.presenter.rebind(device, self.image.color_view());
-            if let Some(image) = self.batch.material() {
-                for presenter in [&mut self.unlit, &mut self.shaded].into_iter().flatten() {
+            for presenter in [&mut self.unlit, &mut self.shaded].into_iter().flatten() {
+                if let Some(image) = self.batch.indexed_material() {
+                    presenter.rebind_indexed(device, image.index_view(), image.palette_buffer());
+                } else if let Some(image) = self.batch.material() {
                     presenter.rebind_material(device, image.color_view(), image.status_view());
                 }
             }
@@ -182,9 +190,9 @@ impl Frame {
             self.snapshot = snapshot;
             self.upload = upload;
         }
-        self.prepare_output(device, next)?;
-        // Exactly one write at most, with no opportunity for a later proposal
-        // to reuse this batch between queue.write_buffer and queue.submit.
+        self.prepare_output(device, queue, next)?;
+        // At most one packet upload and one independent palette write.
+        // No later proposal can overwrite either before submission.
         let mut encoder = device.create_command_encoder(&Default::default());
         match due {
             Work::Upload => {
@@ -215,31 +223,29 @@ impl Frame {
     fn prepare_output(
         &mut self,
         device: &Device,
+        queue: &Queue,
         next: View,
     ) -> std::result::Result<(), SubmitError> {
         if next.material {
-            if self.batch.material().is_none()
+            if self.receipt.is_none()
                 || !self.current.material
                 || next.alternate != self.current.alternate
             {
-                self.batch
-                    .prepare_material(device, &self.tables[usize::from(next.alternate)])?;
+                let table = &self.tables[usize::from(next.alternate)];
+                if self.indexed {
+                    self.batch.prepare_indexed_material(device, queue, table)?;
+                } else {
+                    self.batch.prepare_material(device, table)?;
+                }
             }
             let slot = match next.lighting {
                 Lighting::Unlit => &mut self.unlit,
                 Lighting::Directional => &mut self.shaded,
             };
             if slot.is_none() {
-                let image = self.batch.material().expect("prepared material image");
                 *slot = Some(
                     lithium_render::shader::validated(device, "cm material present", || {
-                        Presenter::material(
-                            device,
-                            self.format,
-                            image.color_view(),
-                            image.status_view(),
-                            next.lighting,
-                        )
+                        material_presenter(device, self.format, &self.batch, next.lighting)
                     })
                     .map_err(CmGpuError::from)?,
                 );
@@ -307,5 +313,33 @@ impl Frame {
         self.presenter_for(self.current)
             .record(&mut encoder, target);
         queue.submit([encoder.finish()]);
+    }
+}
+
+fn material_presenter(
+    device: &Device,
+    format: TextureFormat,
+    batch: &CmImageBatch,
+    lighting: Lighting,
+) -> Presenter {
+    if let Some(image) = batch.indexed_material() {
+        Presenter::indexed(
+            device,
+            format,
+            image.index_view(),
+            image.palette_buffer(),
+            lighting,
+        )
+    } else {
+        let image = batch
+            .material()
+            .expect("a prepared material frame has one active output");
+        Presenter::material(
+            device,
+            format,
+            image.color_view(),
+            image.status_view(),
+            lighting,
+        )
     }
 }

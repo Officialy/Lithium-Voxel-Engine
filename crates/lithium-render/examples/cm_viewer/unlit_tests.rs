@@ -283,7 +283,7 @@ fn run_format(device: &Device, queue: &Queue, format: TextureFormat) -> Result<(
     Ok(())
 }
 
-fn target(device: &Device, size: UVec2, format: TextureFormat) -> OffscreenTarget {
+pub(super) fn target(device: &Device, size: UVec2, format: TextureFormat) -> OffscreenTarget {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("cm viewer material test"),
         size: wgpu::Extent3d {

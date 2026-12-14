@@ -65,6 +65,13 @@ fn surface_flags(hit: CmHit, point: CmSurfacePoint) -> u32 {
     return HIT | (faces << FACE_SHIFT) | face_kind;
 }
 
+fn material_flags(hit: CmHit, index: u32) -> u32 {
+    if hit.status == HIT {
+        return surface_flags(hit, points[index]);
+    }
+    return select(UNKNOWN, hit.status, hit.status <= INVALID_RAY);
+}
+
 // Rust twin: diagnostic::WORKGROUP.
 @compute @workgroup_size(8, 8)
 fn cm_material_main(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -74,15 +81,27 @@ fn cm_material_main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let i = id.y * size.x + id.x;
     let hit = hits[i];
-    var flags = select(UNKNOWN, hit.status, hit.status <= INVALID_RAY);
+    let flags = material_flags(hit, i);
     var rgba = vec4<f32>(0.0);
-    if hit.status == HIT {
-        let point = points[i];
-        flags = surface_flags(hit, point);
-        if (flags & MALFORMED) == 0u {
-            rgba = unpack4x8unorm(colors[point.material]);
-        }
+    if hit.status == HIT && (flags & MALFORMED) == 0u {
+        rgba = unpack4x8unorm(colors[hit.material]);
     }
     textureStore(unlit, vec2<i32>(id.xy), rgba);
     textureStore(statuses, vec2<i32>(id.xy), vec4<u32>(flags, 0u, 0u, 0u));
+}
+
+// Rust twins: diagnostic::WORKGROUP and MATERIAL_ID_SHIFT. The checked
+// material ID shares the status word only for indexed presentation.
+@compute @workgroup_size(8, 8)
+fn cm_indexed_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(statuses);
+    if any(id.xy >= size) {
+        return;
+    }
+    let i = id.y * size.x + id.x;
+    let hit = hits[i];
+    let flags = material_flags(hit, i);
+    let valid = hit.status == HIT && (flags & MALFORMED) == 0u;
+    let word = flags | select(0u, hit.material << 17u, valid);
+    textureStore(statuses, vec2<i32>(id.xy), vec4<u32>(word, 0u, 0u, 0u));
 }

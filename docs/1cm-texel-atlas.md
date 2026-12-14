@@ -90,27 +90,26 @@ spills where available. Keep profiling outside the timed suite.
 [Texel on visibility buffers](https://texelatlas.wrong.systems/t/visibility-buffer/)
 and [Burns and Hunt](https://jcgt.org/published/0002/02/04/paper.pdf)
 describe retaining compact identities and looking up attributes later.
-A viewer-only variant could preserve the exact [material contract](1cm-materials.md)
-as a reference and use a separate packed presentation path.
+The [indexed viewer](1cm-viewer.md#indexed-materials) uses this
+approach while preserving the [raw material contract](1cm-materials.md).
 
 The [material shader](../crates/lithium-render/shaders/cm_material.wgsl)
 uses bits 0 through 16 for status, signed faces, initial hits, ties and
-malformed data. After the same registry, hit and surface validation, put
-the 8-bit material ID of a valid hit in bits 17 through 24 of an R32Uint
-texel. Clear it otherwise. In [presentation](../crates/lithium-render/shaders/cm_present.wgsl)
-mask out all ID bits before calling `face_gain`, which switches on all
-upper flag bits. Fetch the same checked 256-entry palette only for a
-valid hit. Use the packed texture dimensions for nearest sampling.
+malformed data. After registry, hit and surface validation the indexed
+entry stores the 8-bit material ID of a valid hit in bits 17 through 24
+of an R32Uint texel. The ID is zero otherwise.
+[Presentation](../crates/lithium-render/shaders/cm_present.wgsl)
+masks out the ID before calling `face_gain`. It reads the checked
+256-entry palette only for a valid hit and uses the packed texture
+dimensions for nearest sampling.
 
 Dropping one RGBA8 texture saves four bytes per **internal** sample.
 At the [viewer's](1cm-viewer.md#limits-and-recovery) initial 320 × 240
 that is 300 KiB. The 480 × 360 cap limits savings to 675 KiB, even on a
 larger desktop. Keeping both paths allocated would erase the saving.
-A palette swap could update the table alone, at the price of lookup
-work per presented pixel. Compare static, moving and palette-changing
-views including upscale. Require unchanged diagnostics, invalid registry
-rejection, error patterns, initial and tied hits, alpha and color transfer
-on UNORM and sRGB surfaces. Keep the public raw capture outputs intact.
+A palette swap updates the table alone, at the price of lookup work per
+presented hit. The [paired benchmark](1cm-palette-bench.md) compares
+static, moving and palette-changing frames at native size and 3× scale.
 
 ## Later experiments · lighting and coverage
 

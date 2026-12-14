@@ -443,26 +443,37 @@ pub(super) fn texture_entry(
     }
 }
 
+pub(super) fn image_texture(
+    device: &wgpu::Device,
+    size: UVec2,
+    label: &str,
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: size.x,
+            height: size.y,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: texture_usage(),
+        view_formats: &[],
+    })
+}
+
 impl Targets {
     pub(super) fn new(device: &wgpu::Device, size: UVec2) -> Self {
-        let texture = |label, format| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: size.x,
-                    height: size.y,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: texture_usage(),
-                view_formats: &[],
-            })
-        };
-        let color = texture("cm diagnostic color", DIAGNOSTIC_COLOR_FORMAT);
-        let status = texture("cm diagnostic status", DIAGNOSTIC_STATUS_FORMAT);
+        let color = image_texture(device, size, "cm diagnostic color", DIAGNOSTIC_COLOR_FORMAT);
+        let status = image_texture(
+            device,
+            size,
+            "cm diagnostic status",
+            DIAGNOSTIC_STATUS_FORMAT,
+        );
         let color_view = color.create_view(&Default::default());
         let status_view = status.create_view(&Default::default());
         Self {

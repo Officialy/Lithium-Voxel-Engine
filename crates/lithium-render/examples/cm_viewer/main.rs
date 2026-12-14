@@ -9,11 +9,11 @@ mod cm_capture;
 mod cm_perspective;
 #[path = "../support/cm_fixture.rs"]
 mod cm_preview;
-#[cfg(test)]
 #[path = "../support/cm_software.rs"]
 mod cm_software;
 mod display;
 mod frame;
+mod indexed_bench;
 mod present;
 mod scene;
 mod state;
@@ -37,6 +37,7 @@ const TITLE: &str =
     "Lithium · 1 cm   |   WASD + E/Q move   ·   Click to look   ·   Esc release   ·   R reset";
 
 struct Viewer {
+    indexed: bool,
     window: Arc<Window>,
     display: Display,
     frame: Option<Frame>,
@@ -50,13 +51,14 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn new(events: &ActiveEventLoop) -> Result<Self> {
+    fn new(events: &ActiveEventLoop, indexed: bool) -> Result<Self> {
         let attrs = Window::default_attributes()
             .with_title(TITLE)
             .with_inner_size(PhysicalSize::new(960, 720));
         let window = Arc::new(events.create_window(attrs)?);
         let display = Display::new(&window)?;
         Ok(Self {
+            indexed,
             window,
             display,
             frame: None,
@@ -171,7 +173,11 @@ impl Viewer {
         if self.frame.is_none() {
             // Establish a valid first image before applying any queued controls.
             let initial = View::initial(internal)?;
-            let mut frame = Frame::new(device, format, initial)?;
+            let mut frame = if self.indexed {
+                Frame::indexed(device, format, initial)?
+            } else {
+                Frame::new(device, format, initial)?
+            };
             frame.submit(device, queue, &target, initial)?;
             self.frame = Some(frame);
             self.next.size = internal;
@@ -241,6 +247,7 @@ impl Viewer {
 
 #[derive(Default)]
 struct App {
+    indexed: bool,
     viewer: Option<Viewer>,
     failure: Option<Box<dyn std::error::Error>>,
 }
@@ -248,7 +255,7 @@ struct App {
 impl ApplicationHandler for App {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.viewer.is_none() {
-            match Viewer::new(events) {
+            match Viewer::new(events, self.indexed) {
                 Ok(viewer) => self.viewer = Some(viewer),
                 Err(error) => {
                     self.failure = Some(error);
@@ -338,11 +345,21 @@ impl ApplicationHandler for App {
 
 fn main() -> Result<()> {
     env_logger::init();
+    let mut args = std::env::args_os().skip(1);
+    let indexed = match (args.next(), args.next()) {
+        (None, None) => false,
+        (Some(arg), None) if arg == "--indexed" => true,
+        (Some(arg), None) if arg == "--bench-palette" => return indexed_bench::run(),
+        _ => return Err("usage: cm_viewer [--indexed | --bench-palette]".into()),
+    };
     eprintln!(
         "{TITLE}\nArrows look, -/= widen/narrow, [/] range, T bar, M missing, B budget, \
          V diagnostic/material, L lighting in material mode, P palette 1/2, F5 recreate surface."
     );
-    let mut app = App::default();
+    let mut app = App {
+        indexed,
+        ..Default::default()
+    };
     EventLoop::new()?.run_app(&mut app)?;
     app.failure.map_or(Ok(()), Err)
 }

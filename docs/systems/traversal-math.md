@@ -95,8 +95,16 @@ per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and
 `0 <= t + d <= extent_cm * 4096`. A central direction can reach a
 boundary before all four corner directions, so the check covers every
 sample. With capacity C and N active pixels the GPU allocations above
-use `96C + 8N + 1024` logical bytes initially and `128C + 16N + 2048`
-after enabling materials. Both modes select the same nearest source pixel.
+use `96C + 8N + 1024` logical bytes initially, `128C + 16N + 2048`
+with raw materials or `128C + 12N + 2048` with indexed materials.
+All modes select the same nearest source pixel.
+
+For the indexed path form `word = flags | (id << 17)`, where `id`
+is zero unless a checked hit passed the same surface tests as the raw
+path. Mask with `0x1ffff` before selecting a signed face. On a valid
+hit the remaining `word >> 17` must be in 1–255 before loading the
+color. A zero or out-of-range ID produces the malformed overlay.
+The palette lookup never changes the signed axes or alpha transfer.
 Material presentation reads status there and preserves diagnostic
 patterns for non-hits. Unlit UNORM takes display bytes directly.
 An sRGB store requires decoding RGB to linear first.

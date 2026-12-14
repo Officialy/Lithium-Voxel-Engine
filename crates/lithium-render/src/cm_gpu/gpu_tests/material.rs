@@ -4,6 +4,9 @@ use super::frame::capture::{HitReadback, ImageReadback, Pixels, destination, rea
 use super::*;
 use glam::UVec2;
 
+#[path = "material/indexed.rs"]
+mod indexed;
+
 #[test]
 #[ignore = "requires a CPU Vulkan fallback adapter; never selects a hardware GPU"]
 fn software_vulkan_lazy_material_checks_identity_before_allocating_or_reusing() {
@@ -103,6 +106,55 @@ fn software_vulkan_lazy_material_checks_identity_before_allocating_or_reusing() 
     assert_eq!(image.hits_buffer(), &hit_buffer);
     assert_eq!(image.material().unwrap().points_buffer(), &points);
     assert_eq!(image.material().unwrap().color_texture(), &texture);
+
+    // Switch outputs on a consumed trace. The old points were clean, but
+    // each new output must fill its own point and image storage.
+    assert!(matches!(
+        image.prepare_indexed_material(device, queue, &invalid),
+        Err(CmGpuError::MaterialRegistry { .. })
+    ));
+    assert_eq!(image.material().unwrap().color_texture(), &texture);
+    image
+        .prepare_indexed_material(device, queue, &table)
+        .unwrap();
+    assert!(image.material().is_none());
+    let packed = image.indexed_material().unwrap().index_texture().clone();
+    assert!(matches!(
+        image.prepare_indexed_material(device, queue, &invalid),
+        Err(CmGpuError::MaterialRegistry { .. })
+    ));
+    assert!(matches!(
+        image.rebind_snapshot(device, &wrong),
+        Err(CmGpuError::MaterialRegistry { .. })
+    ));
+    let mut cmd = device.create_command_encoder(&Default::default());
+    assert!(
+        image
+            .record_materials(&mut cmd)
+            .unwrap()
+            .belongs_to(&second)
+    );
+    queue.submit([cmd.finish()]);
+    assert_eq!(
+        crate::readback::read_texture_u32(device, queue, &packed).unwrap(),
+        [CmStatus::Hit as u32 | DIAGNOSTIC_INITIAL | (23 << MATERIAL_ID_SHIFT)]
+    );
+    image.prepare_material(device, &table).unwrap();
+    assert!(image.indexed_material().is_none());
+    let mut cmd = device.create_command_encoder(&Default::default());
+    assert!(
+        image
+            .record_materials(&mut cmd)
+            .unwrap()
+            .belongs_to(&second)
+    );
+    queue.submit([cmd.finish()]);
+    assert_eq!(image.hits_buffer(), &hit_buffer);
+    let restored = image.material().unwrap().color_texture();
+    assert_eq!(
+        crate::readback::read_texture_rgba8(device, queue, restored).unwrap(),
+        colors[23]
+    );
 }
 
 struct Capture {

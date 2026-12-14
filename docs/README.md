@@ -44,6 +44,9 @@ the next session's concrete tasks live in
 Run the [interactive centimetre viewer](1cm-viewer.md) to explore the
 checked fixture. Press V for materials and L for directional light,
 edit a bar and inspect missing-data and budget states.
+The optional [indexed mode](1cm-viewer.md#indexed-materials) moves
+palette lookup to presentation. The [paired viewer benchmark](1cm-palette-bench.md)
+compares static, moving and palette-changing frames at two output sizes.
 The [surface-position contract](1cm-surface.md) covers the optional
 point output and the exact checks performed by the frame preview.
 The [material preview](1cm-materials.md) applies two unlit tables to

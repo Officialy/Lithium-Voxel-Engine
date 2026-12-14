@@ -96,6 +96,8 @@ jobs:
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer unlit_viewer -- --ignored --nocapture --test-threads=1
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer indexed_viewer -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-indexed.log"
+          grep -Fq 'Indexed viewer SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-indexed.log"
           # Run the named adapter check's fixture under the CPU-only ICD.
           cargo test --locked -p lithium-render --example cm_hardware_check native_fixture_on_software_vulkan -- --ignored --nocapture --test-threads=1
           # Always test the refusal and layers. Try a second full binding on capable ICDs.

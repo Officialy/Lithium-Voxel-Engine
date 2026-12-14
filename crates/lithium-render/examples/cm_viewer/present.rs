@@ -7,14 +7,23 @@ use wgpu::TextureFormat;
 
 const SOURCE: &str = include_str!("../../shaders/cm_present.wgsl");
 
-fn fragment_entry(format: TextureFormat, lighting: Option<Lighting>) -> &'static str {
-    match (composite_encodes_srgb(format), lighting) {
-        (true, None) => "fs_display",
-        (false, None) => "fs_linear",
-        (true, Some(Lighting::Unlit)) => "fs_material_display",
-        (false, Some(Lighting::Unlit)) => "fs_material_linear",
-        (true, Some(Lighting::Directional)) => "fs_shaded_display",
-        (false, Some(Lighting::Directional)) => "fs_shaded_linear",
+#[derive(Clone, Copy)]
+enum Source {
+    Diagnostic,
+    Material(Lighting),
+    Indexed(Lighting),
+}
+
+fn fragment_entry(format: TextureFormat, source: Source) -> &'static str {
+    match (composite_encodes_srgb(format), source) {
+        (true, Source::Diagnostic) => "fs_display",
+        (false, Source::Diagnostic) => "fs_linear",
+        (true, Source::Material(Lighting::Unlit)) => "fs_material_display",
+        (false, Source::Material(Lighting::Unlit)) => "fs_material_linear",
+        (true, Source::Material(Lighting::Directional)) => "fs_shaded_display",
+        (false, Source::Material(Lighting::Directional)) => "fs_shaded_linear",
+        (true, Source::Indexed(_)) => "fs_indexed_display",
+        (false, Source::Indexed(_)) => "fs_indexed_linear",
     }
 }
 
@@ -47,7 +56,7 @@ impl Presenter {
         format: TextureFormat,
         color: &wgpu::TextureView,
     ) -> Self {
-        Self::create(device, format, color, None)
+        Self::create(device, format, Source::Diagnostic, &[texture(0, color)])
     }
 
     /// Present the selected material style and preserve status overlays.
@@ -58,17 +67,42 @@ impl Presenter {
         status: &wgpu::TextureView,
         lighting: Lighting,
     ) -> Self {
-        Self::create(device, format, color, Some((status, lighting)))
+        Self::create(
+            device,
+            format,
+            Source::Material(lighting),
+            &[texture(0, color), texture(1, status)],
+        )
+    }
+
+    /// Look up hit colors from the checked table during presentation.
+    pub(super) fn indexed(
+        device: &wgpu::Device,
+        format: TextureFormat,
+        packed: &wgpu::TextureView,
+        palette: &wgpu::Buffer,
+        lighting: Lighting,
+    ) -> Self {
+        Self::create(
+            device,
+            format,
+            Source::Indexed(lighting),
+            &indexed_inputs(packed, palette),
+        )
     }
 
     fn create(
         device: &wgpu::Device,
         format: TextureFormat,
-        color: &wgpu::TextureView,
-        material: Option<(&wgpu::TextureView, Lighting)>,
+        source: Source,
+        entries: &[wgpu::BindGroupEntry<'_>],
     ) -> Self {
-        let (status, lighting) = material.unzip();
-        let gains = (lighting == Some(Lighting::Directional)).then(face_gains);
+        // Unlit indexed draws keep the shader's neutral default gains.
+        let gains = matches!(
+            source,
+            Source::Material(Lighting::Directional) | Source::Indexed(Lighting::Directional)
+        )
+        .then(face_gains);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("cm present"),
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
@@ -87,7 +121,7 @@ impl Presenter {
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &module,
-                entry_point: Some(fragment_entry(format, lighting)),
+                entry_point: Some(fragment_entry(format, source)),
                 compilation_options: wgpu::PipelineCompilationOptions {
                     constants: gains.as_slice().as_flattened(),
                     ..Default::default()
@@ -97,13 +131,13 @@ impl Presenter {
             multiview_mask: None,
             cache: None,
         });
-        let image = bind(device, &pipeline, color, status);
+        let image = bind(device, &pipeline, entries);
         Self { pipeline, image }
     }
 
     /// Replace the input binding after the diagnostic texture changes.
     pub(super) fn rebind(&mut self, device: &wgpu::Device, color: &wgpu::TextureView) {
-        self.image = bind(device, &self.pipeline, color, None);
+        self.image = bind(device, &self.pipeline, &[texture(0, color)]);
     }
 
     /// Refresh both views of a resized material image without rebuilding its pipeline.
@@ -113,7 +147,21 @@ impl Presenter {
         color: &wgpu::TextureView,
         status: &wgpu::TextureView,
     ) {
-        self.image = bind(device, &self.pipeline, color, Some(status));
+        self.image = bind(
+            device,
+            &self.pipeline,
+            &[texture(0, color), texture(1, status)],
+        );
+    }
+
+    /// Refresh a resized packed image or replaced palette on the same pipeline.
+    pub(super) fn rebind_indexed(
+        &mut self,
+        device: &wgpu::Device,
+        packed: &wgpu::TextureView,
+        palette: &wgpu::Buffer,
+    ) {
+        self.image = bind(device, &self.pipeline, &indexed_inputs(packed, palette));
     }
 
     /// Draw the most recent image at the full extent of the current target.
@@ -144,23 +192,29 @@ fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     }
 }
 
+fn indexed_inputs<'a>(
+    packed: &'a wgpu::TextureView,
+    palette: &'a wgpu::Buffer,
+) -> [wgpu::BindGroupEntry<'a>; 2] {
+    [
+        texture(1, packed),
+        wgpu::BindGroupEntry {
+            binding: 2,
+            resource: palette.as_entire_binding(),
+        },
+    ]
+}
+
 fn bind(
     device: &wgpu::Device,
     pipeline: &wgpu::RenderPipeline,
-    color: &wgpu::TextureView,
-    status: Option<&wgpu::TextureView>,
+    entries: &[wgpu::BindGroupEntry<'_>],
 ) -> wgpu::BindGroup {
-    let create = |entries: &[wgpu::BindGroupEntry<'_>]| {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cm present"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries,
-        })
-    };
-    match status {
-        Some(status) => create(&[texture(0, color), texture(1, status)]),
-        None => create(&[texture(0, color)]),
-    }
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("cm present"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries,
+    })
 }
 
 // Independent reference from the original hit normal, without decoding
@@ -231,7 +285,7 @@ mod tests {
     #[test]
     fn shader_validates_and_surface_formats_select_the_transfer() {
         let module = naga::front::wgsl::parse_str(SOURCE).unwrap();
-        naga::valid::Validator::new(
+        let info = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
             naga::valid::Capabilities::empty(),
         )
@@ -255,19 +309,35 @@ mod tests {
             } else {
                 "fs_shaded_linear"
             };
-            for (lighting, name) in [
-                (None, expected),
-                (Some(Lighting::Unlit), unlit),
-                (Some(Lighting::Directional), shaded),
+            let indexed = if expected == "fs_display" {
+                "fs_indexed_display"
+            } else {
+                "fs_indexed_linear"
+            };
+            for (source, name, bindings) in [
+                (Source::Diagnostic, expected, &[0][..]),
+                (Source::Material(Lighting::Unlit), unlit, &[0, 1]),
+                (Source::Material(Lighting::Directional), shaded, &[0, 1]),
+                (Source::Indexed(Lighting::Unlit), indexed, &[1, 2]),
+                (Source::Indexed(Lighting::Directional), indexed, &[1, 2]),
             ] {
-                assert_eq!(fragment_entry(format, lighting), name);
-                assert!(
-                    module
-                        .entry_points
-                        .iter()
-                        .any(|entry| entry.name == name
-                            && entry.stage == naga::ShaderStage::Fragment)
-                );
+                assert_eq!(fragment_entry(format, source), name);
+                let index = module
+                    .entry_points
+                    .iter()
+                    .position(|entry| {
+                        entry.name == name && entry.stage == naga::ShaderStage::Fragment
+                    })
+                    .unwrap();
+                let entry = info.get_entry_point(index);
+                let mut used: Vec<_> = module
+                    .global_variables
+                    .iter()
+                    .filter(|(handle, _)| !entry[*handle].is_empty())
+                    .map(|(_, var)| var.binding.as_ref().unwrap().binding)
+                    .collect();
+                used.sort_unstable();
+                assert_eq!(used, bindings, "{name}");
             }
         }
     }
@@ -423,8 +493,13 @@ mod tests {
                 .create_view(&Default::default())
         };
         // Non-hit colors deliberately contain unrelated bytes. Alpha zero is a valid hit.
-        let texels: Vec<_> = (0..size.element_product())
-            .map(|i| [10u8, 11, 191, if i.is_multiple_of(2) { 0 } else { 137 }])
+        let mut palette = [[0; 4]; 256];
+        palette[1] = [10, 11, 191, 0];
+        palette[255] = [10, 11, 191, 137];
+        palette[128] = [244, 127, 37, 255];
+        let id = |i: usize| [1, 255, 128][i % 3];
+        let texels: Vec<_> = (0..size.element_product() as usize)
+            .map(|i| palette[id(i)])
             .collect();
         let flags: Vec<_> = rows
             .iter()
@@ -432,7 +507,31 @@ mod tests {
             .collect();
         let color = upload(F::Rgba8Unorm, texels.as_flattened());
         let status = upload(F::R32Uint, bytemuck::cast_slice(&flags));
-        let palette = [[0; 4]; 256];
+        let colors = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("cm present test palette"),
+            contents: palette.as_flattened(),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        let words: Vec<_> = flags
+            .iter()
+            .enumerate()
+            .map(|(i, &flags)| {
+                if flags & DIAGNOSTIC_STATUS_MASK != CmStatus::Hit as u32 {
+                    flags
+                } else if flags & DIAGNOSTIC_MALFORMED != 0 {
+                    // A missing ID or an out-of-range ID must also render
+                    // the malformed pattern without indexing the table.
+                    match i % 3 {
+                        0 => flags & !DIAGNOSTIC_MALFORMED,
+                        1 => (flags & !DIAGNOSTIC_MALFORMED) | (256 << 17),
+                        _ => flags,
+                    }
+                } else {
+                    flags | ((id(i) as u32) << 17)
+                }
+            })
+            .collect();
+        let packed = upload(F::R32Uint, bytemuck::cast_slice(&words));
         for format in [
             F::Rgba8Unorm,
             F::Bgra8Unorm,
@@ -446,13 +545,24 @@ mod tests {
                 U::RENDER_ATTACHMENT | U::COPY_SRC,
             ));
             let presenter = Presenter::material(&device, format, &color, &status, lighting);
-            let mut encoder = device.create_command_encoder(&Default::default());
-            presenter.record(&mut encoder, &output.create_view(&Default::default()));
-            queue.submit([encoder.finish()]);
-            let bytes = read_texture_rgba8(&device, &queue, &output)?;
+            let indexed = Presenter::indexed(&device, format, &packed, &colors, lighting);
+            let draw = |presenter: &Presenter| {
+                let mut encoder = device.create_command_encoder(&Default::default());
+                presenter.record(&mut encoder, &output.create_view(&Default::default()));
+                queue.submit([encoder.finish()]);
+                read_texture_rgba8(&device, &queue, &output)
+            };
+            let bytes = draw(&presenter)?;
+            let deferred = draw(&indexed)?;
+            assert_eq!(deferred.len(), bytes.len());
             assert_eq!(bytes.len(), scaled.element_product() as usize * 4);
             for (i, actual) in bytes.as_chunks::<4>().0.iter().enumerate() {
                 let out = UVec2::new(i as u32 % scaled.x, i as u32 / scaled.x);
+                assert_eq!(
+                    *actual,
+                    deferred.as_chunks::<4>().0[i],
+                    "indexed {format:?}, {out:?}"
+                );
                 let pixel = (out * 2 + UVec2::ONE) * size / (scaled * 2);
                 let index = (pixel.x + pixel.y * size.x) as usize;
                 let raw = flags[index] & DIAGNOSTIC_STATUS_MASK;

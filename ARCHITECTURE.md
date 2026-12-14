@@ -231,6 +231,12 @@ color and status together. An optional directional light uses the signed
 face in that status during presentation. Initial and tied hits stay
 unlit. Unresolved pixels keep their diagnostic patterns. The raw images,
 query pipeline and exact geometry are independent of the lighting choice.
+The viewer's optional [indexed mode](docs/1cm-viewer.md#indexed-materials)
+uses one R32Uint material target containing the same checked flags
+and a byte material ID. It defers palette lookup to presentation. A
+table-only update writes the retained palette before the next submission.
+Each image batch owns at most one of these material outputs. The
+standalone material pass and preview keep the two raw targets.
 No windowing dependency enters the renderer library.
 
 ### 3.1 Threads and the work pool
