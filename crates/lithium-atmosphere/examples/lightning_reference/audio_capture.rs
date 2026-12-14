@@ -92,7 +92,12 @@ mod tests {
         assert_eq!(&bytes[36..40], b"data");
         assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 18);
         assert_eq!(bytes.len(), 44 + samples.len() * 6);
-        for (encoded, &original) in bytes[44..].chunks_exact(3).zip(samples.iter().flatten()) {
+        for (encoded, &original) in bytes[44..]
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(samples.iter().flatten())
+        {
             let raw = i32::from_le_bytes([0, encoded[0], encoded[1], encoded[2]]) >> 8;
             let decoded = f64::from(raw) / 8_388_608.0;
             let expected = f64::from(original) * f64::from(gain);
@@ -108,7 +113,9 @@ mod tests {
         let mut bytes = Vec::new();
         write_stereo_pcm24(&mut bytes, &[[1.0, -1.0], [0.75, -0.75]], 48_000, 1.0).unwrap();
         let codes: Vec<i32> = bytes[44..]
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|b| i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8)
             .collect();
         assert_eq!(codes, [8_388_607, -8_388_608, 6_291_456, -6_291_456]);

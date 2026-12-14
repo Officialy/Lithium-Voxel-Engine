@@ -114,7 +114,9 @@ fn actual_kira_capture_preserves_the_prepared_stereo_signal() {
         guarded(|| capture.output().render_into(block));
     }
     let max_error = actual
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .zip(&expected)
         .flat_map(|(a, b)| [f32::abs(a[0] - b[0]), f32::abs(a[1] - b[1])])
         .fold(0.0, f32::max);
