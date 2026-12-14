@@ -869,14 +869,27 @@ pack's material registry before engine use:
 | 3 | Oak leaf |
 | 4 | Redwood foliage |
 
-Wood uses analytic cell-centre tests with a simple bark shell. Foliage has
+Wood uses conservative closed-cell overlap with a linearly varying sphere
+swept along each authored segment. Boundary cells touched by wood are bark;
+the cell centre determines the existing inner-wood appearance. This retains
+thin twigs without changing the physical radii in the graph. Faces, edges and
+corners count as touches, so several cells can represent a twig much smaller
+than one centimetre. Foliage has
 a minimum 1 cm sampling thickness and footprint; the redwood mask represents
 selected feather rows with holes. These choices preserve useful coarse
 occupancy without claiming physical leaf thickness or resolving every
-needle. Sub-centimetre twigs can disappear under centre sampling. The exact
-attachment links belong to the analytic graph; an attached leaf can still
-occupy cells when its supporting twig samples as air. Graph attachment
-therefore does not establish voxel support or collision connectivity.
+needle. Redwood ribs and selected feather axes also use closed-cell segment
+coverage. Each feather starts on the rib and is clipped to the sampling envelope;
+no extra graph or BVH primitives are allocated. This bridges sampling gaps
+while retaining the spaces between selected rows. Oak retains its lobed mask.
+The exact attachment links belong to the analytic graph; foliage
+coverage and support must still be checked separately from wood occupancy.
+The `arbor_support` example reports six-connected wood components and
+26-connected foliage paths in bounded crops, and isolates sampled foliage
+with its own parent segment. A boundary-touching component without observed
+wood is unresolved; an enclosed component without a path is unsupported
+inside that crop. These diagnostics do not enforce runtime material reach
+or prove that a local wood component reaches the tree's root.
 The coverage and overlap rules are in
 [generation-math §9b](generation-math.md#9b-standalone-arbor-sampling).
 
@@ -886,12 +899,12 @@ admits one million combined segments and foliage records;
 `new_with_limit` accepts a caller's lower or higher primitive budget. Crop
 dimensions, coordinate overflow and the caller's maximum cell count are
 checked before allocation, with fallible buffer reservation. Queries
-allocate no scratch. `geometry_bytes` and `index_bytes` report owned vector
+perform no heap allocation. `geometry_bytes` and `index_bytes` report owned vector
 capacities, excluding allocator overhead and validation scratch. Full-tree
 centimetre rendering, material integration, fine bark relief, growth under
 competition and foliage LOD remain separate work.
 
-R01 has zero runtime per-frame CPU/GPU work: no application or streaming path
+The authoring module has zero runtime per-frame CPU/GPU work: no application or streaming path
 calls this authoring API. Its six-specimen release export measured 1.58–21.15 MiB
 of graph vector capacity and 3.86–28.83 MiB of BVH vector capacity per specimen.
 Each default detail crop is 884,736 cell bytes. A separate sequential audit
@@ -899,6 +912,13 @@ constructed and validated 10,000 graphs, averaging 23.512 ms per `generate`
 call with 80.462 ms p99 on the shared Linux x86-64 build host. That audit built
 no indices or full-tree voxel volumes. See [the arbor checkpoint](../arbor-generator.md)
 for commands, measured populations, digests and the limits of these figures.
+The [coverage checkpoint](../arbor-coverage.md) records version 2's before/after
+occupancy and support checks; the R01 graph timings are not its voxel timings.
+The final R02 release export took 5.654 s for six graphs, indices, output files
+and twelve 96³-cell crops on the shared Linux host. Crop pairs took 373–586 ms;
+these are single-run authoring measurements under concurrent load, not runtime
+frame costs. The expanded support diagnostic checked 24,576 isolated records
+in 10.934 s without constructing a complete dense tree volume.
 
 ## 10. The world seed
 

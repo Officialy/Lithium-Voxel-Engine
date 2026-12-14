@@ -2063,6 +2063,12 @@ queries or caller-bounded detail crops. Its classes (air, wood, bark, oak leaf,
 redwood foliage) are semantic bytes, not material registry IDs. A future world
 importer must resolve materials and use the command/import path with separate
 allocation budgets. No full-tree dense volume or runtime cache is created.
+Voxelizer version 2 uses closed-cell overlap with swept, linearly varying woody
+balls; authored radii and graph version 1 are preserved. Redwood ribs and
+selected feather axes supplement the separate foliage masks with closed-cell
+coverage. Bounded support diagnostics distinguish six-neighbour
+wood components from 26-neighbour foliage paths; these do not install or
+validate the live world's material-dependent physics rules.
 The [arbor checkpoint](docs/arbor-generator.md) records the current architecture,
 measurements, reproducible examples and limits. This additive authoring path
 allows tree development before the centimetre runtime is integrated.

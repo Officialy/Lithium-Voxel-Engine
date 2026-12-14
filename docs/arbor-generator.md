@@ -1,12 +1,15 @@
 # Standalone oak and coast-redwood generator
 
-R01, 14 December 2026. The Rust `lithium_gen::arbor` module constructs physical
+R02, 14 December 2026. The Rust `lithium_gen::arbor` module constructs physical
 tree assets independently of the current terrain tree stage. It provides an
 inspectable parent-attached branch graph, reproducible species recipes,
 physically sized foliage, and a CPU sampler for bounded 1 cm detail crops.
 The [research](research/procedural-trees.md) explains the algorithm comparison
 and the later constrained-growth direction. The
 [session handoff](1cm-next-steps.md) records the publication and verification.
+The [R02 coverage checkpoint](arbor-coverage.md) records the conservative
+woody voxelization and support audit. The graph generator and physical
+recipes remain at version 1; voxel occupancy is now version 2.
 
 ## What is implemented
 
@@ -34,7 +37,7 @@ The architecture rules distinguish:
   sprays. The old-growth damage control permits a shortened original leader
   with attached replacement growth and dead branches.
 
-These are architectural heuristics. R01 does not simulate physiological age,
+These are architectural heuristics. The generator does not simulate physiological age,
 sunlight, resource transport, branch competition, collision avoidance or wind.
 It has no pipe-model thickness solve, scanned reference fit or detailed bark
 displacement. Species identity is explicit; giant sequoia is not the redwood
@@ -65,8 +68,8 @@ directory: the exporter refuses to replace its existing files.
 
 ```sh
 cargo run --release --locked -p lithium-gen --example arbor_export -- \
-  --out target/arbor-r01
-python3 scripts/arbor_preview.py target/arbor-r01
+  --out target/arbor-r02
+python3 scripts/arbor_preview.py target/arbor-r02 --revision R02
 ```
 
 The optional preview script requires Pillow and NumPy. It creates three
@@ -181,9 +184,10 @@ regression covers that recipe. The complete reported run uses the fix.
 ## Centimetre sampling contract
 
 `VoxelSampler` indexes branch segments and foliage in a deterministic BVH.
-`sample_cm([x, y, z])` evaluates the cell centre at
-`([x, y, z] + 0.5) × 0.01 m`, relative to the tree base. Queries allocate no
-scratch. `rasterize_crop` checks dimensions, integer endpoints, volume and the
+`sample_cm([x, y, z])` tests the closed 1 cm cell against swept woody volumes.
+The cell centre at `([x, y, z] + 0.5) × 0.01 m`, relative to the tree base,
+still selects bark/interior appearance and the foliage mask. Queries allocate
+no heap storage. `rasterize_crop` checks dimensions, integer endpoints, volume and the
 caller budget before reserving the x-fastest byte buffer. Adjacent and negative
 coordinate crops use the same sampling lattice.
 
@@ -196,18 +200,24 @@ coordinate crops use the same sampling lattice.
 | 4 | Redwood foliage |
 
 These are semantic classes, not engine material registry IDs. Inner wood wins
-over bark and foliage at overlaps. The woody union is a sequence of tapered
-capsules; the bark shell has no sculpted fissures. Foliage has a minimum 1 cm
+over bark and foliage at overlaps. The woody union is a sequence of swept
+balls with linearly interpolated radii; the bark shell has no sculpted fissures.
+Cells touched only by a woody boundary receive bark. Foliage has a minimum 1 cm
 sampling slab/footprint, a lobed oak mask and a sparse redwood rib/needle-row
-mask. That sampling convention is not the physical thickness of a leaf.
+mask. Redwood ribs and selected feather axes additionally cover every touched
+closed cell, with rows rooted inside and clipped to the sampling envelope. That
+sampling convention is not the physical thickness of a leaf or needle.
 
-**Graph connectivity does not guarantee voxel connectivity.** Thin wood is not
-inflated. A 2 mm-radius twig between cell-centre planes can disappear; shifting
-it 5 mm can produce only diagonal voxel contacts. The regression test retains
-both cases, including foliage whose support exists in the graph but disappears
-from occupancy. Before physics integration, add an explicitly versioned thin
-wood coverage policy and test the exact face/edge connectivity required by the
-engine. Merely increasing all authored radii would conceal the problem.
+**Coverage and support have separate contracts.** R01 centre sampling could
+lose a 2 mm-radius twig entirely, or retain only diagonal cells after a 5 mm
+translation. R02 includes cells touched on faces, edges or corners and tests
+actual six-neighbour woody connectivity across those cases and millimetre
+phases. Authored radii are preserved; sub-centimetre twigs can occupy multiple
+centimetre cells. The separate `arbor_support` example checks 26-neighbour
+foliage paths and records boundary uncertainty. These diagnostics do not
+replace material-dependent runtime support rules or establish whole-tree
+connectivity merely from an analytic attachment. See the
+[coverage checkpoint](arbor-coverage.md) for the measured comparison and limits.
 
 Full formulas and budgets are in [generation](systems/generation.md#9b-standalone-arbor-assets)
 and [generation maths](systems/generation-math.md#9b-standalone-arbor-sampling).
@@ -239,7 +249,7 @@ The crop format is a 48-byte little-endian header followed by raw class bytes:
 | Offset | Type | Meaning |
 |---:|---|---|
 | 0 | 8 bytes | `LTCMVOX\0` |
-| 8 | `u32` | Voxelizer version, currently 1 |
+| 8 | `u32` | Voxelizer version, currently 2 |
 | 12 | 3 × `i64` | Minimum local centimetre coordinate |
 | 36 | 3 × `u32` | Dimensions, x/y/z |
 | 48 | `u8[]` | `x + y*nx + z*nx*ny` cell order |
@@ -250,6 +260,10 @@ recipe and any future material/coverage policy. No runtime cache is introduced
 by this checkpoint.
 
 ## Verification
+
+R02 coverage, support diagnostics and final workspace checks are recorded in
+[the coverage checkpoint](arbor-coverage.md). The following R01 evidence is
+retained for the unchanged graph generator and its 10,000-variant audit.
 
 `bash scripts/check.sh` passed on the R01 source: formatting, strict
 workspace/all-target Clippy, 1,763 workspace tests with 0 failed and 98 existing
@@ -273,8 +287,8 @@ streaming stage, world mutation, physics rule or centimetre persistence format
 is changed to consume these assets.
 
 Next, compare the parametric oak scaffold with constrained crown growth and
-reference silhouettes, improve old-redwood reiteration, and resolve thin wood
-coverage. Then implement a material-resolved bounded bulk importer with
+reference silhouettes, improve old-redwood reiteration, and extend occupancy
+validation toward complete assets. Then implement a material-resolved bounded bulk importer with
 uniform interior classification, region budgets, paging and recoverable asset
 metadata. Full-size redwoods require a larger scene than the current centimetre
 GPU preview window. Whole-tree 1 cm rendering and runtime performance remain

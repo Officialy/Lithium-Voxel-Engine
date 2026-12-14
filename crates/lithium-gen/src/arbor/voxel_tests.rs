@@ -68,16 +68,20 @@ fn add_leaf(asset: &mut TreeAsset, kind: FoliageKind, height: f32, id: u64) {
 }
 
 #[test]
-fn cylinder_cells_match_independent_radial_reference() {
+fn cylinder_cells_match_independent_closed_box_reference() {
     let asset = cylinder();
     let sampler = VoxelSampler::new(&asset).unwrap();
     for z in -13..13 {
         for x in -13..13 {
-            // Away from the rounded caps, the section is an exact circle.
+            // A cell touches the cylinder when its closest x/z point lies
+            // inside the circle. Appearance still uses its centre sample.
             let xf = (x as f64 + 0.5) / 100.0;
             let zf = (z as f64 + 0.5) / 100.0;
             let d2 = xf * xf + zf * zf;
-            let expected = if d2 > 0.1 * 0.1 {
+            let dx = (x as f64 / 100.0).max(-(x as f64 + 1.0) / 100.0).max(0.0);
+            let dz = (z as f64 / 100.0).max(-(z as f64 + 1.0) / 100.0).max(0.0);
+            let r = f64::from(asset.branches[0].points[0].radius_m);
+            let expected = if dx * dx + dz * dz > r * r {
                 0
             } else if d2 <= 0.088 * 0.088 {
                 1
@@ -92,7 +96,7 @@ fn cylinder_cells_match_independent_radial_reference() {
 }
 
 #[test]
-fn taper_and_rounded_caps_match_independent_sections() {
+fn tapered_sweep_preserves_centre_classification_and_covers_its_caps() {
     let mut asset = cylinder();
     asset.branches[0].points[1].radius_m = 0.025;
     let sampler = VoxelSampler::new(&asset).unwrap();
@@ -107,21 +111,25 @@ fn taper_and_rounded_caps_match_independent_sections() {
             for x in -12..12 {
                 let xf = (x as f64 + 0.5) / 100.0;
                 let zf = (z as f64 + 0.5) / 100.0;
-                // Interior planes are circles with linearly varying radii;
-                // planes beyond either endpoint are sections of its sphere.
+                // The appearance rule uses the closest centreline parameter;
+                // points beyond either endpoint use its spherical cap.
                 let vertical = yf - height;
                 let d2 = xf * xf + zf * zf + vertical * vertical;
-                let expected = if d2 > radius * radius {
-                    0
-                } else if d2 <= core * core {
-                    1
+                let actual = sampler.sample_cm([x, y, z]);
+                if d2 <= core * core {
+                    assert_eq!(actual, 1, "{x}, {y}, {z}");
+                } else if d2 <= radius * radius {
+                    assert_eq!(actual, 2, "{x}, {y}, {z}");
                 } else {
-                    2
-                };
-                assert_eq!(sampler.sample_cm([x, y, z]), expected, "{x}, {y}, {z}");
+                    assert_ne!(actual, 1, "{x}, {y}, {z}");
+                }
             }
         }
     }
+    assert_eq!(sampler.sample_cm([0, -11, 0]), 2);
+    assert_eq!(sampler.sample_cm([0, -12, 0]), 0);
+    assert_eq!(sampler.sample_cm([0, 302, 0]), 2);
+    assert_eq!(sampler.sample_cm([0, 303, 0]), 0);
 }
 
 #[test]
@@ -242,7 +250,7 @@ fn foliage_masks_have_holes_and_remain_thin() {
 }
 
 #[test]
-fn narrow_diagonal_twig_can_disappear_while_its_attached_leaf_remains() {
+fn narrow_diagonal_twig_keeps_face_contacts_between_sample_planes() {
     fn fixture(height: f32) -> TreeAsset {
         let mut asset = cylinder();
         let tip = Vec3::new(0.3, height, 0.3);
@@ -286,29 +294,56 @@ fn narrow_diagonal_twig_can_disappear_while_its_attached_leaf_remains() {
         asset
     }
 
-    // This plane lies 5 mm from both neighbouring centre-sample planes.
-    // The graph is attached correctly, but its 2 mm radius reaches neither.
+    fn face_connected(crop: &VoxelCrop) {
+        let start = crop.cells.iter().position(|&v| v == 1 || v == 2).unwrap();
+        let mut seen = vec![false; crop.cells.len()];
+        let mut queue = vec![start];
+        seen[start] = true;
+        let [nx, ny, nz] = crop.dimensions.map(|v| v as usize);
+        while let Some(i) = queue.pop() {
+            let [x, y, z] = [i % nx, (i / nx) % ny, i / (nx * ny)];
+            for (axis, coordinate) in [x, y, z].into_iter().enumerate() {
+                let extent = [nx, ny, nz][axis];
+                let stride = [1, nx, nx * ny][axis];
+                for next in [
+                    coordinate.checked_sub(1).map(|_| i - stride),
+                    (coordinate + 1 < extent).then_some(i + stride),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    if !seen[next] && matches!(crop.cells[next], 1 | 2) {
+                        seen[next] = true;
+                        queue.push(next);
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            seen.into_iter().filter(|&v| v).count(),
+            crop.cells.iter().filter(|&&v| v == 1 || v == 2).count()
+        );
+    }
+
+    // The axis lies 5 mm from both neighbouring cell-centre planes. Physical
+    // cell overlap preserves its thin cross-section on either side of y=1 m.
     let asset = fixture(1.0);
     let sampler = VoxelSampler::new(&asset).unwrap();
-    let absent = sampler
+    let covered = sampler
         .rasterize_crop([12, 99, 12], [18, 2, 18], 648)
         .unwrap();
-    assert_eq!(absent.non_air_count(), 0);
+    assert!(covered.non_air_count() > 18);
+    face_connected(&covered);
     assert_eq!(sampler.sample_cm([35, 99, 30]), 3);
 
-    // A 5 mm translation places the same twig on a sample plane. Eighteen
-    // diagonal cells now survive, but none share a face with another.
+    // Moving onto a sample plane does not remove the face-connected cover.
     let aligned_asset = fixture(1.005);
     let aligned_sampler = VoxelSampler::new(&aligned_asset).unwrap();
     let aligned = aligned_sampler
         .rasterize_crop([12, 100, 12], [18, 1, 18], 324)
         .unwrap();
-    assert_eq!(aligned.non_air_count(), 18);
-    for z in 0..18 {
-        for x in 0..18 {
-            assert_eq!(aligned.get([x, 0, z]), Some(if x == z { 2 } else { 0 }));
-        }
-    }
+    assert!(aligned.non_air_count() > 18);
+    face_connected(&aligned);
 }
 
 #[test]
@@ -337,9 +372,9 @@ fn spatial_index_matches_unpruned_primitive_union() {
             let range = if axis == 1 { 320 } else { 50 };
             *value = ((random >> 32) % range) as i64 - 10;
         }
-        let point = Vec3::from_array(coordinate.map(|v| ((v as f64 + 0.5) / 100.0) as f32));
+        let cell = Cell::new(coordinate);
         let reference = sampler.primitives.iter().fold(0, |value, primitive| {
-            combine(value, sampler.primitive_class(primitive, point))
+            combine(value, sampler.primitive_class(primitive, cell))
         });
         assert_eq!(sampler.sample_cm(coordinate), reference, "{coordinate:?}");
     }
@@ -353,4 +388,66 @@ fn malformed_asset_is_rejected_before_queries() {
         VoxelSampler::new(&asset),
         Err(TreeError::InvalidGraph(_))
     ));
+}
+
+#[test]
+fn foliage_broad_phase_retains_endpoint_touches_after_cancellation() {
+    let axis = Vec3::new(0.8, 0.6, 0.0);
+    let side = Vec3::new(0.6, -0.8, 0.0);
+    let centre = Vec3::new(-0.989_999_83, 0.0, 0.0);
+    let base = centre - axis;
+    let mut asset = cylinder();
+    asset.branches[0].points = vec![
+        BranchPoint {
+            position: base - Vec3::Y * 0.01,
+            radius_m: 0.0001,
+        },
+        BranchPoint {
+            position: base,
+            radius_m: 0.0001,
+        },
+    ];
+    asset.foliage.push(Foliage {
+        id: 1,
+        attachment: Attachment {
+            branch_id: 0,
+            segment: 0,
+            t: 1.0,
+        },
+        kind: FoliageKind::RedwoodSpray,
+        centre,
+        axis,
+        side,
+        length_m: 2.0,
+        width_m: 0.666_666_03,
+        leaf_length_m: 2.0,
+        leaf_width_m: 1.255_555_6,
+        shade: 0,
+    });
+    let sampler = VoxelSampler::new(&asset).unwrap();
+    let primitive = sampler
+        .primitives
+        .iter()
+        .find(|p| matches!(p.shape, Shape::Foliage { .. }))
+        .unwrap();
+    let Shape::Foliage {
+        axis, side, normal, ..
+    } = primitive.shape
+    else {
+        unreachable!();
+    };
+    let leaf = &asset.foliage[0];
+    let half = axis.abs() * (leaf.length_m * 0.5)
+        + side.abs() * (leaf.width_m * 0.5)
+        + normal.abs() * HALF_CELL_M;
+    let narrow = Bounds {
+        lo: (centre - half).to_array().map(f32::next_down).into(),
+        hi: (centre + half).to_array().map(f32::next_up).into(),
+    };
+    let cell = Cell::new([1, 33, 0]);
+    // A pre-summed f32 bound is below the +1 cm plane; the same feather's
+    // sequential endpoint additions put its tip above that plane.
+    assert!(!narrow.touches(cell));
+    assert_eq!(sampler.primitive_class(primitive, cell), 4);
+    assert_eq!(sampler.sample_cm([1, 33, 0]), 4);
 }

@@ -614,6 +614,13 @@ world import; do not interpret these bytes as runtime material IDs. See
 [the arbor guide](../arbor-generator.md) for reproducible commands, diagnostic
 export layout, species controls and the remaining integration work.
 
+Voxelizer version 2 includes closed-cell woody overlap rather than requiring
+wood to contain the cell centre. Regenerate version 1 crop caches when adopting
+it; graph recipes and geometry hashes remain version 1. `arbor_support` is an
+offline diagnostic example for six-neighbour wood and 26-neighbour foliage
+paths. It does not select material reach values or bind physics. The
+[coverage guide](../arbor-coverage.md) explains the audit's bounded scope.
+
 Trees are placed by the generator (`trees` stage, [A generator
 feature](#a-generator-feature)); they burn and fall when cut, while
 runtime tree growth is left to games to implement via a custom tick rule

@@ -57,6 +57,9 @@ Rust oak/coast-redwood graph generator, six physical specimen recipes,
 10,000-recipe catalogue expansion, CPU previews and bounded native 1 cm crops.
 It remains independent of the live terrain stage and centimetre world importer.
 
+[Centimetre tree coverage](arbor-coverage.md) records the version 2 woody
+overlap policy, native before/after fixtures and isolated foliage support audit.
+
 [Realistic oak and redwood generation](research/procedural-trees.md) compares
 procedural approaches, audits the existing tree code, and proposes a
 metre-space branch graph, six specimen fixtures and bounded 1 cm voxelization.

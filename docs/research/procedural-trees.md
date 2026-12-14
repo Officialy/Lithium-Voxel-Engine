@@ -342,6 +342,13 @@ have different connectivity from the current coarse plates. Treat attachment,
 detachment and wind integration as separate work, not an automatic benefit of
 changing generation density.
 
+The implemented [R02 coverage checkpoint](../arbor-coverage.md) now uses
+closed-cell intersection for wood, with a separate foliage support audit.
+Laine's topological treatment [R17] explains why point sampling thin volumes
+can lose connectivity and why boundary inclusion must be an explicit choice.
+The prototype's conservative rule preserves physical graph radii while
+allowing multiple centimetre cells to cover a thinner twig.
+
 ### 6.2 Traverse geometry hierarchically
 
 1. Query only branch, bark and foliage primitives overlapping the requested box.
@@ -500,7 +507,7 @@ Generated renders and benchmark outputs remain outside tracked repository files.
 
 ## 10. Research checkpoint and next steps
 
-This checkpoint is documentation only. The existing tree and centimetre code
+The original research checkpoint was documentation only. The existing tree and centimetre code
 were inspected; no runtime code, content dimensions or shaders were changed.
 `scripts/check.sh` was attempted in the research environment and stopped at
 its first Cargo invocation because Cargo is not installed. No Rust checks or
@@ -508,11 +515,18 @@ GPU validation are claimed for this research commit. Separate documentation
 checks passed for 52 local links across the three changed documents, balanced
 code fences, whitespace and dimensional arithmetic; `git diff --check` passed.
 
-Next implementation work is Slice A followed by a minimal Slice B comparison:
+Its proposed next implementation work was Slice A followed by a minimal Slice B comparison:
 introduce the stable graph and physically sized profiles, generate the six
 fixtures, and compare oak/redwood leafless silhouettes. Then add one exact
 1 cm junction and one foliage crop through a bounded adapter. Benchmark those
 before committing to any full-catalogue voxel bake.
+
+The [arbor generator](../arbor-generator.md) records the subsequent graph,
+six-specimen and 10,000-variant implementation. The
+[coverage checkpoint](../arbor-coverage.md) records the later versioned voxel
+policy and measured support checks. Their execution evidence supersedes the
+research environment's missing-toolchain limitation without turning the
+remaining proposed growth models into implemented features.
 
 ## References
 
@@ -536,3 +550,4 @@ are proposed engineering choices unless explicitly attributed.
 - **R14:** Shinozaki et al. (1964), [A quantitative analysis of plant form: the pipe model theory, I](https://www.jstage.jst.go.jp/article/seitai/14/3/14_KJ00001775191/_article/-char/en).
 - **R15:** OpenVDB, [Overview: tile, voxel and background values](https://www.openvdb.org/documentation/doxygen/overview.html).
 - **R16:** INRIA, [GigaVoxels / GigaSpace](https://gigavoxels.inria.fr/WhatIsGigaVoxels.html).
+- **R17:** Laine (2013), [A Topological Approach to Voxelization](https://research.nvidia.com/sites/default/files/pubs/2013-06_A-Topological-Approach/laine2013egsr_paper.pdf), especially effective dimension and degenerate intersections in sections 3.1–3.2.

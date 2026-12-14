@@ -119,7 +119,7 @@ def read_crop(path):
     if len(data) < 48 or data[:8] != b"LTCMVOX\0":
         raise ValueError(f"invalid crop header: {path}")
     version = struct.unpack_from("<I", data, 8)[0]
-    if version != 1:
+    if version not in (1, 2):
         raise ValueError(f"unsupported voxelizer version {version}")
     dimensions = struct.unpack_from("<III", data, 36)
     if len(data) != 48 + math.prod(dimensions):
@@ -178,6 +178,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--revision", default="R02", choices=["R01", "R02"])
     options = parser.parse_args()
     out = options.out or options.directory
     out.mkdir(parents=True, exist_ok=True)
@@ -190,9 +191,9 @@ def main():
     overview = Image.new("RGB", (columns * 720, 140 + row_count * 830), (249, 250, 247))
     skeletons = Image.new("RGB", overview.size, (249, 250, 247))
     details = Image.new("RGB", (columns * 720, 140 + row_count * 590), (249, 250, 247))
-    heading(overview, "LITHIUM / Procedural trees R01",
+    heading(overview, f"LITHIUM / Procedural trees {options.revision}",
             "Generated Rust assets · whole-tree graph previews · individual panel scales")
-    heading(skeletons, "LITHIUM / Branch architecture R01",
+    heading(skeletons, f"LITHIUM / Branch architecture {options.revision}",
             "The same generated assets with foliage hidden · connected parent-child structure")
     heading(details, "LITHIUM / Native 1 cm detail",
             "Occupied cells from the CPU voxel sampler · wood junctions + attached foliage")
@@ -230,9 +231,9 @@ def main():
                   f"Each crop: {cells.shape[0]} cm cube · minimum leaf thickness: 1 cell",
                   font=font(16), fill=MUTED)
         print(f"rendered {row['name']}", flush=True)
-    overview.save(out / "Lithium_Trees_R01_Overview.png")
-    skeletons.save(out / "Lithium_Trees_R01_Skeletons.png")
-    details.save(out / "Lithium_Trees_R01_1cm_Details.png")
+    overview.save(out / f"Lithium_Trees_{options.revision}_Overview.png")
+    skeletons.save(out / f"Lithium_Trees_{options.revision}_Skeletons.png")
+    details.save(out / f"Lithium_Trees_{options.revision}_1cm_Details.png")
 
 
 if __name__ == "__main__":

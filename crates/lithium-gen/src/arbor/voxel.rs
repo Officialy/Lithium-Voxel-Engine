@@ -1,17 +1,23 @@
 //! Bounded centimetre crops from analytic branches and approximate foliage.
 //!
-//! Wood uses cell-centre tests against tapered capsule segments. Foliage uses
-//! one-centimetre minimum thickness/footprints; that is a sampling convention,
-//! not physical leaf thickness. The semantic classes are not registry IDs.
+//! Wood conservatively covers closed cells touched by a linearly varying ball
+//! sweep. The cell centre determines the inner-wood versus bark appearance.
+//! Foliage uses one-centimetre minimum thickness/footprints; that is a sampling
+//! convention, not physical leaf thickness. Redwood rib and selected feather
+//! axes also cover closed cells. Classes are not registry IDs.
 
-use std::f32::consts::PI;
+#[path = "coverage.rs"]
+mod coverage;
+#[path = "foliage_coverage.rs"]
+mod foliage_coverage;
 
 use glam::Vec3;
 
 use super::{Foliage, FoliageKind, TreeAsset, TreeError};
+use coverage::Cell;
 
 /// Version of the centimetre occupancy, bark and foliage sampling rules.
-pub const VOXELIZER_VERSION: u32 = 1;
+pub const VOXELIZER_VERSION: u32 = 2;
 
 const DEFAULT_PRIMITIVE_LIMIT: usize = 1_000_000;
 const HALF_CELL_M: f32 = 0.005;
@@ -31,8 +37,8 @@ impl Bounds {
         }
     }
 
-    fn contains(self, point: Vec3) -> bool {
-        point.cmpge(self.lo).all() && point.cmple(self.hi).all()
+    fn touches(self, cell: Cell) -> bool {
+        self.lo.as_dvec3().cmple(cell.hi).all() && self.hi.as_dvec3().cmpge(cell.lo).all()
     }
 }
 
@@ -40,10 +46,10 @@ impl Bounds {
 enum Shape {
     Wood {
         a: Vec3,
-        delta: Vec3,
+        b: Vec3,
         inverse_length_squared: f32,
         radius_a: f32,
-        radius_delta: f32,
+        radius_b: f32,
     },
     Foliage {
         index: usize,
@@ -118,19 +124,28 @@ impl<'a> VoxelSampler<'a> {
                 let radius_a = pair[0].radius_m;
                 let radius_b = pair[1].radius_m;
                 let delta = b - a;
-                let radius = Vec3::splat(radius_a.max(radius_b));
+                let radius = f64::from(radius_a.max(radius_b))
+                    + coverage::roundoff(a, b, radius_a.max(radius_b));
                 primitives.push(Primitive {
                     bounds: Bounds {
-                        lo: a.min(b) - radius,
-                        hi: a.max(b) + radius,
+                        lo: (a.min(b).as_dvec3() - radius)
+                            .as_vec3()
+                            .to_array()
+                            .map(f32::next_down)
+                            .into(),
+                        hi: (a.max(b).as_dvec3() + radius)
+                            .as_vec3()
+                            .to_array()
+                            .map(f32::next_up)
+                            .into(),
                     },
                     ordinal: primitives.len(),
                     shape: Shape::Wood {
                         a,
-                        delta,
+                        b,
                         inverse_length_squared: 1.0 / delta.length_squared(),
                         radius_a,
-                        radius_delta: radius_b - radius_a,
+                        radius_b,
                     },
                 });
             }
@@ -141,13 +156,26 @@ impl<'a> VoxelSampler<'a> {
             let axis = leaf.axis.normalize();
             let side = (leaf.side - axis * axis.dot(leaf.side)).normalize();
             let normal = axis.cross(side);
-            let half = axis.abs() * (0.5 * leaf.length_m).max(HALF_CELL_M)
-                + side.abs() * (0.5 * leaf.width_m).max(HALF_CELL_M)
-                + normal.abs() * HALF_CELL_M;
+            let half = axis.as_dvec3().abs() * f64::from((0.5 * leaf.length_m).max(HALF_CELL_M))
+                + side.as_dvec3().abs() * f64::from((0.5 * leaf.width_m).max(HALF_CELL_M))
+                + normal.as_dvec3().abs() * f64::from(HALF_CELL_M);
+            let centre = leaf.centre.as_dvec3();
+            // Masks and feather endpoints use f32 arithmetic. Their different
+            // sum order can exceed a pre-summed bound near cancellation; this
+            // broad-phase-only margin keeps those candidates for exact tests.
+            let padding = (centre.abs() + half + 1.0) * (8.0 * f64::from(f32::EPSILON));
             primitives.push(Primitive {
                 bounds: Bounds {
-                    lo: leaf.centre - half,
-                    hi: leaf.centre + half,
+                    lo: (centre - half - padding)
+                        .as_vec3()
+                        .to_array()
+                        .map(f32::next_down)
+                        .into(),
+                    hi: (centre + half + padding)
+                        .as_vec3()
+                        .to_array()
+                        .map(f32::next_up)
+                        .into(),
                 },
                 ordinal: primitives.len(),
                 shape: Shape::Foliage {
@@ -181,34 +209,40 @@ impl<'a> VoxelSampler<'a> {
             + self.nodes.capacity() * size_of::<Node>()
     }
 
-    /// Bounds of all sampled primitives, including the foliage thickness policy.
+    /// Bounds of sampled primitives, including foliage thickness and roundoff.
+    ///
+    /// This bounds the analytic shapes, not the full volume of occupied cells.
+    /// Closed-touch coverage may include a cell just outside a boundary plane;
+    /// whole-asset crop planning must retain a one-cell margin on every side.
     pub fn bounds(&self) -> (Vec3, Vec3) {
         let bounds = self.nodes[0].bounds;
         (bounds.lo, bounds.hi)
     }
 
-    /// Sample the centre of one tree-local centimetre cell.
+    /// Sample one tree-local centimetre cell.
     ///
     /// Cell `[x,y,z]` covers `[x,x+1) × [y,y+1) × [z,z+1)` centimetres.
-    /// Negative coordinates use the identical lattice. Coordinates outside the
-    /// bounded asset return air before any primitive is tested. No allocation
-    /// occurs during a sample.
+    /// Wood coverage includes touches on the closed cell boundary, including
+    /// face, edge and corner ties; centre tests classify its bark/interior.
+    /// Foliage uses its centre-sampled mask, supplemented by closed-cell cover
+    /// of the redwood rib and selected feather axes. Negative coordinates use
+    /// the same lattice. Cells outside the bounded asset return air before
+    /// primitive tests. No allocation occurs during a sample.
     pub fn sample_cm(&self, local_cm: [i64; 3]) -> u8 {
-        let point = Vec3::from_array(local_cm.map(|v| ((v as f64 + 0.5) / 100.0) as f32));
-        self.sample_point(point)
+        self.sample_cell(Cell::new(local_cm))
     }
 
-    fn sample_point(&self, point: Vec3) -> u8 {
+    fn sample_cell(&self, cell: Cell) -> u8 {
         let mut cursor = 0;
         let mut material = 0;
         while let Some(node) = self.nodes.get(cursor) {
-            if !node.bounds.contains(point) {
+            if !node.bounds.touches(cell) {
                 cursor = node.escape;
                 continue;
             }
             for primitive in &self.primitives[node.first..node.first + node.count] {
-                if primitive.bounds.contains(point) {
-                    material = combine(material, self.primitive_class(primitive, point));
+                if primitive.bounds.touches(cell) {
+                    material = combine(material, self.primitive_class(primitive, cell));
                     if material == 1 {
                         return material;
                     }
@@ -219,21 +253,23 @@ impl<'a> VoxelSampler<'a> {
         material
     }
 
-    fn primitive_class(&self, primitive: &Primitive, point: Vec3) -> u8 {
+    fn primitive_class(&self, primitive: &Primitive, cell: Cell) -> u8 {
+        let point = cell.centre;
         match primitive.shape {
             Shape::Wood {
                 a,
-                delta,
+                b,
                 inverse_length_squared,
                 radius_a,
-                radius_delta,
+                radius_b,
             } => {
-                let t = ((point - a).dot(delta) * inverse_length_squared).clamp(0.0, 1.0);
-                let radius = radius_a + t * radius_delta;
-                let d2 = (point - (a + delta * t)).length_squared();
-                if d2 > radius * radius {
+                if !coverage::swept_ball_touches(cell, a, b, radius_a, radius_b) {
                     return 0;
                 }
+                let delta = b - a;
+                let t = ((point - a).dot(delta) * inverse_length_squared).clamp(0.0, 1.0);
+                let radius = radius_a + t * (radius_b - radius_a);
+                let d2 = (point - (a + delta * t)).length_squared();
                 let shell = (radius * 0.12).clamp(0.005, 0.08);
                 let core = (radius - shell).max(0.0);
                 if core > 0.0 && d2 <= core * core {
@@ -249,11 +285,7 @@ impl<'a> VoxelSampler<'a> {
                 normal,
             } => {
                 let leaf = &self.asset.foliage[index];
-                let offset = point - leaf.centre;
-                if offset.dot(normal).abs() > HALF_CELL_M {
-                    return 0;
-                }
-                foliage_class(leaf, offset.dot(axis), offset.dot(side))
+                foliage_coverage::sample(leaf, axis, side, normal, cell)
             }
         }
     }
@@ -401,44 +433,6 @@ fn combine(previous: u8, candidate: u8) -> u8 {
         previous
     } else {
         previous.min(candidate)
-    }
-}
-
-fn foliage_class(leaf: &Foliage, along: f32, across: f32) -> u8 {
-    let half_length = (0.5 * leaf.length_m).max(HALF_CELL_M);
-    let half_width = (0.5 * leaf.width_m).max(HALF_CELL_M);
-    if along.abs() > half_length || across.abs() > half_width {
-        return 0;
-    }
-    match leaf.kind {
-        FoliageKind::OakLeaf => {
-            let u = along / half_length;
-            let ellipse = libm::sqrtf((1.0 - u * u).max(0.0));
-            let lobes = 0.78 + 0.22 * crate::math::cos(5.0 * PI * u);
-            if across.abs() <= half_width * ellipse * lobes {
-                3
-            } else {
-                0
-            }
-        }
-        FoliageKind::RedwoodSpray => {
-            // This coarse mask preserves a rib and alternating feather rows.
-            // Selected needles have a minimum 1 cm footprint and 1.8 cm row
-            // spacing; it is not a physically exact per-needle voxel model.
-            if across.abs() <= HALF_CELL_M {
-                return 4;
-            }
-            let reach = leaf.leaf_length_m.min(half_width).max(HALF_CELL_M);
-            if across.abs() > reach {
-                return 0;
-            }
-            let spacing = (leaf.leaf_width_m * 3.0).max(0.018);
-            let phase = if across < 0.0 { 0.0 } else { 0.5 };
-            let row = (along + half_length - 0.35 * across.abs()) / spacing - phase;
-            let distance = (row - row.round()).abs() * spacing;
-            let half_needle = (0.5 * leaf.leaf_width_m).max(HALF_CELL_M);
-            if distance <= half_needle { 4 } else { 0 }
-        }
     }
 }
 
