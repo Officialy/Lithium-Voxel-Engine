@@ -1,0 +1,87 @@
+# Standalone botanical fixtures. These do not replace terrain species.
+# Dimensions are art-directed targets, not fitted age/allometry estimates.
+version = 1
+
+[[specimen]]
+name = "young_oak"
+species = "pedunculate_oak"
+habit = "young"
+seed = 101
+height_m = 8.0
+dbh_m = 0.25
+crown_width_m = 6.0
+crown_base_m = 1.5
+leaf_length_m = 0.10
+leaf_width_m = 0.055
+foliage_density = 1.0
+damage = 0.0
+
+[[specimen]]
+name = "open_grown_oak"
+species = "pedunculate_oak"
+habit = "open_grown"
+seed = 102
+height_m = 22.0
+dbh_m = 1.1
+crown_width_m = 24.0
+crown_base_m = 4.0
+leaf_length_m = 0.10
+leaf_width_m = 0.055
+foliage_density = 1.0
+damage = 0.0
+
+[[specimen]]
+name = "woodland_oak"
+species = "pedunculate_oak"
+habit = "woodland"
+seed = 103
+height_m = 30.0
+dbh_m = 0.8
+crown_width_m = 13.0
+crown_base_m = 13.0
+leaf_length_m = 0.10
+leaf_width_m = 0.055
+foliage_density = 1.0
+damage = 0.0
+
+[[specimen]]
+name = "young_coast_redwood"
+species = "coast_redwood"
+habit = "young"
+seed = 201
+height_m = 18.0
+dbh_m = 0.5
+crown_width_m = 6.0
+crown_base_m = 2.5
+leaf_length_m = 0.020
+leaf_width_m = 0.002
+foliage_density = 1.0
+damage = 0.0
+
+[[specimen]]
+name = "mature_coast_redwood"
+species = "coast_redwood"
+habit = "woodland"
+seed = 202
+height_m = 60.0
+dbh_m = 2.0
+crown_width_m = 12.0
+crown_base_m = 26.0
+leaf_length_m = 0.020
+leaf_width_m = 0.002
+foliage_density = 1.0
+damage = 0.0
+
+[[specimen]]
+name = "old_coast_redwood"
+species = "coast_redwood"
+habit = "old_growth"
+seed = 203
+height_m = 90.0
+dbh_m = 4.0
+crown_width_m = 18.0
+crown_base_m = 39.0
+leaf_length_m = 0.020
+leaf_width_m = 0.002
+foliage_density = 1.0
+damage = 0.65

@@ -5,6 +5,11 @@ generator, specimen renders or performance results are implemented by this
 document. Source audit: `1c59567eab2bd7c73543dc3803f297533180d55a` on
 `hard-fork/1cm-foundation`. Research branch: `research/procedural-trees`.
 
+Implementation follow-up: [the standalone arbor checkpoint](../arbor-generator.md)
+records the first working graph generator, physical specimens, bounded detail
+voxelizer and actual verification. The research comparisons below remain the
+design rationale; proposed growth and runtime features are not implied complete.
+
 ## 1. Recommended direction
 
 Build a deterministic, species-aware **branch graph in local physical units**,

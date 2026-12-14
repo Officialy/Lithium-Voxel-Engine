@@ -1,6 +1,87 @@
 # Centimetre development — next steps and session handoff
 
-## Parallel tree research · 14 December 2026
+## Standalone tree generator R01 · 14 December 2026
+
+Branch: `research/procedural-trees`, continuing the research publication at
+`a331d39ce7859897d9d6dcd41f542140a5cfcfb2`. The branch retains its engine base
+`1c59567eab2bd7c73543dc3803f297533180d55a`; it does not advance the separate
+centimetre runtime's implementation gates. The
+[arbor guide](arbor-generator.md) contains the reproducible commands, output
+format, dimensions, memory figures, hashes and algorithm limits.
+
+### Completed tree work
+
+- Added `lithium_gen::arbor`: explicit parent-attached branch and bud graphs,
+  versioned physical recipes, species-specific oak/redwood architecture,
+  physical oak leaves and redwood sprays, stable geometry hashes and output
+  admission limits. Foliage quantity does not change wood or bud identities.
+- Added the six default-pack authoring recipes, a diagnostic exporter, and a
+  CPU preview script. Generated all six graphs, foliage-hidden previews and
+  twelve native 96³-cell detail crops. Whole-tree images are graph previews;
+  their redwood foliage draws physical spray envelopes. They are not full-tree
+  centimetre engine renders.
+- Added a deterministic BVH and bounded 1 cm sampling. Negative-coordinate and
+  adjacent crops agree. Semantic bytes require registry mapping before import.
+  A regression demonstrates that thin twigs can disappear or retain only
+  diagonal voxel contacts even though the analytic branch graph is connected.
+- Constructed and validated all 10,000 variants with master seed `20261214`,
+  retaining only recipes and audit rows. All geometry digests were distinct;
+  names/seeds, budgets and reported dimensions were checked against the manifest.
+  There were 5,001 oak and 4,999 redwood recipes. The audit took 333.0 s;
+  `generate` averaged 23.512 ms, p99 80.462 ms, with maximum graph vector capacity
+  22,288,576 bytes. These Linux x86-64 release measurements were taken during
+  concurrent compilation; they exclude BVHs and voxel baking.
+- The wider audit found an oak endpoint rounding defect at variant 6. Final
+  stem heights and the final scaffold attachment now preserve their exact
+  declared endpoint; a regression covers the failing recipe. The complete
+  audit and final six-specimen hash comparison use the fix.
+- Updated architecture, code map, extension guide and both generation system
+  pages. Ten small pre-existing Clippy sites in nine files were simplified
+  with equivalent behavior so the Rust 1.95 workspace gate can run cleanly.
+
+### Actual verification
+
+- Rust 1.95 release exporter built and ran. The final-source smoke run's six
+  graph hashes matched the saved specimen graphs and previews.
+- All 12 arbor integration tests and 14 arbor unit tests passed (5 growth,
+  9 voxel). These cover topology, dimensions, physical foliage, seed/worker
+  determinism, budgets, u64 TOML roundtrips, geometry references, seams and
+  both observed regressions.
+- `bash scripts/check.sh` passed with exit 0: formatting, strict workspace and
+  all-target Clippy, 1,763 workspace tests with 0 failed and 98 existing ignores,
+  and the separate built-in default-pack check (1 repeated test). All 26 new
+  arbor tests are included in the workspace total.
+- Exported JSON counts/hashes and all twelve crop headers, payload sizes and
+  occupied-cell counts matched `summary.csv`. Documentation links and
+  `git diff --check` passed. No generated output is tracked in git.
+
+No GPU was used for this work. The live terrain generator remains version 35
+at 16 cells per metre. There is no centimetre world importer, material binding,
+runtime tree cache or full-tree 1 cm bake in this checkpoint. Biological light
+competition, pipe-model thickness, branch collisions, detailed bark, wind,
+cross-platform hash verification and visual review of all 10,000 variants
+remain unimplemented or unverified.
+
+### Next tree actions and acceptance
+
+1. **Resolve thin wood coverage.** Add a separately versioned conservative
+   cell-box policy without altering authored radii. Test the required neighbour
+   connectivity and explicit twig-to-leaf support paths across positive and
+   negative crop seams. Keep the current aliasing fixture as a comparison.
+2. **Improve species architecture against references.** Compare the oak
+   scaffold with constrained crown growth; add collision/light-aware pruning
+   and more varied old-redwood replacement axes. Review fixed-seed leafless
+   and foliated silhouettes before changing the generator version.
+3. **Build the bounded centimetre importer.** Resolve semantic classes to
+   registry materials, classify empty and uniform interiors hierarchically,
+   bound mixed-region work and publish through the supported world command or
+   import path. Start with one 5.12 m region; measure peak scratch and refusals.
+4. **Validate the catalogue workflow in the engine.** Recheck fixed hashes on
+   Windows, add bounded asset/region caching and distant foliage detail, then
+   measure representative forest scenes. Full redwoods require a larger GPU
+   scene window; keep that renderer task separate from tree generation.
+
+## Earlier tree research · 14 December 2026
 
 Branch: `research/procedural-trees`, based on
 `1c59567eab2bd7c73543dc3803f297533180d55a` from
@@ -21,30 +102,22 @@ hierarchical voxelization for a 10,000-variant catalogue. The source audit
 records the existing metre-space generator, coarse oak foliage dimensions,
 current centimetre APIs, and the 10.24 m-per-axis GPU preview limit.
 
-This checkpoint changes documentation only. No new trees have been generated,
-and no runtime code, content settings or shaders have changed. The local
+That research checkpoint changed documentation only; it preceded R01 above.
+No new trees were generated, and no runtime code, content settings or shaders
+were changed in that earlier checkpoint. The local
 `bash scripts/check.sh` attempt stopped at `cargo fmt` because Cargo is not
-installed. Rust checks and GPU validation remain unrun for this research
-branch; previous engine results below are historical evidence for their named
-revision, not a new test run.
+installed. Rust checks and GPU validation were unrun at that research-only
+checkpoint; the R01 section above records the later Rust checks. Previous
+engine results below are historical evidence for their named revision.
 
 Documentation checks passed for 52 local links across the three changed
 documents, balanced code fences, whitespace and dimensional arithmetic.
 `git diff --check` passed. The research proposal received separate source/API
 and algorithm reviews; their two wording refinements are included.
 
-Next tree work, independently of the engine tasks below:
-
-1. Implement stable branch/bud IDs and explicit physical profiles in an
-   isolated `lithium-gen` module. Require valid topology and repeatable hashes.
-2. Generate the three oak and three coast-redwood fixture recipes, with
-   leafless and foliated previews. Compare the simple scaffold against
-   constrained crown growth before expanding the algorithm.
-3. Produce one native 1 cm branch-junction crop and one foliage/spray crop.
-   Check exact occupancy, negative coordinates and adjacent-region agreement.
-4. Measure graph, leaf and scratch memory before designing the bounded bulk
-   importer and baking representative full-size trees. Keep larger-scene
-   renderer work separate; the current GPU window cannot hold those trees.
+The original tree implementation plan is superseded by the completed R01 work
+and ordered tree actions above. The independent engine tasks below retain
+their named source revisions and historical verification results.
 
 ## Current checkpoint · 13 December 2026
 

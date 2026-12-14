@@ -50,10 +50,14 @@ The [material preview](1cm-materials.md) applies two unlit tables to
 one trace and verifies registry and image ownership. The same guide
 includes the opt-in discrete Vulkan surface and material check.
 
-## Procedural tree research
+## Procedural trees
+
+[Standalone arbor generator](arbor-generator.md) documents the implemented
+Rust oak/coast-redwood graph generator, six physical specimen recipes,
+10,000-recipe catalogue expansion, CPU previews and bounded native 1 cm crops.
+It remains independent of the live terrain stage and centimetre world importer.
 
 [Realistic oak and redwood generation](research/procedural-trees.md) compares
 procedural approaches, audits the existing tree code, and proposes a
 metre-space branch graph, six specimen fixtures and bounded 1 cm voxelization.
-It is a research proposal, not an implemented generator or a completed
-centimetre runtime integration.
+It records the original research and the later growth models still to assess.

@@ -2053,6 +2053,20 @@ Additional offscreen and benchmarking capabilities:
 
 ## 8. Streaming and generation (`lithium-gen`, `lithium-stream`)
 
+**Standalone physical tree assets.** `lithium_gen::arbor` generates a versioned
+metre-local branch graph, attached buds and physical oak leaves or coast-redwood
+sprays from a `TreeRecipe`. It is independent of `GeneratorPipeline`: the
+experimental graph does not replace the terrain tree stage or change
+`GENERATOR_VERSION`. `GenerationLimits` bound graph construction; an immutable
+`VoxelSampler` builds a bounded BVH and answers global-to-the-asset 1 cm cell
+queries or caller-bounded detail crops. Its classes (air, wood, bark, oak leaf,
+redwood foliage) are semantic bytes, not material registry IDs. A future world
+importer must resolve materials and use the command/import path with separate
+allocation budgets. No full-tree dense volume or runtime cache is created.
+The [arbor checkpoint](docs/arbor-generator.md) records the current architecture,
+measurements, reproducible examples and limits. This additive authoring path
+allows tree development before the centimetre runtime is integrated.
+
 `lithium-gen` exposes:
 
 ```rust
