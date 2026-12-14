@@ -2977,6 +2977,10 @@ seed and coordinates so independently generated parts agree. Keep the
 callback free of external writes because admission can fail after a
 prefix. See [Tree64](../1cm-tree.md#whole-region-generation) and the
 [B05 example](../1cm-b05.md).
+For a [B05 measurement](../1cm-b05-bench.md), preserve packet order,
+the complete CPU oracle, independent query buffers and the checksum
+for each scene. Give changed workloads their own generator revision
+and compare timings only within a matching configuration.
 
 `TreeSnapshot::export` and `lithium_render::cm_gpu::{PackedSnapshot,
 SnapshotGpu}` let an experimental consumer choose explicit export budgets,

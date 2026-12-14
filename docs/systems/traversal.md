@@ -40,6 +40,13 @@ random-material upload covers one 128 cm layer and its rays stay in
 that layer. The optional full upload must reproduce the layer results
 and trace additional segments across every internal Z boundary.
 
+The separate [B05 measurement mode](../1cm-b05-bench.md) records four
+1,280-ray batches in one command buffer per sample. It keeps 491,520
+query bytes plus 22,103,384 checkerboard bytes or 138,495,584 random
+layer bytes between submissions. The timed loop excludes generation,
+upload and hit readback. A serial wait measures completed wall time.
+Optional timestamps bracket the four passes on the device.
+
 Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
 child references, leaves and canonical payload bytes. Each synchronous
 N-query batch uses three 48N-byte GPU buffers plus its host result vector;

@@ -1,7 +1,12 @@
-//! Deterministic B05 correctness capture on CPU Vulkan. No performance timing.
+//! B05 CPU Vulkan correctness capture and explicit, separate trace benchmark.
 
+mod bench;
+#[path = "../support/cm_capture.rs"]
+mod cm_capture;
 #[path = "../support/cm_compare.rs"]
 mod cm_compare;
+#[path = "../support/cm_discrete.rs"]
+mod cm_discrete;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
 mod fixture;
@@ -109,12 +114,13 @@ enum Binding {
 }
 
 fn main() -> Result<()> {
-    let mut args = std::env::args_os().skip(1);
-    let binding = match (args.next(), args.next()) {
-        (None, None) => Binding::Default,
-        (Some(arg), None) if arg == "--full" => Binding::Full,
-        (Some(arg), None) if arg == "--full-if-supported" => Binding::IfSupported,
-        _ => return Err("usage: cm_b05 [--full | --full-if-supported]".into()),
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let binding = match args.as_slice() {
+        [] => Binding::Default,
+        [arg] if arg == "--full" => Binding::Full,
+        [arg] if arg == "--full-if-supported" => Binding::IfSupported,
+        [arg, rest @ ..] if arg == "--bench" => return bench::run(rest),
+        _ => return Err("usage: cm_b05 [--full | --full-if-supported | --bench ...]".into()),
     };
     let (device, queue) = cm_software::software_device(wgpu::Features::SHADER_INT64)?;
     eprintln!(

@@ -52,3 +52,5 @@ includes the opt-in discrete Vulkan surface and material check.
 The [B05 correctness fixture](1cm-b05.md) checks dense checkerboard and
 random-material queries, including the default storage binding limit
 and optional full-region layer crossings.
+The [B05 trace benchmark](1cm-b05-bench.md) measures repeated checked
+packet sets and records device timestamps where available.

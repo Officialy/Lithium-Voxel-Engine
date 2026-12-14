@@ -155,6 +155,9 @@ checkerboard upload and four bounded random-material uploads against
 complete CPU regions. It verifies default-limit refusal before an
 optional second CPU Vulkan device can accept the full random pack.
 The second device owns all of its pipelines and resources.
+The separate [B05 measurement mode](docs/1cm-b05-bench.md) keeps four
+independent Q12 batches resident. It verifies the CPU reference and
+hit checksum before measuring serial submissions on one selected adapter.
 
 `TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
 and a half-open displacement segment. Exact dyadic comparisons determine

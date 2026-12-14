@@ -7,6 +7,8 @@ on:
       - 'scripts/cm_foundation.rs'
       - 'scripts/cm_leaf_bench.rs'
       - 'scripts/cm_store_bench.rs'
+      - 'scripts/cm_b05_bench.py'
+      - 'scripts/test_cm_b05_bench.py'
       - 'scripts/check.sh'
       - 'scripts/check_cm_foundation.sh'
       - 'scripts/metal_check.py'
@@ -63,6 +65,7 @@ jobs:
       - name: Run full CPU workspace checks
         run: |
           cargo metadata --locked --format-version 1 --no-deps > /dev/null
+          python3 -B scripts/test_cm_b05_bench.py
           rustfmt --edition 2024 --check scripts/cm_foundation.rs scripts/cm_leaf_bench.rs scripts/cm_store_bench.rs
           scripts/check.sh
       - name: Test centimetre shaders on CPU software Vulkan
@@ -86,7 +89,8 @@ jobs:
           # The test also restricts the instance to Vulkan and requires DeviceType::Cpu.
           cargo test --locked -p lithium-render cm_gpu::gpu_tests -- --ignored --nocapture --test-threads=1
           # Require actual 64-bit integer support in addition to the baseline run.
-          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::q12 -- --ignored --nocapture --test-threads=1
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::q12 -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-q12.log"
+          grep -Fxq 'Q12 native and baseline parity: 66 adversarial records' "${RUNNER_TEMP}/cm-q12.log"
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1
@@ -96,6 +100,23 @@ jobs:
           # Always test the refusal and layers. Try a second full binding on capable ICDs.
           cargo run --locked -p lithium-render --example cm_b05 -- --full-if-supported 2>&1 | tee "${RUNNER_TEMP}/cm-b05.log"
           grep -Fxq 'B05 Q12 trace SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b05.log"
+          if ! grep -q '^Skipped full binding: B05 --full unsupported:' "${RUNNER_TEMP}/cm-b05.log"; then
+            grep -Fxq 'B05 --full Q12 trace SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b05.log"
+            grep -Fxq 'B05 --full verified binding=138495320 identical_records=5120 cross_layer_hits=1152' "${RUNNER_TEMP}/cm-b05.log"
+          fi
+          # Validate the benchmark protocol without treating debug smoke as performance data.
+          for scene in checker random; do
+            cargo run --locked -p lithium-render --example cm_b05 -- --bench "$scene" --software --smoke > "${RUNNER_TEMP}/cm-b05-$scene.txt"
+            python3 -B - "$scene" "${RUNNER_TEMP}/cm-b05-$scene.txt" <<'PY'
+          import pathlib, sys
+          from scripts.cm_b05_bench import parse
+          scene, source = sys.argv[1:]
+          meta, rows = parse(pathlib.Path(source).read_text(), scene, None, smoke=True)
+          if meta["int64"] != "true":
+              sys.exit("expected native Int64 benchmark smoke")
+          print(f"B05 {scene} smoke verified {len(rows)} submissions, timestamps={meta['timestamps']}")
+          PY
+          done
           # Reused trace -> GPU image -> GPU composition, with every final
           # hit/color/status checked. Keep both previous capture regressions.
           cargo run --locked -p lithium-render --example cm_frame_preview -- "${RUNNER_TEMP}/cm-frame.png" 2>&1 | tee "${RUNNER_TEMP}/cm-frame.log"

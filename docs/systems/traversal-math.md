@@ -55,6 +55,13 @@ is silently converted into a unique unit geometry normal. The display
 mapping is independent of exact cell ownership and rational time; see
 [the GPU frame contract](../1cm-gpu-frame.md).
 
+The [B05 benchmark](../1cm-b05-bench.md) uses 20 workgroups per layer,
+four layers per submission. Each measured submission owns two timestamp
+slots. Subtract the beginning tick from the ending tick as integers
+before scaling by the queue period in nanoseconds and dividing by
+1,000,000 for milliseconds. This device interval overlaps the host
+submit and wait intervals. Missing timestamps stay unavailable.
+
 The optional [surface pass](../1cm-surface.md) adds signed travel rounded
 to the nearest tick to the integer local start. For each displacement
 component `d` and hit time `n/k`, the rounded travel `s` satisfies

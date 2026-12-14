@@ -1,6 +1,6 @@
 //! Explicit blocking capture, kept outside ordinary GPU frame recording.
 
-use super::cm_preview::Result;
+use super::Result;
 use lithium_render::cm_gpu::CmHit;
 
 /// Copy and read only the requested result prefix after prior submissions.
