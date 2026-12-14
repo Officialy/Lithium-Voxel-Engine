@@ -328,7 +328,7 @@ impl Capture {
         let p99 = times[(times.len() * 99).div_ceil(100) - 1];
         serde_json::json!({"file": self.name,"frames":self.samples.len()/2,"raw_peak":self.peak(),
             "shared_export_gain":gain,"initial_first_arrival_frame":self.earliest_arrival,
-            "first_nonzero_raw_frame":self.samples.chunks_exact(2).position(|frame| frame[0] != 0.0 || frame[1] != 0.0),
+            "first_nonzero_raw_frame":self.samples.as_chunks::<2>().0.iter().position(|frame| frame[0] != 0.0 || frame[1] != 0.0),
             "kira_render_ms":self.render_ms,"path_worker_ms":self.path_worker_ms,
             "path_queries":self.path_queries,"tree_probes":self.path_probes,"motion_updates":self.motion_updates,
             "completion":format!("{:?}",self.completion),"bytes_with_event":self.before_bytes,

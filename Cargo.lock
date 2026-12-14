@@ -1973,12 +1973,15 @@ name = "lithium-render"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "assert_no_alloc",
  "bytemuck",
  "env_logger",
  "glam 0.34.1",
+ "hound",
  "image",
  "libc",
  "lithium-atmosphere",
+ "lithium-audio",
  "lithium-core",
  "lithium-gen",
  "log",
@@ -1989,6 +1992,7 @@ dependencies = [
  "objc2-metal-fx",
  "pollster",
  "rayon",
+ "serde_json",
  "thiserror 2.0.21",
  "wgpu",
  "winit",

@@ -51,7 +51,11 @@ objc2-metal-fx = { version = "0.3", optional = true, default-features = false, f
 [dev-dependencies]
 lithium-gen = { workspace = true, features = ["testutil"] }
 lithium-core = { workspace = true, features = ["testutil"] }
+lithium-audio = { workspace = true, features = ["playback"] }
 env_logger.workspace = true
+hound.workspace = true
+serde_json = "1"
+assert_no_alloc = "=1.1.2"
 naga = { version = "30.0.1", features = ["wgsl-in"] }
 winit.workspace = true
 
@@ -65,4 +69,8 @@ test = true
 
 [[example]]
 name = "cm_lightning_preview"
+test = true
+
+[[example]]
+name = "cm_storm_viewer"
 test = true

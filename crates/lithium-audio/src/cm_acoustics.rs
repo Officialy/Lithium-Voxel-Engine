@@ -353,6 +353,11 @@ impl<'a> CmAcousticQuery<'a> {
         })
     }
 
+    /// Complete immutable query identity for host wake-up and cache invalidation.
+    pub fn identity(&self) -> CmAcousticIdentity {
+        self.identity
+    }
+
     /// Query an exact half-open listener-to-source segment under the shared budget.
     /// A zero-length path has no material intervals and an open transfer. For any
     /// positive length the entire path must be known, even beyond a solid barrier.

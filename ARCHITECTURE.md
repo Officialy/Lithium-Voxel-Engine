@@ -106,6 +106,11 @@ through a trait it defines (`session::TickSystem`) and plain data
 (`SimRecord`, the change journal). `core` has no GPU dependency and no
 windowing dependency; it must build and test headless in under a few seconds.
 
+The opt-in `cm_storm_viewer` integration example uses `lithium-audio` through a
+`lithium-render` development dependency. This combines the two host adapters
+without adding an audio dependency to the render library or any engine
+dependency to atmosphere.
+
 Dependency versions are pinned in the workspace `Cargo.toml`. Rust edition 2024.
 
 The experimental `lithium-atmosphere` crate has no engine-crate, GPU, window or
@@ -149,7 +154,14 @@ image. Channel cores are depth clipped; its surface-light proxy is unshadowed.
 These adapters do not install authoritative weather, cloud-volume emission,
 voxel impacts or a serialized event format. The opt-in `--thunder-demo` prepares
 one strike on the shared Background pool before the app frame loop and steers
-it from camera motion. See the [R06 integration contract](docs/atmosphere/thunder-integration-r06.md). See the [implemented atmosphere reference](docs/systems/atmosphere.md)
+it from camera motion. The separate `cm_storm_viewer` shares one physical event,
+accepted Q12 camera, immutable snapshot and actual rendered-sample epoch between
+sound and GPU presentation. It precomputes a bounded 100-microsecond cumulative
+exposure table and uses the same owner for sequential headless capture. Material
+queries remain bounded control-thread work; hardware DAC timing and an
+asynchronous acoustic query lane are not implemented by that example. See the
+[R07 viewer contract](docs/atmosphere/storm-viewer-r07.md),
+[R06 integration contract](docs/atmosphere/thunder-integration-r06.md), and the [implemented atmosphere reference](docs/systems/atmosphere.md)
 and [its numerical contract](docs/systems/atmosphere-math.md); the
 [R0.2 specification](docs/atmosphere/specification-r0.2.md) is the broader proposed
 design, not evidence of completed runtime integration.

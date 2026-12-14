@@ -594,6 +594,57 @@ unshadowed surface-light proxy uses signed entry faces and an authored scale.
 Neither exposure scale nor RGB values are calibrated emitted power. Pending,
 exhausted and invalid pixels preserve the base RGBA and status/face output.
 
+### R07 cumulative exposure approximation
+
+The direct quadrature above remains the reference implemented by
+`PreparedLightning::write_exposure`. The
+[R07 storm viewer](../atmosphere/storm-viewer-r07.md) prepares an `ExposureBank`
+on a Background worker before entering its frame loop. Runtime frames use that
+table rather than repeating pulse quadrature.
+
+Let `[a,b)` be the supplied event-relative support, starting at the earliest
+pulse onset and ending at the final finite pulse integration end. Knots are
+`t_j = min(a + j*100, b)` in integer microseconds. For physical edge `e`, the
+worker evaluates the reference exposure `E_e,j` on each complete knot interval
+and accumulates its binary32 result into binary64 cumulative values:
+
+\[
+C_{e,0}=0,\qquad C_{e,j+1}=C_{e,j}+E_{e,j}.
+\]
+
+Inside a knot interval, runtime evaluation uses
+
+\[
+\widehat C_e(t)=C_{e,j}
+ +\frac{t-t_j}{t_{j+1}-t_j}(C_{e,j+1}-C_{e,j}),\qquad
+\widehat E_e([u,v))=\max(0,\widehat C_e(v)-\widehat C_e(u)).
+\]
+
+The final interval uses its actual width if shorter than 100 microseconds.
+Cumulative lookup clamps to zero before `a` and to the total after `b`; empty
+and wholly out-of-support intervals yield zero. The GPU exposure is rounded to
+binary32 after subtraction. Complete bins retain their integrated energy up to
+floating-point accumulation/output rounding. Linear interpolation redistributes
+that energy inside a bin and can shift it by at most 100 microseconds. It cannot
+create light before the earliest onset because the grid begins there.
+
+This is a time-redistribution bound, not a small uniform amplitude or relative
+error guarantee. A partially covered bin can differ by up to that bin's energy;
+for a frame spanning several bins, interpolation affects only its boundary
+bins. Comparisons with fresh direct quadrature also include the reference
+integrator's numerical error and floating-point rounding. The tests compare
+complete bins, actual 60 Hz intervals and sub-bin exposure against that direct
+reference. The 8 MiB admission includes cumulative storage and simultaneous
+worker scratch; runtime lookup uses caller-owned edge storage without allocation.
+
+The host derives `u` and `v` by subtracting the shared scheduled device frame
+from the observed rendered-sample counter, then taking
+`floor(delta_frames*1_000_000/sample_rate)` with checked integer arithmetic.
+Exposure cursor updates commit only after successful image submission. The
+hidden-window and long-gap policy deliberately skips old intervals, as defined
+in the R07 contract. These addresses do not compensate for DAC latency or
+display scanout.
+
 ### Reused electrical stencil targets
 
 The weighted-Jacobi arithmetic and residual from sections 2–3 are unchanged.

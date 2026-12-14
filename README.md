@@ -55,7 +55,10 @@ The experimental [lightning and thunder integration](docs/atmosphere/thunder-int
 adds `cargo run --release -p lithium-app -- --thunder-demo 7` for one
 field-grown strike through the application's audio mixer. Separate capture
 examples exercise moving listeners, centimetre material paths and a Vulkan
-lightning image. Live cloud lighting and the windowed storm viewer are still
+lightning image. The [synchronized storm viewer](docs/atmosphere/storm-viewer-r07.md)
+runs with `cargo run --release -p lithium-render --example cm_storm_viewer`.
+It shares the accepted camera, voxel snapshot and rendered-sample clock between
+lightning and thunder; Space triggers a strike. Cloud-volume lighting remains
 in development.
 
 Start at [docs/README.md](docs/README.md). Each system has an overview

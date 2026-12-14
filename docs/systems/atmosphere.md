@@ -19,6 +19,10 @@ world geometry or install authoritative weather, a save/network event format or
 cloud-volume lighting. The active world remains 16 cells per metre. The
 [R06 integration contract](../atmosphere/thunder-integration-r06.md) separates
 these implemented adapters from the remaining production integration gates.
+The opt-in [R07 storm viewer](../atmosphere/storm-viewer-r07.md) now presents the
+composite and drives the voice from one accepted camera/snapshot/sample-clock
+owner, including a sequential device-free capture mode. It does not replace the
+ordinary application renderer.
 
 The user rejected R02's thunder and preferred B in the
 [R03 listening comparison](../atmosphere/thunder-audition-r03.md), describing A
@@ -275,6 +279,16 @@ physical edges,2,048 segments,eight pulses and4MiB; exact byte/work contracts
 and current measurements are recorded in R06 and the session handoff.
 
 ## Electrical and visual laboratory example
+
+For the synchronized windowed laboratory, use:
+
+```sh
+cargo run --release -p lithium-render --example cm_storm_viewer
+```
+
+Its [R07 contract](../atmosphere/storm-viewer-r07.md) lists controls, the explicit
+silent mode, capture/checker commands, sample-clock/exposure approximation and
+current ownership boundaries.
 
 From the repository root:
 

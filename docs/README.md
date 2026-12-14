@@ -54,6 +54,10 @@ random-material queries, including the default storage binding limit.
 
 ## Experimental atmosphere and lightning
 
+The [R07 synchronized storm viewer](atmosphere/storm-viewer-r07.md) combines
+one physical event, accepted centimetre camera/snapshot, rendered audio clock
+and direct GPU presentation, with a sequential capture through the same owner.
+
 The independent `lithium-atmosphere` crate provides
 [CPU reference models and a laboratory](systems/atmosphere.md), with
 [numerical contracts](systems/atmosphere-math.md) for medium transport,

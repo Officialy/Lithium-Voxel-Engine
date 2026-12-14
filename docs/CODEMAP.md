@@ -164,6 +164,15 @@ segment records, 16-byte physical-edge exposures and a 32-byte uniform with exac
 Q12 hits/points and the retained base image. `cm_lightning_preview` exercises the
 shared small discharge and exports exact visibility/exposure evidence.
 
+`lithium-render/examples/cm_storm_viewer/` combines that pass with the real
+thunder voice: `event.rs` prepares one graph/pulse authority; `scene.rs` owns
+known/wall/unavailable variants; `frame.rs` owns accepted GPU state and direct
+presentation; `audio.rs` owns clocked playback, cache and retirement;
+`exposure.rs` supplies bounded precomputed integrals and transactional cursors;
+`host.rs` couples accepted state; `live.rs` and `capture.rs` use the same owner.
+The [R07 contract](atmosphere/storm-viewer-r07.md) records budgets and controls.
+`scripts/atmosphere/check_storm_viewer.py` checks sequential image/PCM evidence.
+
 **lithium-audio** (`crates/lithium-audio`). The sound engine
 ([systems/audio.md](systems/audio.md)): the sound map, aggregation into virtual
 emitters, ambience layers and procedural voices, ray-traced acoustics, events,
