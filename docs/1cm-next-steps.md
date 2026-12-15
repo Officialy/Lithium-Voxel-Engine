@@ -8,7 +8,7 @@
 | Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90), tree `98978a0091d373b136d262027108a39b8b19306a` (exact B01 orbit lens), then [589e8b4](https://github.com/Officialy/Lithium-Voxel-Engine/commit/589e8b4), tree `0d892349bd98243b404f49435c8340de530cd755` (B01 CPU work counts, `cm_b01 --measure`), then [0e8fad5](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0e8fad5) (shared exact walk, `RationalLens::from_triples`) and [3e82ae1](https://github.com/Officialy/Lithium-Voxel-Engine/commit/3e82ae1), tree `41f9f56696167c0e56c134072df463e9a007abb6` (B03 stage 1, `cm_b03`), then [04d9a2b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/04d9a2b), tree `4e2de8f10945d5d2533dfa11c38849cc6c4b957e` (`TreeSnapshot::export_shared` and the B03 forest, `cm_b03 --forest`), then [34e291d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/34e291d), tree `2fd37f05c355b48e37cf82f05208f8245318f5c7` (`cm_b03 --hardware` and RTX forest timing) |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
 | Evidence | [First RTX 3070 Ti runs](1cm-rtx-checkpoint.md), [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806), [hosted workflow for d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49563841061), [hosted workflow for 56d4881](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49590838254) (exact lens; printed the pinned digest on hosted Linux) |
-| Workspace | No uncommitted changes remain. Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
+| Workspace | Uncommitted and unbuilt: `export_compact`, the shared timer, `cm_b01 --time`, the shared scene modules and B04, written while the host was in use for gaming (see [Unverified working-tree changes](#unverified-working-tree-changes)). Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
 
 ## Completed work
 
@@ -186,6 +186,33 @@ adapters and results.
   `scripts/check.sh` on an LF archive of tree `2fd37f0` (commit
   34e291d) passed 1,789 tests with 0 failed and 103 ignored, plus the
   pack check.
+- `TreeSnapshot::export_compact` gives identical branch subtrees, as
+  well as leaves, one index, in post-order of first occurrence. Its
+  core tests pass. It cuts the B03 forest from 172,518 branches and
+  6,093,204 child references to 3,034 and 81,976, and its wide upload
+  from 27,348,952 to 592,296 bytes. On the RTX the shared and compact
+  forest uploads gave identical records and timed within 0.8% in the
+  same rounds. B03's tree parity now covers twelve uploads (three
+  forms, V1 and wide), with the pinned lines unchanged on lavapipe and
+  the RTX.
+- B03's oracle, parity, timing and segment code moved to
+  `examples/support/cm_scene_*.rs` and `cm_segment.rs`, shared with
+  B04; each example names itself through `SCENE`.
+- `cm_b01 --time --hardware NAME` timed the verified orbit on the RTX:
+  medians of 0.0205, 0.0338 and 0.1004 ms for the 2, 10 and 50 m orbits
+  and 0.1055 ms for all 15,048 rays ([B01 device timing](1cm-b01.md#device-timing)).
+- [B04](1cm-b04.md) builds brick buildings with windows, frames, floors,
+  mosaic and sign bands, as one test building and an eight-block 64 m
+  city. At both anchors the volumes, exports and every ray match the
+  brute-force walk; distinct leaves cover binary, palette2, palette4
+  and raw8. Lavapipe and the RTX gave the same parity lines: 56,436
+  records and 1,142,087 probes for the test building, 45,150 and
+  1,631,511 for the city. Compact exports are 27,252 and 345,308 bytes
+  against 402,020 and 18,851,776 for shared leaves, with no resolved
+  timing difference. The hosted workflow now runs the test building
+  and pins its lines.
+- These runs used unlocked clocks with desktop applications open; the
+  GPU read 2–31% busy in single readings between runs.
 
 ## Next actions and acceptance
 
@@ -205,12 +232,18 @@ adapters and results.
    deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
    wraps the raw output, with the same extent override, and require
    byte-equal indexed words at both anchors on lavapipe and the RTX.
-3. **Share identical branches in the export** if forest payload matters:
-   256 identical trees keep 172,518 branch records. Measure before
-   changing the format.
-4. **Time B01 on the RTX** once B05 runs under controlled conditions:
-   GPU timestamps for the preview views at each radius, against the
-   probe counts above, under the benchmark protocol.
+3. **Use the compact export for wide uploads** where exports are built
+   for the GPU (the wide preview and viewer), since it is exact and no
+   slower in B03 and B04. Measure export time and upload size for B01
+   first; its aligned plane already shares little. Keep `export` and
+   `export_shared` for callers that need per-occurrence records.
+4. **B06 destructible building**: reuse the B04 building, apply a fixed
+   1 cm drill and large-cut edit script through `TreeWorld` edits, and
+   measure edit p50/p99, the dirty regions re-exported and uploaded, and
+   exact rays before and after each edit against the brute-force walk.
+5. **Repeat the B01, B03 and B04 timing** on an idle host with recorded
+   clocks, at least two runs each, before drawing conclusions from
+   differences under 3%.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.

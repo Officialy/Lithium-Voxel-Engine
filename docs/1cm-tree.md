@@ -46,7 +46,12 @@ integer region-aligned window. Unknown roots and branch default/exception
 semantics are preserved. `TreeSnapshot::export_shared` returns the same
 arrays except that identical canonical leaves share one index, so leaf
 limits count distinct leaves. In the [B03 forest](1cm-b03.md) it reduces
-5,228,800 copied leaves to 3,426. Partial world-edge regions are rejected
+5,228,800 copied leaves to 3,426. `TreeSnapshot::export_compact`
+additionally gives identical branch subtrees one index: a branch is
+identified by its default material, mask and interned child references,
+so indices follow post-order of first occurrence and every limit except
+`roots` counts distinct records. In the B03 forest it reduces 172,518
+branches to 3,034, and in the [B04 city](1cm-b04.md) 238,587 to 3,331. Partial world-edge regions are rejected
 by this window API. Exported records are neutral CPU data; `lithium_render::cm_gpu`
 packs the separate V1 GPU representation. See [the complete export and GPU
 contract](1cm-gpu-snapshot.md).
