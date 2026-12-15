@@ -43,8 +43,11 @@ complete owned copy. `ExportLimits` independently caps roots, branches,
 child references, leaves and canonical leaf bytes. The snapshot pins its
 registry fingerprint; the export retains it together with revision and an
 integer region-aligned window. Unknown roots and branch default/exception
-semantics are preserved. Partial world-edge regions are rejected by this
-window API. Exported records are neutral CPU data; `lithium_render::cm_gpu`
+semantics are preserved. `TreeSnapshot::export_shared` returns the same
+arrays except that identical canonical leaves share one index, so leaf
+limits count distinct leaves. In the [B03 forest](1cm-b03.md) it reduces
+5,228,800 copied leaves to 3,426. Partial world-edge regions are rejected
+by this window API. Exported records are neutral CPU data; `lithium_render::cm_gpu`
 packs the separate V1 GPU representation. See [the complete export and GPU
 contract](1cm-gpu-snapshot.md).
 

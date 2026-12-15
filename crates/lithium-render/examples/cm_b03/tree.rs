@@ -63,6 +63,33 @@ pub(super) fn material_at(p: [i64; 3]) -> u8 {
     0
 }
 
+/// Half-open bounds of the trunk, branches and canopy relative to the
+/// base. Outside them only the ground slab is solid.
+pub(super) const TREE_BOX: [[i64; 3]; 2] = [
+    [-CANOPY_XZ, 0, -CANOPY_XZ],
+    [
+        CANOPY_XZ + 1,
+        CANOPY_Y + CANOPY_HALF_HEIGHT + 1,
+        CANOPY_XZ + 1,
+    ],
+];
+/// Ground cells per square centimetre of footprint.
+pub(super) const GROUND_DEPTH_CM: i64 = GROUND_DEPTH;
+
+/// Non-air cells of `material_at` inside [`TREE_BOX`], counted cell by cell.
+pub(super) fn tree_cells() -> u128 {
+    let [min, max] = TREE_BOX;
+    let mut count = 0;
+    for z in min[2]..max[2] {
+        for y in min[1]..max[1] {
+            for x in min[0]..max[0] {
+                count += u128::from(material_at([x, y, z]) != 0);
+            }
+        }
+    }
+    count
+}
+
 // Whether a leaf with minimum `p` can contain anything but air: the
 // ground slab, or the box around the trunk, branches and canopy.
 fn may_be_solid([x, y, z]: [i64; 3]) -> bool {

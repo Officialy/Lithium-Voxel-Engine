@@ -1,14 +1,17 @@
 //! Bounded copies of immutable geometry for downstream serialization.
 //!
 //! These records are a neutral CPU representation, not a GPU or disk ABI.
-//! Shared nodes/leaves are copied once per occurrence; this initial export
-//! does not deduplicate. Count and byte limits are checked in a read-only
-//! pass before reserving output arrays or cloning canonical leaf bytes.
+//! [`TreeSnapshot::export`] copies shared nodes and leaves once per
+//! occurrence. [`TreeSnapshot::export_shared`] instead gives identical
+//! canonical leaves one index; branches are still copied per occurrence.
+//! Count and byte limits are checked in a read-only pass before reserving
+//! output arrays or cloning canonical leaf bytes.
 
 use super::{Node, RegionKey, TreeSnapshot};
 use crate::cm_leaf::CompressedLeaf;
 use crate::cm_scale::{REGION_EDGE_CM, WORLD_LIMIT_CM};
 use crate::cm_store::RegistryKey;
+use std::collections::BTreeMap;
 use std::fmt;
 
 #[cfg(test)]
@@ -137,7 +140,8 @@ pub struct ExportLimits {
     pub branches: usize,
     /// Packed exception references across every copied branch.
     pub child_refs: usize,
-    /// Copied mixed-leaf occurrences, including repeated shared content.
+    /// Copied mixed-leaf occurrences, including repeated shared content;
+    /// distinct canonical leaves for [`TreeSnapshot::export_shared`].
     pub leaves: usize,
     /// Total canonical bytes of those copied mixed leaves.
     pub leaf_bytes: usize,
@@ -215,18 +219,33 @@ impl SnapshotExport {
         &self.children
     }
 
-    /// Canonical immutable bytes, copied per leaf occurrence without dedup.
+    /// Canonical immutable bytes: one per leaf occurrence from
+    /// [`TreeSnapshot::export`], or one per distinct canonical leaf, in
+    /// first-occurrence order, from [`TreeSnapshot::export_shared`].
     pub fn leaves(&self) -> &[CompressedLeaf] {
         &self.leaves
     }
 
-    fn copy_node(&mut self, node: &Node) -> ExportRef {
+    // `shared` maps canonical bytes to their first index when leaves are
+    // deduplicated, and is `None` for a copy per occurrence.
+    fn copy_node<'a>(
+        &mut self,
+        node: &'a Node,
+        shared: &mut Option<BTreeMap<&'a [u8], u32>>,
+    ) -> ExportRef {
         match node {
             Node::Uniform(material) => ExportRef::Uniform(*material),
             Node::Leaf(handle) => {
+                let leaf = handle.leaf();
+                if let Some(index) = shared.as_ref().and_then(|map| map.get(leaf.as_bytes())) {
+                    return ExportRef::Leaf(*index);
+                }
                 let index = u32::try_from(self.leaves.len())
                     .expect("export preflight bounded all leaf indices");
-                self.leaves.push(handle.leaf().clone());
+                self.leaves.push(leaf.clone());
+                if let Some(map) = shared {
+                    map.insert(leaf.as_bytes(), index);
+                }
                 ExportRef::Leaf(index)
             }
             Node::Branch(branch) => {
@@ -245,7 +264,7 @@ impl SnapshotExport {
                 self.children
                     .resize(start + branch.children.len(), ExportRef::Unknown);
                 for (offset, child) in branch.children.iter().enumerate() {
-                    let reference = self.copy_node(child);
+                    let reference = self.copy_node(child, shared);
                     self.children[start + offset] = reference;
                 }
                 ExportRef::Branch(index)
@@ -255,11 +274,13 @@ impl SnapshotExport {
 }
 
 #[derive(Default)]
-struct Counts {
+struct Counts<'a> {
     branches: usize,
     children: usize,
     leaves: usize,
     leaf_bytes: usize,
+    /// Distinct canonical leaves already admitted, when deduplicating.
+    seen: Option<std::collections::BTreeSet<&'a [u8]>>,
 }
 
 fn admit(
@@ -286,11 +307,16 @@ fn admit_indexed(
     Ok(total)
 }
 
-impl Counts {
-    fn measure(&mut self, node: &Node, limits: ExportLimits) -> Result<(), ExportError> {
+impl<'a> Counts<'a> {
+    fn measure(&mut self, node: &'a Node, limits: ExportLimits) -> Result<(), ExportError> {
         match node {
             Node::Uniform(_) => {}
             Node::Leaf(handle) => {
+                if let Some(seen) = &mut self.seen
+                    && !seen.insert(handle.leaf().as_bytes())
+                {
+                    return Ok(());
+                }
                 self.leaves =
                     admit_indexed(self.leaves, 1, limits.leaves, ExportError::LeafBudget)?;
                 self.leaf_bytes = admit(
@@ -329,11 +355,36 @@ impl TreeSnapshot {
         window: ExportWindow,
         limits: ExportLimits,
     ) -> Result<SnapshotExport, ExportError> {
+        self.export_with(window, limits, false)
+    }
+
+    /// As [`Self::export`], but identical canonical leaves share one index
+    /// in [`SnapshotExport::leaves`], assigned in depth-first order of first
+    /// occurrence. `limits.leaves` and `limits.leaf_bytes` then bound the
+    /// distinct leaves only. Roots, branches and child spans are identical
+    /// to `export` except for the leaf indices in child references.
+    pub fn export_shared(
+        &self,
+        window: ExportWindow,
+        limits: ExportLimits,
+    ) -> Result<SnapshotExport, ExportError> {
+        self.export_with(window, limits, true)
+    }
+
+    fn export_with(
+        &self,
+        window: ExportWindow,
+        limits: ExportLimits,
+        share: bool,
+    ) -> Result<SnapshotExport, ExportError> {
         let roots = window.root_count()?;
         if roots > limits.roots {
             return Err(ExportError::RootBudget);
         }
-        let mut counts = Counts::default();
+        let mut counts = Counts {
+            seen: share.then(Default::default),
+            ..Counts::default()
+        };
         for index in 0..roots {
             if let Some(node) = self.roots.get(&window.root_key(index)) {
                 counts.measure(node, limits)?;
@@ -364,9 +415,10 @@ impl TreeSnapshot {
             .leaves
             .try_reserve_exact(counts.leaves)
             .map_err(|_| ExportError::Allocation)?;
+        let mut shared = share.then(BTreeMap::new);
         for index in 0..roots {
             let reference = match self.roots.get(&window.root_key(index)) {
-                Some(node) => output.copy_node(node),
+                Some(node) => output.copy_node(node, &mut shared),
                 None => ExportRef::Unknown,
             };
             output.roots.push(reference);

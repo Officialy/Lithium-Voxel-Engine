@@ -1,6 +1,7 @@
-//! B03 stage 1: one thin-leaved tree at two anchors, every ground-walk ray
-//! checked against an independent brute-force walk over the tree's
-//! integer membership function. No performance measurements.
+//! B03: one thin-leaved tree, then the 64 m forest of identical trees, at
+//! two anchors. Every ray is checked against an independent brute-force
+//! walk over the integer membership function. Build and export times are
+//! printed for information; no rendering is timed.
 
 #[path = "../support/cm_compare.rs"]
 mod cm_compare;
@@ -8,108 +9,77 @@ mod cm_compare;
 mod cm_software;
 #[path = "../support/cm_walk.rs"]
 mod cm_walk;
+mod forest;
 mod gpu;
+mod oracle;
 mod rays;
 mod tree;
 
 use cm_software::Result;
-use cm_walk::{Limit, Q, Walk};
 use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
-use lithium_core::cm_tree::{ExportLimits, ExportWindow, Query, SnapshotExport, TreeLimits};
-use rays::Segment;
+use lithium_core::cm_tree::{
+    CellBox, ExportLimits, ExportWindow, Query, SnapshotExport, TreeLimits, TreeSnapshot,
+};
+use std::time::Instant;
 
 const REGIONS: [u32; 3] = [2, 2, 2];
 /// The tree base in window-local centimetres: the centre of the window.
 const BASE: [i64; 3] = [512, 512, 512];
-const WORK: usize = 1 << 16;
 const LIMITS: TreeLimits = TreeLimits {
     leaf_bytes: 1 << 28,
     leaf_entries: 1 << 20,
-    branches: 1 << 20,
-    regions: 8,
+    branches: 1 << 22,
+    regions: 13 * 4 * 13,
     edits: 0,
 };
 const EXPORT: ExportLimits = ExportLimits {
-    roots: 8,
-    branches: 1 << 20,
-    child_refs: 1 << 22,
-    leaves: 1 << 21,
-    leaf_bytes: 1 << 28,
+    roots: 13 * 4 * 13,
+    branches: 1 << 22,
+    child_refs: 1 << 25,
+    leaves: 1 << 23,
+    leaf_bytes: 1 << 30,
 };
 
-fn windows() -> Result<[ExportWindow; 2]> {
+/// Windows near the origin and against the world edge.
+fn windows(regions: [u32; 3], near: [i64; 3]) -> Result<[ExportWindow; 2]> {
     let edge = WORLD_LIMIT_CM / REGION_EDGE_CM;
+    let [nx, ny, _] = regions.map(i64::from);
     Ok([
-        ExportWindow::new(RegionKey::new([-1, -1, -1])?, REGIONS)?,
-        ExportWindow::new(RegionKey::new([edge - 2, edge - 2, -edge])?, REGIONS)?,
+        ExportWindow::new(RegionKey::new(near)?, regions)?,
+        ExportWindow::new(RegionKey::new([edge - nx, edge - ny, -edge])?, regions)?,
     ])
 }
 
-/// The brute-force reference for one segment: the first non-air cell of
-/// the exact 1 cm walk, with its entry parameter and normals.
-fn reference(segment: Segment) -> Option<cm_walk::Step> {
-    Walk::new(segment.start, segment.delta, Q, Limit::SEGMENT)
-        .find(|step| tree::material_at(std::array::from_fn(|i| step.cell[i] - BASE[i])) != 0)
+fn whole(window: ExportWindow) -> Result<CellBox> {
+    let anchor = window.anchor_cm();
+    let extent = window.extent_cm().map(i64::from);
+    Ok(CellBox::new(
+        anchor,
+        std::array::from_fn(|i| anchor[i] + extent[i]),
+    )?)
 }
 
-fn close(actual: f64, expected: f64) -> bool {
-    (actual - expected).abs() <= 1e-12 * expected.abs()
+fn ground_cells(window: ExportWindow) -> u128 {
+    let [x, _, z] = window.extent_cm().map(i64::from);
+    (x * z * tree::GROUND_DEPTH_CM) as u128
 }
 
-/// Per-material and per-entry-face hit counts for one anchor.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Tally {
-    misses: usize,
-    materials: [usize; 4],
-    /// Hits entering through one face on X, Y or Z, then two and three
-    /// tied faces.
-    faces: [usize; 5],
-}
-
-fn check(
-    window: ExportWindow,
-    snapshot: &lithium_core::cm_tree::TreeSnapshot,
-    segments: &[Segment],
-) -> Result<Tally> {
-    let mut tally = Tally::default();
-    for &segment in segments {
-        let ray = segment.exact(window)?;
-        let expected = reference(segment);
-        let hit = match snapshot.raycast(&ray, WORK) {
-            Query::Ready(hit) => hit,
-            other => return Err(format!("B03 trace incomplete {segment:?}: {other:?}").into()),
-        };
-        match (expected, hit) {
-            (None, None) => tally.misses += 1,
-            (Some(step), Some(hit)) => {
-                let material = tree::material_at(std::array::from_fn(|i| step.cell[i] - BASE[i]));
-                let cell: [i64; 3] = std::array::from_fn(|i| window.anchor_cm()[i] + step.cell[i]);
-                let time = step.time.num as f64 / step.time.den as f64;
-                if step.time.num == 0 {
-                    return Err(format!("B03 eye inside geometry {segment:?}").into());
-                }
-                if hit.cell.cm() != cell
-                    || hit.material != material
-                    || hit.revision != snapshot.revision()
-                    || hit.faces.map(|f| f.normals()) != Some(step.normals)
-                    || !close(hit.t_m, segment.length_m() * time)
-                {
-                    return Err(format!("B03 mismatch {segment:?}: {step:?} vs {hit:?}").into());
-                }
-                tally.materials[material as usize] += 1;
-                let tied = step.normals.iter().filter(|n| **n != 0).count();
-                let class = match tied {
-                    1 => step.normals.iter().position(|n| *n != 0).unwrap_or(0),
-                    n => n + 1,
-                };
-                tally.faces[class] += 1;
-            }
-            mismatch => {
-                return Err(format!("B03 hit/miss mismatch {segment:?}: {mismatch:?}").into());
-            }
-        }
+// Generation must reproduce `material_at` everywhere: the brute-force
+// count inside the tree box, and only the ground slab outside it.
+fn check_volume(window: ExportWindow, snapshot: &TreeSnapshot, tree_cells: u128) -> Result<()> {
+    let anchor = window.anchor_cm();
+    let [lo, hi] = tree::TREE_BOX;
+    let boxed = CellBox::new(
+        std::array::from_fn(|i| anchor[i] + BASE[i] + lo[i]),
+        std::array::from_fn(|i| anchor[i] + BASE[i] + hi[i]),
+    )?;
+    if snapshot.present_count(boxed, oracle::WORK) != Query::Ready(tree_cells)
+        || snapshot.present_count(whole(window)?, oracle::WORK)
+            != Query::Ready(ground_cells(window) + tree_cells)
+    {
+        return Err(format!("B03 generated volume differs from {tree_cells} tree cells").into());
     }
-    Ok(tally)
+    Ok(())
 }
 
 fn export_shape(export: &SnapshotExport) -> [usize; 4] {
@@ -121,40 +91,47 @@ fn export_shape(export: &SnapshotExport) -> [usize; 4] {
     ]
 }
 
-/// Run the CPU checks, then GPU parity on a CPU Vulkan adapter if asked.
-fn run(software: bool) -> Result<()> {
+fn same_export(a: &SnapshotExport, b: &SnapshotExport) -> bool {
+    a.roots() == b.roots()
+        && a.branches() == b.branches()
+        && a.children() == b.children()
+        && a.leaves() == b.leaves()
+}
+
+/// One tree: CPU checks, then GPU parity of the copied and shared exports
+/// through V1 and wide V2 on a CPU Vulkan adapter if asked.
+fn run_tree(software: bool) -> Result<()> {
     let mut segments = rays::views(BASE)?;
-    let seams = rays::seams(BASE);
-    segments.extend(seams);
+    segments.extend(rays::seams(BASE));
+    let material = |c: [i64; 3]| tree::material_at(std::array::from_fn(|i| c[i] - BASE[i]));
+    let tree_cells = tree::tree_cells();
     let mut tallies = Vec::new();
     let mut exports = Vec::new();
     let mut snapshots = Vec::new();
-    for window in windows()? {
+    for window in windows(REGIONS, [-1, -1, -1])? {
         let world = tree::build(window, BASE, LIMITS)?;
         let stats = world.leaf_stats();
         let snapshot = world.snapshot();
-        let export = snapshot.export(window, EXPORT)?;
+        check_volume(window, &snapshot, tree_cells)?;
+        let copied = snapshot.export(window, EXPORT)?;
+        let shared = snapshot.export_shared(window, EXPORT)?;
+        let [branches, children, leaves, bytes] = export_shape(&copied);
+        let [_, _, shared_leaves, shared_bytes] = export_shape(&shared);
+        if shared_leaves != stats.live_entries || shared_bytes != stats.serialized_payload {
+            return Err("B03 shared export differs from the interner".into());
+        }
         eprintln!(
-            "B03 anchor={:?} unique_leaves={} serialized={} branches={} child_refs={} leaf_refs={} leaf_bytes={}",
+            "B03 anchor={:?} unique_leaves={shared_leaves} serialized={shared_bytes} branches={branches} child_refs={children} leaf_refs={leaves} leaf_bytes={bytes}",
             window.anchor_cm(),
-            stats.live_entries,
-            stats.serialized_payload,
-            export.branches().len(),
-            export.children().len(),
-            export.leaves().len(),
-            export_shape(&export)[3],
         );
-        tallies.push(check(window, &snapshot, &segments)?);
-        exports.push(export);
+        tallies.push(oracle::check(window, &snapshot, &segments, &material)?);
+        exports.push([copied, shared]);
         snapshots.push(snapshot);
     }
-    let [near, far] = [&exports[0], &exports[1]];
-    if near.roots() != far.roots()
-        || near.branches() != far.branches()
-        || near.children() != far.children()
-        || near.leaves() != far.leaves()
-    {
-        return Err("B03 translation changed the export".into());
+    for form in 0..2 {
+        if !same_export(&exports[0][form], &exports[1][form]) {
+            return Err("B03 translation changed the export".into());
+        }
     }
     if tallies[0] != tallies[1] {
         return Err("B03 translation changed the hits".into());
@@ -164,24 +141,103 @@ fn run(software: bool) -> Result<()> {
         return Err("B03 seams must enter through two and three tied faces".into());
     }
     eprintln!(
-        "B03 rays={} misses={} soil={} bark={} leaf={} faces x={} y={} z={} two={} three={}",
+        "B03 tree_cells={tree_cells} rays={} {}",
         segments.len(),
-        t.misses,
-        t.materials[1],
-        t.materials[2],
-        t.materials[3],
-        t.faces[0],
-        t.faces[1],
-        t.faces[2],
-        t.faces[3],
-        t.faces[4],
+        t.summary()
     );
     if software {
         let anchor = |i: usize| gpu::Anchor {
-            export: &exports[i],
             snapshot: &snapshots[i],
+            exports: exports[i].iter().collect(),
         };
-        gpu::check([anchor(0), anchor(1)], &segments)?;
+        gpu::check([anchor(0), anchor(1)], &segments, true)?;
+    }
+    Ok(())
+}
+
+/// The forest: build both anchors, check volume and exports, check every
+/// ray against the brute-force walk, then wide GPU parity of the shared
+/// export on a CPU Vulkan adapter if asked.
+fn run_forest(software: bool) -> Result<()> {
+    let blocks = forest::TreeBlocks::new();
+    let tree_cells = tree::tree_cells();
+    let trees = (forest::TREES * forest::TREES) as u128;
+    let segments = rays::grid(
+        &rays::FOREST_EYES,
+        &rays::FOREST_PITCHES,
+        rays::FOREST_RANGE_CM,
+    )?;
+    let mut tallies = Vec::new();
+    let mut exports = Vec::new();
+    let mut snapshots = Vec::new();
+    for (i, window) in windows(forest::REGIONS, [-6, -2, -6])?
+        .into_iter()
+        .enumerate()
+    {
+        let clock = Instant::now();
+        let world = forest::build(window, &blocks, LIMITS)?;
+        let built = clock.elapsed().as_secs_f64();
+        let stats = world.leaf_stats();
+        let snapshot = world.snapshot();
+        if snapshot.present_count(whole(window)?, oracle::WORK)
+            != Query::Ready(ground_cells(window) + trees * tree_cells)
+        {
+            return Err("B03 forest volume differs from its trees and ground".into());
+        }
+        let clock = Instant::now();
+        let shared = snapshot.export_shared(window, EXPORT)?;
+        let exported = clock.elapsed().as_secs_f64();
+        let [branches, children, leaves, bytes] = export_shape(&shared);
+        if leaves != stats.live_entries || bytes != stats.serialized_payload {
+            return Err("B03 forest shared export differs from the interner".into());
+        }
+        eprintln!(
+            "B03 forest anchor={:?} trees={trees} tree_blocks={} unique_leaves={leaves} serialized={bytes} branches={branches} child_refs={children} (build {built:.1} s, shared export {exported:.1} s)",
+            window.anchor_cm(),
+            blocks.len(),
+        );
+        if i == 0 {
+            // The per-occurrence copy is large; measure it once and drop it.
+            let copied = snapshot.export(window, EXPORT)?;
+            let [_, _, leaves, bytes] = export_shape(&copied);
+            eprintln!("B03 forest per-occurrence leaf_refs={leaves} leaf_bytes={bytes}");
+        }
+        tallies.push(oracle::check(
+            window,
+            &snapshot,
+            &segments,
+            &forest::material,
+        )?);
+        exports.push(shared);
+        snapshots.push(snapshot);
+    }
+    if !same_export(&exports[0], &exports[1]) || tallies[0] != tallies[1] {
+        return Err("B03 forest translation changed the export or hits".into());
+    }
+    let flat = oracle::flat_walks(&segments, &forest::material);
+    eprintln!(
+        "B03 forest rays={} {}",
+        segments.len(),
+        tallies[0].summary()
+    );
+    eprintln!(
+        "B03 forest flat walks 1cm={} 32cm={} 512cm={}",
+        flat[0], flat[1], flat[2]
+    );
+    if software {
+        let anchor = |i: usize| gpu::Anchor {
+            snapshot: &snapshots[i],
+            exports: vec![&exports[i]],
+        };
+        let probes = gpu::check([anchor(0), anchor(1)], &segments, false)?;
+        let total = probes.total() as f64;
+        eprintln!(
+            "B03 forest cells_per_probe 1cm={:.2} 32cm={:.2} 512cm={:.3} lane_utilization_proxy={:.3}",
+            flat[0] as f64 / total,
+            flat[1] as f64 / total,
+            flat[2] as f64 / total,
+            probes.lane_utilization()
+        );
     }
     Ok(())
 }
@@ -194,13 +250,15 @@ fn main() -> Result<()> {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        [] => run(false),
-        ["--software"] => run(true),
-        _ => Err("usage: cm_b03 [--software]".into()),
+        [] => run_tree(false),
+        ["--software"] => run_tree(true),
+        ["--forest"] => run_forest(false),
+        ["--forest", "--software"] => run_forest(true),
+        _ => Err("usage: cm_b03 [--forest] [--software]".into()),
     }
 }
 
 #[test]
 fn one_tree_matches_the_brute_force_walk_at_both_anchors() -> Result<()> {
-    run(false)
+    run_tree(false)
 }

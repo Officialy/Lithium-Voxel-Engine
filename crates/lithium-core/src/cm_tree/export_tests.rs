@@ -263,6 +263,109 @@ fn canonical_codec_bytes_survive_and_shared_occurrences_are_copied() {
     );
 }
 
+// Six leaf slots hold five distinct contents: the two binary slots share.
+fn shared_leaf_world() -> TreeWorld {
+    let mut world = world();
+    fill(&mut world, [0; 3], 0);
+    let binary: DenseLeaf = std::array::from_fn(|index| if index % 2 == 0 { 3 } else { 7 });
+    let raw: DenseLeaf = std::array::from_fn(|index| (index % 17) as u8);
+    let mut sparse: DenseLeaf = [0; 512];
+    sparse[5] = 4;
+    let fixtures = [binary, raw, sparse, binary, raw, binary];
+    for (slot, dense) in fixtures.iter().enumerate() {
+        let slot = slot as i64;
+        let edits: Vec<_> = dense
+            .iter()
+            .enumerate()
+            .map(|(index, &material)| {
+                let i = index as i64;
+                // Two leaves along X, then up the Z axis by whole subtrees.
+                let point = [slot % 2 * 8 + i % 8, i / 8 % 8, slot / 2 * 128 + i / 64];
+                (WorldVoxel::new(point).unwrap(), material)
+            })
+            .collect();
+        world.edit(world.snapshot().revision(), &edits).unwrap();
+    }
+    world
+}
+
+#[test]
+fn shared_export_gives_identical_leaves_one_index_and_keeps_every_cell() {
+    let world = shared_leaf_world();
+    let snapshot = world.snapshot();
+    let window = window([0; 3], [1; 3]);
+    let copied = snapshot.export(window, limits()).unwrap();
+    let shared = snapshot.export_shared(window, limits()).unwrap();
+    assert_eq!(copied.leaves().len(), 6);
+    assert_eq!(shared.leaves().len(), 3);
+    assert_eq!(shared.roots(), copied.roots());
+    assert_eq!(shared.branches(), copied.branches());
+    assert_eq!(shared.children().len(), copied.children().len());
+    // First-occurrence order: binary, raw, sparse.
+    let leaf_index = |export: &SnapshotExport, slot: i64| match reference_at(
+        export,
+        [slot % 2 * 8, 0, slot / 2 * 128],
+    ) {
+        ExportRef::Leaf(index) => index,
+        other => panic!("expected a leaf, found {other:?}"),
+    };
+    assert_eq!(
+        (0..6).map(|s| leaf_index(&shared, s)).collect::<Vec<_>>(),
+        [0, 1, 2, 0, 1, 0]
+    );
+    for (a, b) in copied.children().iter().zip(shared.children()) {
+        match (a, b) {
+            (ExportRef::Leaf(a), ExportRef::Leaf(b)) => assert_eq!(
+                copied.leaves()[*a as usize].as_bytes(),
+                shared.leaves()[*b as usize].as_bytes()
+            ),
+            (a, b) => assert_eq!(a, b),
+        }
+    }
+    for z in [0, 1, 128, 255, 256, 300] {
+        for x in 0..16 {
+            for y in [0, 3, 7] {
+                let point = [x, y, z];
+                assert_eq!(
+                    material(&shared, point),
+                    material(&copied, point),
+                    "{point:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn shared_leaf_budgets_count_distinct_leaves_only() {
+    let snapshot = shared_leaf_world().snapshot();
+    let window = window([0; 3], [1; 3]);
+    let exact = snapshot.export_shared(window, limits()).unwrap();
+    let bytes: usize = exact.leaves().iter().map(CompressedLeaf::encoded_len).sum();
+    let tight = ExportLimits {
+        leaves: 3,
+        leaf_bytes: bytes,
+        ..limits()
+    };
+    assert_eq!(snapshot.export_shared(window, tight).unwrap(), exact);
+    assert_eq!(
+        snapshot.export_shared(window, ExportLimits { leaves: 2, ..tight }),
+        Err(ExportError::LeafBudget)
+    );
+    assert_eq!(
+        snapshot.export_shared(
+            window,
+            ExportLimits {
+                leaf_bytes: bytes - 1,
+                ..tight
+            }
+        ),
+        Err(ExportError::LeafByteBudget)
+    );
+    // The per-occurrence export needs all six.
+    assert_eq!(snapshot.export(window, tight), Err(ExportError::LeafBudget));
+}
+
 #[test]
 fn export_is_deterministic_across_edit_order_and_interner_instances() {
     let mut first = world();

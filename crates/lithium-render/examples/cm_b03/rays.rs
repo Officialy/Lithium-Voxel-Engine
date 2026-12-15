@@ -73,18 +73,35 @@ impl Segment {
 /// Every view's pixel-centre segments, eye by eye, yaw by yaw, pitch by
 /// pitch, with the tree base at window-local `base` centimetres.
 pub(super) fn views(base: [i64; 3]) -> Result<Vec<Segment>> {
-    let count = EYES.len() * YAWS.len() * PITCHES.len() * (SIZE.x * SIZE.y) as usize;
+    let eyes = EYES.map(|eye| std::array::from_fn(|i| base[i] * Q + eye[i]));
+    grid(&eyes, &PITCHES, RANGE_CM)
+}
+
+/// Forest eyes in window-local ticks, on tree-grid boundaries near the
+/// footprint centre and 100–160 cm above the ground, off the lattice.
+pub(super) const FOREST_EYES: [[i64; 3]; 4] = [
+    [3328 * Q + 517, 1184 * Q, 3328 * Q + 2900],
+    [2928 * Q, 1184 * Q + 1999, 3528 * Q - 41],
+    [3528 * Q + 3, 1124 * Q + 4000, 3328 * Q],
+    [3728 * Q - 1500, 1162 * Q, 3128 * Q + 1],
+];
+/// Lowered, level and raised forest pitches.
+pub(super) const FOREST_PITCHES: [[i32; 3]; 3] = [[-3, 4, 5], [0, 1, 1], [8, 15, 17]];
+pub(super) const FOREST_RANGE_CM: i64 = 1000;
+
+/// All `YAWS` × `pitches` views at each eye, `range_cm` long.
+pub(super) fn grid(eyes: &[[i64; 3]], pitches: &[[i32; 3]], range_cm: i64) -> Result<Vec<Segment>> {
+    let count = eyes.len() * YAWS.len() * pitches.len() * (SIZE.x * SIZE.y) as usize;
     let mut segments = Vec::with_capacity(count);
-    for eye in EYES {
-        let start = std::array::from_fn(|i| base[i] * Q + eye[i]);
+    for &start in eyes {
         for yaw in YAWS {
-            for pitch in PITCHES {
+            for &pitch in pitches {
                 let lens = RationalLens::from_triples(yaw, pitch, TAN_HALF_FOV)?;
                 for y in 0..SIZE.y {
                     for x in 0..SIZE.x {
                         let dir = lens.pixel_dir(UVec2::new(x, y), SIZE);
                         let delta = dir.to_array().map(|v| {
-                            (f64::from(v) * (RANGE_CM * Q) as f64).round_ties_even() as i32
+                            (f64::from(v) * (range_cm * Q) as f64).round_ties_even() as i32
                         });
                         segments.push(Segment { start, delta });
                     }

@@ -1,8 +1,10 @@
-//! Native-Int64 GPU parity for the B03 tree on a CPU Vulkan adapter: the
-//! same packets through the V1 and wide V2 queries at both anchors.
+//! Native-Int64 GPU parity for B03 on a CPU Vulkan adapter: the same
+//! packets through every supplied export, wide V2 and optionally V1, at
+//! both anchors.
 
 use super::cm_compare::compare;
 use super::cm_software::{self, Result};
+use super::cm_walk::Q;
 use super::rays::Segment;
 use lithium_core::cm_tree::{Query, SnapshotExport, TreeSnapshot};
 use lithium_render::cm_gpu::{
@@ -10,98 +12,180 @@ use lithium_render::cm_gpu::{
 };
 
 /// Probe allowance per packet. Every B03 ray completes within it.
-pub(super) const WORK: u32 = 4096;
-const MAX_WORDS: usize = 1 << 26;
+pub(super) const WORK: u32 = 1 << 16;
+/// Lanes per group in the divergence proxy, as on 32-wide subgroups.
+const LANES: usize = 32;
+const MAX_WORDS: usize = 1 << 25;
 
-/// One anchor's immutable export and CPU snapshot.
+/// One anchor's CPU snapshot and the exports of it to upload. Every
+/// export must give identical records.
 pub(super) struct Anchor<'a> {
-    pub export: &'a SnapshotExport,
     pub snapshot: &'a TreeSnapshot,
+    pub exports: Vec<&'a SnapshotExport>,
 }
 
-struct Uploads {
-    v1: SnapshotGpu,
-    wide: WideSnapshotGpu,
+/// Probe counts of every record, verified minimal.
+pub(super) struct Probes(pub Vec<u32>);
+
+impl Probes {
+    pub fn total(&self) -> u64 {
+        self.0.iter().map(|&p| u64::from(p)).sum()
+    }
+
+    /// Lane utilization if each group of 32 consecutive records ran in
+    /// lockstep until its slowest lane: total probes over 32 × each
+    /// group's maximum. A CPU proxy for SIMT divergence, not a measurement.
+    pub fn lane_utilization(&self) -> f64 {
+        let lockstep: u64 = self
+            .0
+            .chunks(LANES)
+            .map(|group| LANES as u64 * u64::from(group.iter().copied().max().unwrap_or(0)))
+            .sum();
+        self.total() as f64 / lockstep as f64
+    }
 }
 
-fn upload(device: &wgpu::Device, export: &SnapshotExport) -> Result<Uploads> {
-    let packed = PackedSnapshot::new(export, MAX_WORDS)?;
-    let words = packed.words().len();
-    Ok(Uploads {
-        v1: SnapshotGpu::new(device, &packed)?,
-        wide: WideSnapshotGpu::new(device, export, words)?,
-    })
-}
-
-// Trace with both formats at both anchors; all four record sets must be
-// byte-identical.
+// Trace with every upload; all record sets must be byte-identical.
 fn trace(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    uploads: &[Uploads; 2],
-    v1: &[CmRayQ12],
-    wide: &[WideRayQ12],
+    v1: &[SnapshotGpu],
+    wide: &[WideSnapshotGpu],
+    v1_packets: &[CmRayQ12],
+    wide_packets: &[WideRayQ12],
 ) -> Result<Vec<CmHit>> {
-    let hits = uploads[0].v1.trace_q12(device, queue, v1)?;
-    for other in [
-        uploads[1].v1.trace_q12(device, queue, v1)?,
-        uploads[0].wide.trace(device, queue, wide)?,
-        uploads[1].wide.trace(device, queue, wide)?,
-    ] {
-        if other != hits {
-            return Err("B03 records differ between formats or anchors".into());
+    let mut hits = None;
+    for gpu in wide {
+        let records = gpu.trace(device, queue, wide_packets)?;
+        if hits.get_or_insert_with(|| records.clone()) != &records {
+            return Err("B03 wide records differ between exports or anchors".into());
+        }
+    }
+    let hits = hits.ok_or("B03 parity needs at least one upload")?;
+    for gpu in v1 {
+        if gpu.trace_q12(device, queue, v1_packets)? != hits {
+            return Err("B03 V1 records differ from the wide records".into());
         }
     }
     Ok(hits)
 }
 
-/// Check every segment on the GPU and return the probe total.
-pub(super) fn check(anchors: [Anchor; 2], segments: &[Segment]) -> Result<u64> {
+/// Check every segment on the GPU and return its verified probe counts.
+pub(super) fn check(anchors: [Anchor; 2], segments: &[Segment], with_v1: bool) -> Result<Probes> {
     let (device, queue) = cm_software::software_device(wgpu::Features::SHADER_INT64)?;
-    let uploads = [
-        upload(&device, anchors[0].export)?,
-        upload(&device, anchors[1].export)?,
-    ];
-    let window = anchors[0].export.window();
-    let mut v1 = Vec::with_capacity(segments.len());
-    let mut wide = Vec::with_capacity(segments.len());
+    let mut v1 = Vec::new();
+    let mut wide = Vec::new();
+    for anchor in &anchors {
+        for export in &anchor.exports {
+            wide.push(WideSnapshotGpu::new(&device, export, MAX_WORDS)?);
+            if with_v1 {
+                v1.push(SnapshotGpu::new(
+                    &device,
+                    &PackedSnapshot::new(export, MAX_WORDS)?,
+                )?);
+            }
+        }
+    }
+    let window = anchors[0].exports[0].window();
+    let far = anchors[1].exports[0].window();
+    let mut v1_packets = Vec::new();
+    let mut wide_packets = Vec::with_capacity(segments.len());
     let mut exact = Vec::with_capacity(segments.len());
     for &segment in segments {
         let ray = segment.exact(window)?;
-        let far = anchors[1].export.window();
-        let packet = CmRayQ12::from_exact(window, &ray, WORK)?;
-        if packet != CmRayQ12::from_exact(far, &segment.exact(far)?, WORK)? {
+        let packet = WideRayQ12::from_exact(window, &ray, WORK)?;
+        if packet != WideRayQ12::from_exact(far, &segment.exact(far)?, WORK)? {
             return Err(format!("B03 translation changed a packet: {segment:?}").into());
         }
-        v1.push(packet);
-        wide.push(WideRayQ12::from_exact(window, &ray, WORK)?);
+        if with_v1 {
+            v1_packets.push(CmRayQ12::from_exact(window, &ray, WORK)?);
+        }
+        wide_packets.push(packet);
         exact.push(ray);
     }
-    let hits = trace(&device, &queue, &uploads, &v1, &wide)?;
+    let hits = trace(&device, &queue, &v1, &wide, &v1_packets, &wide_packets)?;
     let snapshot = anchors[0].snapshot;
-    let mut probes = 0;
+    let mut probes = Vec::with_capacity(hits.len());
     for (i, hit) in hits.iter().enumerate() {
-        compare(snapshot, window, v1[i], &exact[i], *hit)?;
+        compare_exact(snapshot, window, wide_packets[i], &exact[i], *hit)?;
+        if with_v1 {
+            compare(snapshot, window, v1_packets[i], &exact[i], *hit)?;
+        }
         let used = hit.probes as usize;
         if !matches!(hit.kind(), Some(CmStatus::Hit | CmStatus::Miss))
+            || used == 0
             || snapshot.raycast(&exact[i], used - 1) != Query::BudgetExceeded
         {
             return Err(format!("B03 GPU probes are not minimal: {hit:?}").into());
         }
-        probes += u64::from(hit.probes);
-        v1[i].work = hit.probes - 1;
-        wide[i] = wide[i].with_work(hit.probes - 1);
+        probes.push(hit.probes);
+        if with_v1 {
+            v1_packets[i].work = hit.probes - 1;
+        }
+        wide_packets[i] = wide_packets[i].with_work(hit.probes - 1);
     }
-    let short = trace(&device, &queue, &uploads, &v1, &wide)?;
+    let short = trace(&device, &queue, &v1, &wide, &v1_packets, &wide_packets)?;
     if short.iter().zip(&hits).any(|(short, full)| {
         short.kind() != Some(CmStatus::Budget) || short.probes != full.probes - 1
     }) {
         return Err("B03 one-probe-short replay did not exhaust its budget".into());
     }
+    let probes = Probes(probes);
     eprintln!(
-        "B03 native parity: {} V1 and wide records identical at both anchors, {} one probe short, probes={probes}",
+        "B03 native parity: {} records identical across {} uploads, {} one probe short, probes={}",
         hits.len(),
-        short.len()
+        v1.len() + wide.len(),
+        short.len(),
+        probes.total()
     );
     Ok(probes)
+}
+
+/// Compare one record with the CPU tree at full budget. A hit's rational
+/// parameter must equal the entry time of every crossed plane, derived in
+/// host integers from the packet's own ticks and the CPU hit cell.
+fn compare_exact(
+    snapshot: &TreeSnapshot,
+    window: lithium_core::cm_tree::ExportWindow,
+    packet: WideRayQ12,
+    exact: &lithium_core::cm_ray::ExactRay,
+    gpu: CmHit,
+) -> Result<()> {
+    let fail = |reason: &str| format!("B03 {reason}: packet={packet:?} GPU={gpu:?}");
+    if gpu.pad != 0 || gpu.t_den == 0 || gpu.probes > packet.work() {
+        return Err(fail("invalid record metadata").into());
+    }
+    match snapshot.raycast(exact, WORK as usize) {
+        Query::Ready(None) if gpu.kind() == Some(CmStatus::Miss) && gpu.material == 0 => Ok(()),
+        Query::Ready(Some(cpu)) => {
+            let normals = cpu.faces.map_or([0; 3], |f| f.normals().map(i32::from));
+            let anchor = window.anchor_cm();
+            let global: [i64; 3] = std::array::from_fn(|i| anchor[i] + i64::from(gpu.cell[i]));
+            if gpu.kind() != Some(CmStatus::Hit)
+                || global != cpu.cell.cm()
+                || gpu.material != u32::from(cpu.material)
+                || gpu.normal != normals
+                || normals == [0; 3]
+                || gpu.t_num >= gpu.t_den
+            {
+                return Err(fail(&format!("CPU hit disagrees: {cpu:?}")).into());
+            }
+            let q = i128::from(Q);
+            for axis in 0..3 {
+                if normals[axis] == 0 {
+                    continue;
+                }
+                let delta = i128::from(packet.displacement_q12()[axis]);
+                let start =
+                    i128::from(packet.cell()[axis]) * q + i128::from(packet.fraction_q12()[axis]);
+                let plane = (i128::from(gpu.cell[axis]) + i128::from(delta < 0)) * q;
+                let numerator = (plane - start).abs();
+                if i128::from(gpu.t_num) * delta.abs() != numerator * i128::from(gpu.t_den) {
+                    return Err(fail("exact entry parameter disagrees").into());
+                }
+            }
+            Ok(())
+        }
+        other => Err(fail(&format!("CPU result disagrees: {other:?}")).into()),
+    }
 }

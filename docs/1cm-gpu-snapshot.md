@@ -24,8 +24,13 @@ not total process RSS.
 
 The neutral core records are not the GPU ABI. Roots use x-fast order;
 branches and leaves use deterministic depth-first order. A parent's whole
-child-reference span is reserved before recursion. Shared occurrences are
-copied independently in this first export; no deduplication is implied.
+child-reference span is reserved before recursion. `export` copies
+shared occurrences independently. `export_shared` gives identical
+canonical leaves one index, assigned in depth-first first-occurrence
+order, and its leaf limits count distinct leaves only. Branches are still
+copied per occurrence. The GPU packers address leaves by index, so both
+forms pack without any ABI change; [B03](1cm-b03.md) requires identical
+records from both.
 Unknown roots remain distinct from uniform material zero. Missing branch
 mask bits inherit the branch's default material, including nonzero defaults.
 
