@@ -129,7 +129,12 @@ R. The viewer behaved as documented.
 The user then tested focus loss by hand and reported that it passed.
 This was not observed through desktop control.
 
+The user later ran a 56d4881 build of both modes and moved each window
+between monitors with different Windows scale settings. They reported
+that both passed. Both consoles showed the RTX, `Bgra8Unorm` and
+`Q12 surface SHADER_INT64 enabled: true`, with no rejection or error
+lines. This was not observed through desktop control.
+
 ## Not run
 
-- No DPI change: moving the window to another monitor was not tried.
 - No clock locking, power limit or repeated hardware suite was used.

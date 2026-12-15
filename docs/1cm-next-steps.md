@@ -37,7 +37,7 @@
   the native Q12/material fixture, B01/B09 parity and the full preview.
   The B05 last-leaf comparison ran on the same device. The native
   Windows viewer passed its controls in raw and indexed modes, and the
-  user reported a passing focus-loss test by hand. See the
+  user reported passing focus-loss and multi-monitor DPI tests by hand. See the
   [RTX checkpoint](1cm-rtx-checkpoint.md).
 - `RationalLens` builds directions from an integer basis and a rational
   half-FOV tangent with correctly rounded arithmetic only.
@@ -145,21 +145,17 @@ adapters and results.
 
 ## Next actions and acceptance
 
-1. **Check a DPI change in the native viewer** by moving the window
-   to a monitor with a different scale, in both modes. Everything else
-   in the [RTX viewer list](1cm-rtx-checkpoint.md#native-windows-viewer)
-   has passed.
-2. **Repeat the RTX B05 comparison under controlled conditions** before
+1. **Repeat the RTX B05 comparison under controlled conditions** before
    changing any default: an idle host, a recorded clock and power
    state, and at least two complete suites. Capture register use,
    spills and active lanes with a vendor profiler. Root traversal stays
    the default; the single shared-host suite showed no gain on random
    layers.
-3. **Add a wide indexed material output** only if a wide consumer needs
+2. **Add a wide indexed material output** only if a wide consumer needs
    deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
    wraps the raw output, with the same extent override, and require
    byte-equal indexed words at both anchors on lavapipe and the RTX.
-4. **Scale B03 to the 64 × 64 m forest.** Repeat the stage-1 tree on an
+3. **Scale B03 to the 64 × 64 m forest.** Repeat the stage-1 tree on an
    8 cm-aligned grid over a 13 × 2 × 13-root wide window. Fill roots
    that contain no tree with `fill_region` rather than generating them,
    and time one root's generation first. Report deduplication across
@@ -168,7 +164,7 @@ adapters and results.
    the maximum over the mean of probes per 32-pixel group. Check a
    sample of rays against the brute-force walk and all of them on
    lavapipe.
-5. **Time B01 on the RTX** once B05 runs under controlled conditions:
+4. **Time B01 on the RTX** once B05 runs under controlled conditions:
    GPU timestamps for the preview views at each radius, against the
    probe counts above, under the benchmark protocol.
 
