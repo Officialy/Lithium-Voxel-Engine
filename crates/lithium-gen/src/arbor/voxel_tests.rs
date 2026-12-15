@@ -511,6 +511,38 @@ fn baked_world_matches_cells_across_signed_seams_and_honours_limits() {
         child_refs: 4096,
         leaf_bytes: 1 << 20,
     };
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let cancel = AtomicBool::new(false);
+    let mut cache = RegionCache::new(&sampler, base, key, map, limits, 2).unwrap();
+    let keys = [[-2, -1, 0], [-1, -1, 0], [-2, 0, 0], [-1, 0, 0]]
+        .map(|k| lithium_core::centimetres::RegionKey::new(k).unwrap());
+    for pair in keys.chunks(2) {
+        assert_eq!(cache.prefetch(pair, &cancel).unwrap(), 2);
+        assert_eq!(cache.prefetch(pair, &cancel).unwrap(), 0);
+        for &k in pair {
+            let (entry, hit) = cache.get(k, &cancel).unwrap();
+            assert!(hit);
+            let part = entry.export(cap).unwrap();
+            let full = baked.snapshot().export_shared(entry.window(), cap).unwrap();
+            assert_eq!(part.roots(), full.roots());
+            assert_eq!(part.branches(), full.branches());
+            assert_eq!(part.children(), full.children());
+            assert_eq!(part.leaves(), full.leaves());
+        }
+    }
+    cancel.store(true, Ordering::Relaxed);
+    assert!(matches!(
+        cache.prefetch(&keys[..2], &cancel),
+        Err(BakeError::Cancelled)
+    ));
+    assert!(matches!(
+        cache.get(keys[0], &cancel),
+        Err(BakeError::Cancelled)
+    ));
+    cancel.store(false, Ordering::Relaxed);
+    assert!(cache.get(keys[2], &cancel).unwrap().1);
+    assert!(!cache.get(keys[0], &cancel).unwrap().1);
+    assert!(!cache.get(keys[3], &cancel).unwrap().1);
     let export = baked.export(cap).unwrap();
     assert_eq!(export, baked.export(cap).unwrap());
     assert_eq!(
@@ -550,4 +582,42 @@ fn baked_world_matches_cells_across_signed_seams_and_honours_limits() {
         sampler.bake_cm(base, key, map, tiny),
         Err(BakeError::Storage(_))
     ));
+}
+
+#[test]
+fn sculpted_stems_keep_the_back_wall_and_have_species_specific_relief() {
+    let mut trunk = cylinder();
+    trunk.recipe.dbh_m = 0.8;
+    trunk.recipe.seed = 0;
+    for point in &mut trunk.branches[0].points {
+        point.radius_m = 0.4;
+    }
+    let sample = |tree: &TreeAsset| {
+        let solid = VoxelSampler::new(tree).unwrap();
+        let relief = VoxelSampler::new(tree).unwrap().with_bark_relief();
+        let mut removed = vec![];
+        for y in 48..80 {
+            for x in -25..25 {
+                for z in 20..42 {
+                    let p = [x, y, z];
+                    if solid.sample_cm(p) == 2 && relief.sample_cm(p) == 0 {
+                        removed.push(p)
+                    }
+                }
+            }
+        }
+        removed
+    };
+    let oak = sample(&trunk);
+    trunk.recipe.species = Species::CoastRedwood;
+    trunk.recipe.leaf_length_m = 0.02;
+    trunk.recipe.leaf_width_m = 0.002;
+    let redwood = sample(&trunk);
+    assert!(!oak.is_empty() && !redwood.is_empty());
+    assert_ne!(oak, redwood);
+    trunk.recipe.damage = 0.8;
+    let scar = VoxelSampler::new(&trunk).unwrap().with_bark_relief();
+    assert_eq!(scar.sample_cm([0, 55, 25]), 0);
+    assert_eq!(scar.sample_cm([0, 55, -25]), 1);
+    assert_eq!(scar.sample_cm([0, 155, 25]), 1);
 }

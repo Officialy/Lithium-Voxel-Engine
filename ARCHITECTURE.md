@@ -2102,9 +2102,14 @@ selected feather axes supplement the separate foliage masks with closed-cell
 coverage. Bounded support diagnostics distinguish six-neighbour
 wood components from 26-neighbour foliage paths; these do not install or
 validate the live world's material-dependent physics rules.
-The [arbor checkpoint](docs/arbor-generator.md) records the current architecture,
-measurements, reproducible examples and limits. This additive authoring path
-allows tree development before the centimetre runtime is integrated.
+[Graph and voxelizer version 3](docs/arbor-r05.md) extend these rules with
+denser shoots, root forks and optional sculpted stems. The conservative sampler
+remains the default. An explicit bake writes a private centimetre TreeWorld.
+A per-placement RegionCache can instead retain a bounded set of independent
+roots and stage up to four misses before publication. No cache is installed in
+the game. The arbor_gpu example in lithium-render consumes shared snapshots
+through wide V2 and checks primary and shadow rays against the CPU walker.
+These diagnostic exports use a private registry and remain outside game saves.
 
 `lithium-gen` exposes:
 

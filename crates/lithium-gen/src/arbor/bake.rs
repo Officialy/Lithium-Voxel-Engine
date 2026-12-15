@@ -1,6 +1,6 @@
 //! Bounded, isolated Tree64 construction from the existing centimetre sampler.
 
-use super::{Cell, VoxelSampler, combine};
+use super::{Cell, Shape, VoxelSampler, combine};
 use lithium_core::centimetres::{RegionKey, WorldVoxel};
 use lithium_core::cm_leaf::DenseLeaf;
 use lithium_core::cm_scale::{LEAF_CELL_COUNT, REGION_EDGE_CM};
@@ -9,6 +9,7 @@ use lithium_core::cm_tree::{
     ExportError, ExportLimits, ExportWindow, REGION_GENERATION_WORK, SnapshotExport, TreeError,
     TreeLimits, TreeSnapshot, TreeWorld,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Independent admission limits. Byte budgets cover leaf payloads, not process RSS.
 #[derive(Clone, Copy, Debug)]
@@ -24,6 +25,9 @@ pub struct BakeLimits {
 /// A refused bake publishes no snapshot, including on a late failure.
 #[derive(Debug, thiserror::Error)]
 pub enum BakeError {
+    /// A worker observed cancellation before publication.
+    #[error("arbor bake cancelled")]
+    Cancelled,
     /// Invalid placement or extent.
     #[error("tree exceeds the centimetre world")]
     Placement,
@@ -85,6 +89,20 @@ impl VoxelSampler<'_> {
         if materials.contains(&0) {
             return Err(BakeError::Material);
         }
+        self.bake_window(
+            Job {
+                base,
+                registry,
+                materials,
+                limits,
+            },
+            self.tree_window(base)?,
+            &AtomicBool::new(false),
+        )
+    }
+
+    /// Region-aligned bounds of this placed asset, including closed contacts.
+    pub fn tree_window(&self, base: WorldVoxel) -> Result<ExportWindow, BakeError> {
         let (lo, hi) = self.bounds();
         let first = base
             .checked_offset(
@@ -101,7 +119,23 @@ impl VoxelSampler<'_> {
             .0;
         let start = first.components();
         let dims = std::array::from_fn(|i| (last.components()[i] - start[i] + 1) as u32);
-        let window = ExportWindow::new(first, dims)?;
+        Ok(ExportWindow::new(first, dims)?)
+    }
+
+    fn bake_window(
+        &self,
+        job: Job,
+        window: ExportWindow,
+        cancel: &AtomicBool,
+    ) -> Result<BakedTree, BakeError> {
+        let Job {
+            base,
+            registry,
+            materials,
+            limits,
+        } = job;
+        let start = window.anchor_cm().map(|v| v.div_euclid(REGION_EDGE_CM));
+        let dims = window.regions();
         let roots = dims
             .into_iter()
             .try_fold(1usize, |n, d| n.checked_mul(d as usize))
@@ -123,12 +157,35 @@ impl VoxelSampler<'_> {
                     let offset: [i64; 3] = std::array::from_fn(|i| {
                         key.components()[i] * REGION_EDGE_CM - base.cm()[i]
                     });
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err(BakeError::Cancelled);
+                    }
+                    // Skip whole known-air roots using the same closed BVH bounds.
+                    let mut volume = Cell::new(offset);
+                    volume.hi = Cell::new(offset.map(|c| c + REGION_EDGE_CM - 1)).hi;
+                    let mut cursor = 0;
+                    while let Some(node) = self.nodes.get(cursor) {
+                        remaining = remaining
+                            .checked_sub(1)
+                            .ok_or(BakeError::Budget("sampling work"))?;
+                        if !node.bounds.touches(volume) {
+                            cursor = node.escape;
+                        } else if node.count > 0 {
+                            break;
+                        } else {
+                            cursor += 1;
+                        }
+                    }
+                    if cursor == self.nodes.len() {
+                        revision = world.fill_region(revision, key, 0)?;
+                        continue;
+                    }
                     let mut exhausted = false;
                     let result =
                         world.generate_region(revision, key, REGION_GENERATION_WORK, |p| {
                             // The core callback is infallible. Drain only this private
                             // region after failure, then drop the entire staged world.
-                            if exhausted {
+                            if exhausted || cancel.load(Ordering::Relaxed) {
                                 return [0; LEAF_CELL_COUNT];
                             }
                             let min = std::array::from_fn(|i| offset[i] + i64::from(p[i]));
@@ -147,6 +204,9 @@ impl VoxelSampler<'_> {
                             }
                             cells
                         });
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err(BakeError::Cancelled);
+                    }
                     if exhausted {
                         return Err(BakeError::Budget("sampling work"));
                     }
@@ -181,6 +241,34 @@ impl VoxelSampler<'_> {
                 if !p.bounds.touches(volume) {
                     continue;
                 }
+                // A radius-minimum capsule contains the entire block when the
+                // centre is inside by the maximum shell plus half-diagonal.
+                // Leave another millimetre for f32 projection roundoff.
+                if let Shape::Wood {
+                    a,
+                    b,
+                    radius_a,
+                    radius_b,
+                    stem,
+                    ..
+                } = p.shape
+                {
+                    let safe = radius_a.min(radius_b) - 0.151;
+                    if safe > 0.
+                        && !(stem
+                            && self.relief
+                            && self.asset.recipe.damage >= 0.5
+                            && volume.lo.y < f64::from(self.asset.recipe.dbh_m * 1.6) + 0.001)
+                    {
+                        let c = (volume.lo + volume.hi) * 0.5;
+                        let ab = b.as_dvec3() - a.as_dvec3();
+                        let ac = c - a.as_dvec3();
+                        let t = (ac.dot(ab) / ab.length_squared()).clamp(0., 1.);
+                        if (ac - ab * t).length_squared() < f64::from(safe) * f64::from(safe) {
+                            return Some([1; LEAF_CELL_COUNT]);
+                        }
+                    }
+                }
                 // A cell ending exactly on the lower plane is included.
                 // Promoting f32 bounds before scaling avoids f32 cm rounding.
                 let spans: [std::ops::Range<usize>; 3] = std::array::from_fn(|i| {
@@ -209,5 +297,146 @@ impl VoxelSampler<'_> {
             cursor += 1;
         }
         Some(cells)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Job {
+    base: WorldVoxel,
+    registry: RegistryKey,
+    materials: [u8; 4],
+    limits: BakeLimits,
+}
+
+/// Per-placement LRU. The borrowed immutable index fixes the graph and
+/// sampling mode. Recreate the cache to change placement, registry or limits.
+/// Each entry is one private region, with independent storage and work caps.
+pub struct RegionCache<'s, 'a> {
+    sampler: &'s VoxelSampler<'a>,
+    job: Job,
+    capacity: usize,
+    entries: std::collections::VecDeque<(RegionKey, BakedTree)>,
+}
+
+impl<'s, 'a> RegionCache<'s, 'a> {
+    /// Construct a cold cache. Work limits apply per requested region.
+    pub fn new(
+        sampler: &'s VoxelSampler<'a>,
+        base: WorldVoxel,
+        registry: RegistryKey,
+        materials: [u8; 4],
+        limits: BakeLimits,
+        capacity: usize,
+    ) -> Result<Self, BakeError> {
+        if capacity == 0 {
+            return Err(BakeError::Budget("cache capacity"));
+        }
+        if materials.contains(&0) {
+            return Err(BakeError::Material);
+        }
+        sampler.tree_window(base)?;
+        Ok(Self {
+            sampler,
+            job: Job {
+                base,
+                registry,
+                materials,
+                limits,
+            },
+            capacity,
+            entries: Default::default(),
+        })
+    }
+
+    /// Request a region. True denotes a cache hit. Errors leave the LRU intact.
+    pub fn get(
+        &mut self,
+        key: RegionKey,
+        cancel: &AtomicBool,
+    ) -> Result<(&BakedTree, bool), BakeError> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(BakeError::Cancelled);
+        }
+        let hit = if let Some(i) = self.entries.iter().position(|(k, _)| *k == key) {
+            self.entries.make_contiguous()[..=i].rotate_right(1);
+            true
+        } else {
+            let tree =
+                self.sampler
+                    .bake_window(self.job, ExportWindow::new(key, [1; 3])?, cancel)?;
+            if cancel.load(Ordering::Relaxed) {
+                return Err(BakeError::Cancelled);
+            }
+            if self.entries.len() == self.capacity {
+                self.entries.pop_back();
+            }
+            self.entries.push_front((key, tree));
+            false
+        };
+        Ok((&self.entries[0].1, hit))
+    }
+}
+
+impl RegionCache<'_, '_> {
+    /// Stage an ordered working set of up to four distinct regions in parallel.
+    /// The first key has highest priority. Publication and eviction happen
+    /// only after every miss succeeds. Peak storage includes staged misses.
+    /// Use off the render thread. Returns the number of newly baked regions.
+    pub fn prefetch(
+        &mut self,
+        keys: &[RegionKey],
+        cancel: &AtomicBool,
+    ) -> Result<usize, BakeError> {
+        if keys.len() > self.capacity.min(4)
+            || keys.iter().enumerate().any(|(i, k)| keys[..i].contains(k))
+        {
+            return Err(BakeError::Budget("prefetch batch"));
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(BakeError::Cancelled);
+        }
+        let sampler = self.sampler;
+        let job = self.job;
+        let built = std::thread::scope(|scope| {
+            let mut tasks = Vec::new();
+            for &key in keys {
+                if self.entries.iter().any(|(k, _)| *k == key) {
+                    continue;
+                }
+                let window = ExportWindow::new(key, [1; 3])?;
+                tasks.push(
+                    std::thread::Builder::new()
+                        .spawn_scoped(scope, move || {
+                            sampler
+                                .bake_window(job, window, cancel)
+                                .map(|tree| (key, tree))
+                        })
+                        .map_err(|_| BakeError::Budget("worker spawn"))?,
+                );
+            }
+            let mut results = Vec::new();
+            for task in tasks {
+                results.push(
+                    task.join()
+                        .map_err(|_| BakeError::Budget("worker stopped"))??,
+                );
+            }
+            Ok::<_, BakeError>(results)
+        })?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(BakeError::Cancelled);
+        }
+        let count = built.len();
+        self.entries.extend(built);
+        for key in keys.iter().rev() {
+            let i = self
+                .entries
+                .iter()
+                .position(|(k, _)| k == key)
+                .expect("every requested key was retained or staged");
+            self.entries.make_contiguous()[..=i].rotate_right(1);
+        }
+        self.entries.truncate(self.capacity);
+        Ok(count)
     }
 }

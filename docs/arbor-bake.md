@@ -1,5 +1,7 @@
 # Whole trees in the 1 cm world
 
+For current commands and version 3, see [R05](arbor-r05.md). The following checkpoint describes the earlier implementation.
+
 R04 combines the [R03 crown model](arbor-crowns.md) and the centimetre
 foundation at `0bae80f`. The latter adds a [wide query](1cm-b01.md),
 [thin tree and forest fixture](1cm-b03.md) and shared export. Keep the B03

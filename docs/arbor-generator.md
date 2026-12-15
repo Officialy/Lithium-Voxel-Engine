@@ -1,5 +1,7 @@
 # Standalone oak and coast-redwood generator
 
+For current commands and version 3, see [R05](arbor-r05.md). The following checkpoint describes the earlier implementation.
+
 R04 adds [whole-tree centimetre baking](arbor-bake.md) to the R03 generator described below.
 
 R03, 15 December 2026. The Rust `lithium_gen::arbor` module constructs physical

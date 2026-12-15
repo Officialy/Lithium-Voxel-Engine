@@ -13,10 +13,12 @@ mod voxel;
 pub use grow::generate;
 pub use model::{Attachment, Branch, BranchPoint, Bud, Foliage, FoliageKind, TreeAsset};
 pub use species::{GenerationLimits, Habit, Species, TreeCatalogue, TreeRecipe};
-pub use voxel::{BakeError, BakeLimits, BakedTree, VOXELIZER_VERSION, VoxelCrop, VoxelSampler};
+pub use voxel::{
+    BakeError, BakeLimits, BakedTree, RegionCache, VOXELIZER_VERSION, VoxelCrop, VoxelSampler,
+};
 
 /// Version of the standalone tree graph and seeded recipe interpretation.
-pub const ARBOR_VERSION: u32 = 2;
+pub const ARBOR_VERSION: u32 = 3;
 
 /// Invalid inputs or a refused bounded generation request.
 #[derive(Debug, thiserror::Error)]

@@ -35,7 +35,9 @@ fn woodland_tips_are_not_all_trimmed_to_one_ellipsoid() {
     let tips: Vec<_> = tree
         .branches
         .iter()
-        .filter(|b| b.order >= 2 && !parents[b.id as usize])
+        .filter(|b| {
+            b.order >= 2 && b.points.last().unwrap().position.y > 0.0 && !parents[b.id as usize]
+        })
         .map(|b| ((b.points.last().unwrap().position - centre) / radii).length_squared())
         .collect();
     let outside = tips.iter().filter(|&&v| v > 1.02 * 1.02).count();

@@ -896,21 +896,22 @@ The coverage and overlap rules are in
 [generation-math §9b](generation-math.md#9b-standalone-arbor-sampling).
 
 `GenerationLimits::default` admits 25,000 branches, 200,000 centreline
-points, 25,000 buds and 500,000 foliage records per asset. `VoxelSampler::new`
+points, 25,000 buds and 800,000 foliage records per asset. `VoxelSampler::new`
 admits one million combined segments and foliage records;
 `new_with_limit` accepts a caller's lower or higher primitive budget. Crop
 dimensions, coordinate overflow and the caller's maximum cell count are
 checked before allocation, with fallible buffer reservation. Queries
 perform no heap allocation. `geometry_bytes` and `index_bytes` report owned vector
-capacities, excluding allocator overhead and validation scratch. Full-tree
-centimetre rendering, material integration, fine bark relief, growth under
-competition and foliage LOD remain separate work.
+capacities, excluding allocator overhead and validation scratch. [R05](../arbor-r05.md) adds optional stem relief, offline V2 captures and
+a placement-bound region cache. Each miss admits one engine root per job.
+The example stages up to four at a time with 192 MiB leaf payload per job.
+No application memory or frame-time budget is reserved for this example.
 
 The authoring module has zero runtime per-frame CPU/GPU work: no application or streaming path
 calls this authoring API. [Graph version 2](../arbor-crowns.md) introduces unequal
 oak scaffold growth with inherited vigour and whole-shoot admission. The
-opportunity field approximates uneven growing space. The independent
-voxelizer remains at version 2. Each default detail crop has 884,736 cells.
+opportunity field approximates uneven growing space. Graph and voxelizer version 3 add denser shoots,
+root forks and optional stem carving. Each default detail crop has 884,736 cells.
 The [generator guide](../arbor-generator.md) records R03 vector capacities,
 the 10,000-graph audit, timings and limits. See [R02 coverage](../arbor-coverage.md)
 for the original closed-cell comparisons.

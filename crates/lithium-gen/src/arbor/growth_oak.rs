@@ -127,7 +127,7 @@ fn children(
     let requested_count = match order {
         2 => rng.count(6, 9),
         3 => rng.count(5, 8),
-        _ => rng.count(5, 7),
+        _ => rng.count(8, 12),
     };
     let count = (requested_count as f32 * (0.62 + inherited_vigour * 0.38)) as usize;
     let phase = rng.unit() * std::f32::consts::TAU;
@@ -159,7 +159,7 @@ fn children(
         let fraction = match order {
             2 => rng.range(0.30, 0.53),
             3 => rng.range(0.35, 0.58),
-            _ => rng.range(0.36, 0.57),
+            _ => rng.range(0.39, 0.61),
         };
         let available = if order == 2 {
             parent_length.min(builder.asset.recipe.crown_width_m * 0.62)

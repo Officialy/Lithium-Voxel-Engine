@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lithium · Branch gallery</title>
+<style>
+body{background:#f7f6ef;color:#173a30;font:15px system-ui;margin:2% auto;max-width:1600px;padding:0 3%}
+small{color:#a3552c;letter-spacing:.2em;font-weight:bold}
+h1{font:normal 42px Georgia;margin:.3em 0}
+nav,header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{justify-content:start;margin:1em 0}
+button,select{font:inherit;background:transparent;border:1px solid #abbcae;border-radius:6px;color:inherit;padding:9px 14px;cursor:pointer}
+button[aria-pressed=true],button:hover{color:white;background:#205343}
+label{display:flex;align-items:center;gap:6px}input{accent-color:#205343}
+canvas{width:100%;height:66vh;min-height:440px;cursor:grab;touch-action:none;border-radius:9px}
+footer,p{color:#496357;font-size:14px;margin-top:10px}
+</style>
+<header><div><small>LITHIUM &nbsp; / &nbsp; ARBOR 05</small><h1>Branch gallery</h1></div>
+<select aria-label="Specimen" id="tree"></select></header>
+<nav><button id="whole">Whole tree</button><button id="crown">Crown</button>
+<button id="above">Overhead</button><label><input type="checkbox" checked id="leaves"> Foliage</label>
+<label>Zoom <input type="range" id="zoom" min="50" max="400" value="100"></label>
+<button id="reset">Reset</button></nav>
+<canvas tabindex="0" aria-label="Rotate both trees by dragging or using arrow keys"></canvas>
+<footer><span>Drag to orbit · Scroll to zoom · Arrow keys to rotate</span><span id="status"></span></footer>
+<p>Matched seeds and scale within each pair. Branch graphs use 5 mm coordinates and a minimum line width. The moving preview samples fewer shoots. Release to see all branches and foliage axes. See the separate Vulkan images for 1 cm surfaces.</p>
+<script>
+"use strict";
+const sets=__PAIRS__;
+const get=id=>document.getElementById(id),cv=document.querySelector("canvas"),g=cv.getContext("2d"),
+sel=get("tree"),zoom=get("zoom"),leaves=get("leaves");
+sets.forEach((s,i)=>sel.add(new Option(s.name+"   /   "+s.seed,i)));
+sel.value="2";
+let yaw=0,pitch=0,view="whole",drag=null,timer,queued=false;
+function draw(quick){
+ const d=Math.min(devicePixelRatio,2),w=cv.clientWidth,h=cv.clientHeight,stack=w<620;
+ cv.width=w*d;cv.height=h*d;g.scale(d,d);
+ const s=sets[+sel.value],pw=stack?w:(w-10)/2,ph=stack?(h-10)/2:h;
+ const a=Math.cos(yaw),b=Math.sin(yaw),u=Math.cos(pitch),v=Math.sin(pitch);
+ const centre=view==="whole"?.49:.69;
+ const scale=+zoom.value/100*Math.min(pw/(s.span*1.2),(ph-72)/(view==="above"?s.span*1.18:s.height*(view==="whole"?1.12:.72)))/200;
+ s.trees.forEach((t,j)=>{
+  if(!t.lines)t.lines=new Int16Array(Uint8Array.from(atob(t.data),x=>x.charCodeAt(0)).buffer);
+  const r=t.lines,bins=Array.from({length:40},()=>new Map());
+  g.save();g.translate(stack?0:(pw+10)*j,stack?(ph+10)*j:0);
+  g.beginPath();g.rect(0,0,pw,ph);g.clip();g.fillStyle="#e7ede5";g.fillRect(0,0,pw,ph);
+  for(let i=0;i<(leaves.checked?t.count:t.wood);i++){
+   const k=i*7,leaf=i>=t.wood;
+   if(quick&&(leaf?i%12:r[k+6]<8&&i%4))continue;
+   const z=b*r[k]+a*r[k+2],z2=b*r[k+3]+a*r[k+5],y=r[k+1]-centre*s.height*200,y2=r[k+4]-centre*s.height*200;
+   const depth=(u*z+v*y)/(200*s.span);
+   const bin=bins[Math.max(0,Math.min(39,Math.floor(20+depth*34)))];
+   const thickness=Math.max(leaf?3:2,Math.round(r[k+6]*scale*4)),key=leaf?-thickness:thickness;
+   if(!bin.has(key))bin.set(key,new Path2D());
+   const path=bin.get(key);
+   path.moveTo(pw/2+(a*r[k]-b*r[k+2])*scale,ph/2+(v*z-u*y)*scale);
+   path.lineTo(pw/2+(a*r[k+3]-b*r[k+5])*scale,ph/2+(v*z2-u*y2)*scale);
+  }
+  g.lineCap="round";
+  bins.forEach((bin,i)=>bin.forEach((path,key)=>{
+    g.strokeStyle=key<0?"hsl("+(s.oak?91:149)+" 42% "+(22+i*.57)+"%)":"hsl(27 32% "+(20+i*.51)+"%)";
+    g.lineWidth=Math.abs(key)/4;g.stroke(path);
+  }));
+  g.fillStyle="#e7ede5";g.fillRect(0,0,pw,34);g.fillRect(0,ph-32,pw,32);
+  g.fillStyle="#153e31";g.font="bold 16px system-ui";g.fillText(j?"R05":"R04",14,23);
+  g.font="14px system-ui";g.fillText(t.branches.toLocaleString()+" branches   /   "+(t.count-t.wood).toLocaleString()+(s.oak?" leaves":" sprays"),14,ph-11,pw-28);
+  g.restore();
+ });
+ get("status").textContent=quick?"Rotating…":Math.round(yaw*180/Math.PI)+"° yaw   /   "+Math.round(pitch*180/Math.PI)+"° elevation";
+}
+function refresh(quick=false){
+ pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch));
+ for(const k of ["whole","crown","above"])get(k).setAttribute("aria-pressed",k===view);
+ clearTimeout(timer);
+ if(quick){
+  if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;draw(true);});}
+  timer=setTimeout(()=>draw(false),200);
+ }else draw(false);
+}
+for(const k of ["whole","crown","above"])get(k).onclick=()=>{view=k;pitch=k==="above"?Math.PI/2:0;zoom.value=100;refresh();};
+get("reset").onclick=()=>{yaw=0;leaves.checked=true;get("whole").click();};
+sel.onchange=()=>get("reset").click();leaves.onchange=()=>refresh();zoom.oninput=()=>refresh(true);
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch];};
+cv.onpointermove=e=>{if(drag){yaw=drag[2]+(e.clientX-drag[0])*.008;pitch=drag[3]+(e.clientY-drag[1])*.008;refresh(true);}};
+cv.onlostpointercapture=()=>{drag=null;refresh(true);};
+cv.onwheel=e=>{e.preventDefault();zoom.value=+zoom.value*Math.exp(-e.deltaY*.001);refresh(true);};
+cv.onkeydown=e=>{if(e.key.startsWith("Arrow")){e.preventDefault();yaw+=.1*((e.key==="ArrowRight")-(e.key==="ArrowLeft"));pitch+=.1*((e.key==="ArrowUp")-(e.key==="ArrowDown"));refresh(true);}};
+window.onresize=()=>refresh(true);refresh();
+</script></html>

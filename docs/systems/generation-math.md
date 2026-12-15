@@ -986,6 +986,17 @@ restriction $a$ and direction $r$. Descendant shoot lengths derive from
 parent growth. The convex hull of the four Bézier controls must fit a loose
 cylindrical guard or the complete shoot is declined.
 
+**Version 3.** Thick curve radii gain a factor $1+0.24(1-t)^{12}$
+above 23 mm basal radius. Redwood reach is scaled by
+$1-0.34(1-f)\max(0,d\cdot s)^2$ at crown fraction $f$ and seeded shade
+direction $s$. Stem relief uses periodic integer angular frequencies and
+height modulation. Grooves remove shell material up to the smaller of
+73 mm and 9.5 percent of local radius. A separate damage cut can reach
+the core. In the block fast path the maximum shell (80 mm) plus half a
+block diagonal (69.29 mm) fits inside a conservative 151 mm inset from
+the smaller segment radius. The fast path is disabled where a basal
+opening could intersect. See [R05](../arbor-r05.md).
+
 **Cell address and crop.** For a signed integer cell coordinate
 $q = (q_x, q_y, q_z)$, sample at
 

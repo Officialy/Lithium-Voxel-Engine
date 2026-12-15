@@ -73,6 +73,8 @@ last-leaf comparison.
 
 ## Procedural trees
 
+[R05 botanical GPU captures and streaming](arbor-r05.md) documents version 3, camera checks and independent region generation.
+
 [Whole-tree centimetre bake](arbor-bake.md) covers the native CPU snapshot, shared export, validation and measured cost.
 
 [Standalone arbor generator](arbor-generator.md) documents the implemented

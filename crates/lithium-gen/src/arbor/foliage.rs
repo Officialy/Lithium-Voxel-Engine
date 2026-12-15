@@ -18,7 +18,10 @@ pub(super) fn populate(builder: &mut Builder) -> Result<(), TreeError> {
     }
     for (index, &internal) in has_children.iter().enumerate() {
         let branch = &builder.asset.branches[index];
-        if branch.dead || branch.order < 2 {
+        if branch.dead
+            || branch.order < 2
+            || branch.points.last().is_some_and(|p| p.position.y < 0.0)
+        {
             continue;
         }
         let length: f32 = branch
@@ -31,7 +34,7 @@ pub(super) fn populate(builder: &mut Builder) -> Result<(), TreeError> {
         // bare rather than acquiring leaves by proximity to a crown volume.
         let start = if internal { 0.90 } else { 0.04 };
         let density = match recipe.species {
-            Species::PedunculateOak => 36.0,
+            Species::PedunculateOak => 43.0,
             Species::CoastRedwood => 48.0,
         };
         let count = libm::ceilf(length * (1.0 - start) * density * recipe.foliage_density) as usize;
@@ -92,7 +95,7 @@ pub(super) fn populate(builder: &mut Builder) -> Result<(), TreeError> {
                         let size = rng.range(0.80, 1.20);
                         let leaf_length = recipe.leaf_length_m * size;
                         let leaf_width = recipe.leaf_width_m * size;
-                        let shoot_length = rng.range(0.14, 0.24).max(leaf_length * 4.5).min(2.0);
+                        let shoot_length = rng.range(0.16, 0.27).max(leaf_length * 4.5).min(2.0);
                         let shoot_width = (leaf_length * rng.range(1.75, 2.15)).min(shoot_length);
                         (
                             FoliageKind::RedwoodSpray,

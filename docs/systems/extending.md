@@ -614,6 +614,11 @@ world import; do not interpret these bytes as runtime material IDs. See
 [the arbor guide](../arbor-generator.md) for reproducible commands, diagnostic
 export layout, species controls and the remaining integration work.
 
+[R05](../arbor-r05.md) uses graph and voxelizer version 3. Opt into
+`with_bark_relief` for parity with the R05 bake example. Include the mode,
+recipe, versions, placement, registry, material IDs and region key in a
+persistent cache. Discard earlier caches when changing any of these.
+
 Voxelizer version 2 includes closed-cell woody overlap rather than requiring
 wood to contain the cell centre. Regenerate version 1 crop caches when adopting
 it. [Graph version 2](../arbor-crowns.md) separately changes oak growth and

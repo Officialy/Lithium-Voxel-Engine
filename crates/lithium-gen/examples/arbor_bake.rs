@@ -1,5 +1,5 @@
 //! Export one whole procedural tree through the experimental cm world.
-//! Usage: arbor_bake SPECIMEN NEW_FILE [--verify] from the repository root.
+//! Usage: arbor_bake SPECIMEN NEW_FILE [--verify] [--catalogue FILE] from the repository root.
 
 use lithium_core::centimetres::WorldVoxel;
 use lithium_core::cm_store::RegistryKey;
@@ -11,7 +11,7 @@ use lithium_gen::arbor::{
     generate,
 };
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Read, Write};
 use std::time::Instant;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -82,24 +82,33 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let name = args.next().ok_or("expected specimen name")?;
     let path = args.next().ok_or("expected new output path")?;
-    let verify = match args.next().as_deref() {
-        Some("--verify") => true,
-        None => false,
-        _ => return Err("unknown option".into()),
-    };
-    if args.next().is_some() {
-        return Err("unexpected argument".into());
+    let mut verify = false;
+    let mut source = None;
+    while let Some(option) = args.next() {
+        match option.as_str() {
+            "--verify" if !verify => verify = true,
+            "--catalogue" if source.is_none() => {
+                let input = File::open(args.next().ok_or("missing catalogue path")?)?;
+                let mut text = String::new();
+                input.take((16 << 20) + 1).read_to_string(&mut text)?;
+                if text.len() > 16 << 20 {
+                    return Err("catalogue exceeds 16 MiB".into());
+                }
+                source = Some(text);
+            }
+            _ => return Err("unknown or repeated option".into()),
+        }
     }
-    let recipes = TreeCatalogue::from_toml(include_str!(
+    let recipes = TreeCatalogue::from_toml(source.as_deref().unwrap_or(include_str!(
         "../../lithium-content/pack/arbor-specimens.toml"
-    ))?;
+    )))?;
     let recipe = recipes
         .specimens
         .iter()
         .find(|r| r.name == name)
         .ok_or("unknown specimen")?;
     let tree = generate(recipe, GenerationLimits::default())?;
-    let sampler = VoxelSampler::new(&tree)?;
+    let sampler = VoxelSampler::new(&tree)?.with_bark_relief();
     // Keep the trunk on signed X/Z seams. Raise the base enough to include the flare.
     let (lo, hi) = sampler.bounds();
     let low = lo
@@ -118,7 +127,7 @@ fn main() -> Result<()> {
             edits: 0,
         },
         region_work: ROOTS * REGION_GENERATION_WORK,
-        sample_work: 4_000_000_000,
+        sample_work: 4_200_000_000,
     };
     let time = Instant::now();
     let baked = sampler.bake_cm(base, REGISTRY, [1, 2, 3, 4], limits)?;

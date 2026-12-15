@@ -6,6 +6,8 @@
 //! convention, not physical leaf thickness. Redwood rib and selected feather
 //! axes also cover closed cells. Classes are not registry IDs.
 
+#[path = "bark.rs"]
+mod bark;
 #[path = "coverage.rs"]
 mod coverage;
 #[path = "foliage_coverage.rs"]
@@ -17,7 +19,7 @@ use super::{Foliage, FoliageKind, TreeAsset, TreeError};
 use coverage::Cell;
 
 /// Version of the centimetre occupancy, bark and foliage sampling rules.
-pub const VOXELIZER_VERSION: u32 = 2;
+pub const VOXELIZER_VERSION: u32 = 3;
 
 const DEFAULT_PRIMITIVE_LIMIT: usize = 1_000_000;
 const HALF_CELL_M: f32 = 0.005;
@@ -45,6 +47,7 @@ impl Bounds {
 #[derive(Clone, Copy, Debug)]
 enum Shape {
     Wood {
+        stem: bool,
         a: Vec3,
         b: Vec3,
         inverse_length_squared: f32,
@@ -84,6 +87,7 @@ struct Node {
 #[derive(Debug)]
 pub struct VoxelSampler<'a> {
     asset: &'a TreeAsset,
+    relief: bool,
     primitives: Vec<Primitive>,
     nodes: Vec<Node>,
 }
@@ -141,6 +145,7 @@ impl<'a> VoxelSampler<'a> {
                     },
                     ordinal: primitives.len(),
                     shape: Shape::Wood {
+                        stem: branch.id == 0,
                         a,
                         b,
                         inverse_length_squared: 1.0 / delta.length_squared(),
@@ -193,6 +198,7 @@ impl<'a> VoxelSampler<'a> {
         build(&mut primitives, 0, &mut nodes);
         Ok(Self {
             asset,
+            relief: false,
             primitives,
             nodes,
         })
@@ -257,6 +263,7 @@ impl<'a> VoxelSampler<'a> {
         let point = cell.centre;
         match primitive.shape {
             Shape::Wood {
+                stem,
                 a,
                 b,
                 inverse_length_squared,
@@ -272,6 +279,9 @@ impl<'a> VoxelSampler<'a> {
                 let d2 = (point - (a + delta * t)).length_squared();
                 let shell = (radius * 0.12).clamp(0.005, 0.08);
                 let core = (radius - shell).max(0.0);
+                if self.relief && stem && radius > 0.10 {
+                    return self.stem(point, point - (a + delta * t), radius, d2 <= core * core);
+                }
                 if core > 0.0 && d2 <= core * core {
                     1
                 } else {
@@ -442,4 +452,4 @@ mod tests;
 
 #[path = "bake.rs"]
 mod bake;
-pub use bake::{BakeError, BakeLimits, BakedTree};
+pub use bake::{BakeError, BakeLimits, BakedTree, RegionCache};

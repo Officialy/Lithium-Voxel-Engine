@@ -40,6 +40,45 @@ pub fn generate(recipe: &TreeRecipe, limits: GenerationLimits) -> Result<TreeAss
         Species::PedunculateOak => oak::grow(&mut builder)?,
         Species::CoastRedwood => redwood::grow(&mut builder)?,
     }
+    // Append root forks after crown construction so their number cannot
+    // perturb the keyed canopy streams. No buds on below-ground tips.
+    let roots: Vec<_> = builder
+        .asset
+        .branches
+        .iter()
+        .filter(|b| b.order == 1 && b.points[0].position == Vec3::ZERO)
+        .map(|b| b.id)
+        .collect();
+    for id in roots {
+        let mut rng = builder.rng(0x666f_726b_0000 | u64::from(id));
+        for sign in [-1., 1.] {
+            let (parent, start, tangent) = builder.sample(id, rng.range(0.50, 0.84))?;
+            let side = Vec3::Y.cross(tangent);
+            let length = recipe.dbh_m * rng.range(0.38, 0.82);
+            let end = start.position + (tangent * 0.7 + side * sign * 0.65) * length;
+            let end = Vec3::new(end.x, -0.30 * length, end.z);
+            builder.append(
+                Some(parent),
+                2,
+                false,
+                vec![
+                    BranchPoint {
+                        position: start.position,
+                        radius_m: start.radius_m * 0.58,
+                    },
+                    BranchPoint {
+                        position: start.position.lerp(end, 0.47) + side * length * 0.11,
+                        radius_m: start.radius_m * 0.34,
+                    },
+                    BranchPoint {
+                        position: end,
+                        radius_m: 0.003,
+                    },
+                ],
+                false,
+            )?;
+        }
+    }
     foliage::populate(&mut builder)?;
     builder.asset.validate()?;
     Ok(builder.asset)
@@ -161,6 +200,14 @@ impl Builder {
                 + curve.end * (t * t * t);
             let radius_m =
                 curve.tip_radius + (curve.base_radius - curve.tip_radius) * libm::powf(u, 1.12);
+            let radius_m = if curve.base_radius > 0.023 {
+                let u2 = u * u;
+                let u4 = u2 * u2;
+                let u8 = u4 * u4;
+                radius_m * (1.0 + 0.24 * (u8 * u4))
+            } else {
+                radius_m
+            };
             points.push(BranchPoint {
                 position,
                 radius_m: radius_m.max(0.0005),
@@ -240,13 +287,15 @@ fn buttresses(builder: &mut Builder, strength: f32) -> Result<(), TreeError> {
         );
         let reach = dbh * strength * rng.range(0.7, 1.15);
         let end = outward * reach + Vec3::Y * 0.015;
-        let radius = (dbh * 0.22).max(0.025);
+        let radius = (dbh * rng.range(0.16, 0.29)).max(0.025);
         builder.curve(
             parent,
             1,
             false,
             Curve {
-                first: start.position + outward * (reach * 0.12) + Vec3::Y * (dbh * 0.12),
+                first: start.position
+                    + outward * (reach * 0.12)
+                    + Vec3::Y * (dbh * rng.range(0.15, 0.45)),
                 second: outward * (reach * 0.62) + Vec3::Y * (dbh * 0.08),
                 end,
                 base_radius: radius,

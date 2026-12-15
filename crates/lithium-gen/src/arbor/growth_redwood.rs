@@ -52,7 +52,7 @@ pub(super) fn grow(builder: &mut Builder) -> Result<(), TreeError> {
             let y = recipe.crown_base_m * (0.22 + 0.68 * i as f32 / count as f32);
             let (attachment, start, parent_radius) = at_height(builder, 0, y)?;
             let direction = horizontal(rng.unit() * std::f32::consts::TAU);
-            let length = recipe.dbh_m * rng.range(0.12, 0.35);
+            let length = recipe.dbh_m * rng.range(0.72, 1.18);
             let end = start + direction * length + Vec3::Y * (length * rng.range(-0.2, 0.2));
             let base_radius = (parent_radius * rng.range(0.10, 0.18)).max(0.012);
             builder.curve(
@@ -115,10 +115,13 @@ fn laterals(
     let recipe = builder.asset.recipe.clone();
     let mut rng = builder.rng(0x7469_6572_0000 | u64::from(parent));
     let spacing = if recipe.habit == Habit::Young {
-        0.43
+        0.32
     } else {
-        0.62
+        0.47
     };
+    // Persist a shaded sector through successive tiers. Recession is
+    // strongest near the crown base and weakens toward the leader.
+    let shade = horizontal(builder.rng(0x7368_6164_6500).unit() * std::f32::consts::TAU);
     let count = (((high - low) / spacing) as usize).max(5);
     let angle0 = rng.unit() * std::f32::consts::TAU;
     for i in 0..count {
@@ -131,7 +134,9 @@ fn laterals(
         let outward = horizontal(azimuth);
         let side = Vec3::Y.cross(outward);
         let width = recipe.crown_width_m * 0.5 * libm::powf(1.0 - crown_fraction, 0.68);
-        let reach = (width * rng.range(0.73, 0.97)).max(0.16);
+        let overlap = outward.dot(shade).max(0.0);
+        let exposure = 1.0 - 0.34 * (overlap * overlap) * (1.0 - crown_fraction);
+        let reach = (exposure * width * rng.range(0.78, 1.01)).max(0.16);
         let rise = reach * (0.04 + 0.40 * crown_fraction + rng.range(-0.08, 0.12));
         let end = start + outward * reach + Vec3::Y * rise;
         let sweep = side * (reach * rng.range(-0.18, 0.18));
@@ -173,9 +178,9 @@ fn branchlets(
         .map(|p| p[1].position.distance(p[0].position))
         .sum();
     let count = if depth == 0 {
-        rng.count(6, 10)
+        rng.count(8, 12)
     } else {
-        rng.count(5, 8)
+        rng.count(6, 9)
     };
     for i in 0..count {
         let f = 0.22 + 0.76 * (i as f32 + rng.range(0.15, 0.85)) / count as f32;
@@ -184,10 +189,10 @@ fn branchlets(
         let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
         let direction = (tangent * rng.range(0.55, 0.85)
             + side * (sign * rng.range(0.60, 1.10))
-            + Vec3::Y * rng.range(-0.24, 0.17))
+            + Vec3::Y * rng.range(-0.48, 0.15))
         .normalize_or(tangent);
         let fraction = if depth == 0 {
-            rng.range(0.24, 0.41)
+            rng.range(0.29, 0.44)
         } else {
             rng.range(0.34, 0.57)
         };
@@ -198,7 +203,7 @@ fn branchlets(
         if delta.length() < 0.02 {
             continue;
         }
-        let bow = -Vec3::Y * (length * rng.range(0.035, 0.11));
+        let bow = -Vec3::Y * (length * rng.range(0.08, 0.22));
         let base_radius = (root.radius_m * rng.range(0.27, 0.43)).max(0.0010);
         let child = builder.curve(
             attachment,

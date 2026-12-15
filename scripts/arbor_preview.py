@@ -119,7 +119,7 @@ def read_crop(path):
     if len(data) < 48 or data[:8] != b"LTCMVOX\0":
         raise ValueError(f"invalid crop header: {path}")
     version = struct.unpack_from("<I", data, 8)[0]
-    if version not in (1, 2):
+    if version not in (1, 2, 3):
         raise ValueError(f"unsupported voxelizer version {version}")
     dimensions = struct.unpack_from("<III", data, 36)
     if len(data) != 48 + math.prod(dimensions):

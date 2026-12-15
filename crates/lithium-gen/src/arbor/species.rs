@@ -129,7 +129,7 @@ impl Default for GenerationLimits {
             max_branches: 25_000,
             max_points: 200_000,
             max_buds: 25_000,
-            max_foliage: 500_000,
+            max_foliage: 800_000,
         }
     }
 }

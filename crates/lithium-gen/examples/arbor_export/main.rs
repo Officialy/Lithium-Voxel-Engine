@@ -22,6 +22,7 @@ struct Options {
     manifest_only: bool,
     validate_only: bool,
     crop_edge: u32,
+    relief: bool,
 }
 
 fn options() -> Result<Options> {
@@ -33,6 +34,7 @@ fn options() -> Result<Options> {
         manifest_only: false,
         validate_only: false,
         crop_edge: 96,
+        relief: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(argument) = args.next() {
@@ -43,6 +45,7 @@ fn options() -> Result<Options> {
             "--seed" => parsed.seed = args.next().ok_or("--seed requires a number")?.parse()?,
             "--manifest-only" => parsed.manifest_only = true,
             "--validate-only" => parsed.validate_only = true,
+            "--relief"=>parsed.relief=true,
             "--crop-edge" => parsed.crop_edge = args.next().ok_or("--crop-edge requires a number")?.parse()?,
             _ => return Err(format!("unknown option {argument}; use --catalogue PATH --out DIR [--count N --seed N --manifest-only --validate-only --crop-edge CM]").into()),
         }
@@ -94,6 +97,11 @@ fn main() -> Result<()> {
         let (lo, hi) = asset.bounds();
         let started = Instant::now();
         let sampler = VoxelSampler::new(&asset)?;
+        let sampler = if options.relief {
+            sampler.with_bark_relief()
+        } else {
+            sampler
+        };
         let index_ms = started.elapsed().as_secs_f64() * 1000.0;
         let filename = format!("{index:03}");
         output::graph(&options.out.join(format!("{filename}.tree.json")), &asset)?;

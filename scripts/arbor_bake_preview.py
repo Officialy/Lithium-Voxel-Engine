@@ -1,4 +1,4 @@
-"""Inspect trusted arbor_bake R04 files with NumPy and Pillow. No geometry proxy."""
+"""Inspect trusted arbor_bake R04 and R05 files with NumPy and Pillow. No geometry proxy."""
 import argparse
 import struct
 from pathlib import Path
@@ -84,10 +84,10 @@ def shade(buf):
     return Image.fromarray(rgba)
 
 
-def project(path, crops):
+def project(path, crops, top=False):
     data = path.read_bytes()
     h = HEADER.unpack_from(data)
-    if h[:3] != (b"LTARB04\0", 2, 2) or h[4] != bytes([164]) * 32:
+    if h[:3] not in ((b"LTARB04\0", 2, 2), (b"LTARB04\0", 3, 3)) or h[4] != bytes([164]) * 32:
         raise ValueError("unsupported arbor export")
     nx, ny, nz, roots = h[11:15]
     if nx * ny * nz != roots or not 0 < roots <= 512:
@@ -96,21 +96,24 @@ def project(path, crops):
     for crop in crops:
         raw = crop.read_bytes()
         magic, version, *dims = struct.unpack_from("<8sI3q3I", raw)
-        if magic != b"LTCMVOX\0" or version != 2:
+        if magic != b"LTCMVOX\0" or version != h[2]:
             raise ValueError("unsupported crop")
         start = [dims[i] + h[5+i] - h[8+i] for i in range(3)]
         expected = np.frombuffer(raw, np.uint8, offset=48).reshape(dims[3:][::-1])
         checks.append((start, expected, np.zeros_like(expected)))
-    front = np.zeros((ny * 512, nx * 512), np.int32)
+    front = np.zeros(((nz if top else ny) * 512, nx * 512), np.int32)
     counts = np.zeros(5, np.int64)
     for x, y, z, s, cells in blocks(data, h):
-        view = front[y:y+s, x:x+s]
+        row, depth = (z, y) if top else (y, z)
+        view = front[row:row+s, x:x+s]
         if isinstance(cells, int):
             counts[cells] += s**3
-            np.maximum(view, (z+s)*8 + cells, out=view)
+            np.maximum(view, (depth+s)*8 + cells, out=view)
         else:
             counts += np.bincount(cells.ravel(), minlength=5)
-            np.maximum(view, np.where(cells, z*8 + DEPTH + cells, 0).max(axis=0), out=view)
+            projected = cells.swapaxes(0, 1) if top else cells
+            values = np.where(projected, depth*8 + DEPTH + projected, 0)
+            np.maximum(view, values.max(axis=0), out=view)
         for (a, b, c), _, dest in checks:
             if (a-s < x < a+dest.shape[2] and b-s < y < b+dest.shape[1]
                     and c-s < z < c+dest.shape[0]):
@@ -123,7 +126,8 @@ def project(path, crops):
             raise ValueError(f"mismatched crop {crop}")
     print(path.stem, f"hash={h[3]:016x}", "occupied", counts[1:].sum(),
           "class_counts", counts[1:].tolist(), "matched_crop_cells",
-          sum(expected.size for _, expected, _ in checks))
+          sum(expected.size for _, expected, _ in checks),
+          "visible_foliage_pixels", np.count_nonzero(front % 8 >= 3))
     return shade(front)
 
 
@@ -132,5 +136,6 @@ if __name__ == "__main__":
     parser.add_argument("asset", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("crops", nargs="*", type=Path)
+    parser.add_argument("--top", action="store_true", help="look down from +Y")
     args = parser.parse_args()
-    project(args.asset, args.crops).save(args.output)
+    project(args.asset, args.crops, args.top).save(args.output)
