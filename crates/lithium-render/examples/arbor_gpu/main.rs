@@ -3,6 +3,7 @@
 mod cm_discrete;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
+mod forest;
 mod view;
 
 use cm_software::Result;
@@ -19,6 +20,12 @@ use std::time::Instant;
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let name = args.next().ok_or("specimen required")?;
+    if name == "stand-stream" {
+        if args.next().is_some() {
+            return Err("stand-stream takes no arguments".into());
+        }
+        return forest::route::run();
+    }
     let output = args.next().ok_or("output PNG required")?;
     let size: u32 = args.next().ok_or("height in pixels required")?.parse()?;
     if !(64..=2048).contains(&size) {
@@ -37,9 +44,12 @@ fn main() -> Result<()> {
         }
         _ => return Err("explicit --software or --hardware NAME required".into()),
     };
-    let translate = match args.next().as_deref() {
+    let flag = args.next();
+    let compact = flag.as_deref() == Some("--compact");
+    let translate = match flag.as_deref() {
         None => false,
         Some("--translate") => true,
+        Some("--compact") if matches!(name.as_str(), "stand" | "stand-near" | "stand-lod") => false,
         _ => return Err("unexpected argument".into()),
     };
     if args.next().is_some() {
@@ -48,6 +58,42 @@ fn main() -> Result<()> {
     let catalogue = TreeCatalogue::from_toml(include_str!(
         "../../../lithium-content/pack/arbor-specimens.toml"
     ))?;
+    let detail = match name.as_str() {
+        "stand" => Some(forest::Detail::Full),
+        "stand-lod" => Some(forest::Detail::Compact),
+        "stand-near" => Some(forest::Detail::Near),
+        _ => None,
+    };
+    if let Some(detail) = detail {
+        if translate {
+            return Err("stand uses a fixed signed window".into());
+        }
+        let (snapshot, export) = forest::build(&catalogue, detail, compact)?;
+        let gpu = WideSnapshotGpu::new(&device, &export, 32 << 20)?;
+        println!("stand upload_bytes={}", gpu.size_bytes());
+        drop(export);
+        let dir = std::path::Path::new(&output);
+        std::fs::create_dir(dir)?;
+        let views = if mode == "suite" {
+            vec!["trail", "crown", "overlook", "above"]
+        } else {
+            vec![mode.as_str()]
+        };
+        for v in views {
+            let camera = view::Camera::stand(v, size)?;
+            let begin = Instant::now();
+            let frame = view::capture(&device, &queue, &gpu, &snapshot, camera)?;
+            println!(
+                "view={v} checked_rays={} probes={} material_hits={:?} capture_and_check_ms={}",
+                frame.rays,
+                frame.probes,
+                frame.hits,
+                begin.elapsed().as_millis()
+            );
+            frame.image.save(dir.join(format!("{v}.png")))?;
+        }
+        return Ok(());
+    }
     let recipe = catalogue
         .specimens
         .iter()
@@ -93,7 +139,7 @@ fn main() -> Result<()> {
             gpu.size_bytes(),
             frame.rays,
             frame.probes,
-            frame.hits,
+            &frame.hits[..5],
             begin.elapsed().as_millis()
         );
         if let Some(reference) = &first {

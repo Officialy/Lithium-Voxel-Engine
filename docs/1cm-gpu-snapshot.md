@@ -28,9 +28,18 @@ child-reference span is reserved before recursion. `export` copies
 shared occurrences independently. `export_shared` gives identical
 canonical leaves one index, assigned in depth-first first-occurrence
 order, and its leaf limits count distinct leaves only. Branches are still
-copied per occurrence. The GPU packers address leaves by index, so both
-forms pack without any ABI change; [B03](1cm-b03.md) requires identical
-records from both.
+copied per occurrence. `export_compact` also gives identical branch
+subtrees one index. It interns children first, so branch indices follow
+post-order of first occurrence and a parent's index exceeds its
+children's. Its limits count distinct branches, their child spans and
+distinct leaves, each admitted as it is interned; leaf bytes are cloned
+only after the whole window is admitted. The packers and the traversal
+follow indices and bound depth by `CM_REGION_DEPTH`, assuming no order,
+so all three forms pack without any ABI change; [B03](1cm-b03.md) and
+[B04](1cm-b04.md) require identical records from all of them, on
+llvmpipe and the RTX 3070 Ti. The compact B03 forest upload is 592,296
+bytes against 27,348,952 for shared leaves, with no resolved
+difference in trace time.
 Unknown roots remain distinct from uniform material zero. Missing branch
 mask bits inherit the branch's default material, including nonzero defaults.
 

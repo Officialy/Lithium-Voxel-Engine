@@ -16,8 +16,34 @@ pub(super) struct Camera {
     up: DVec3,
     w: u32,
     h: u32,
+    forest: bool,
 }
 impl Camera {
+    pub fn stand(mode: &str, h: u32) -> Result<Self> {
+        let trail = super::forest::eye().map(|v| v as f64);
+        let (p, aim, scale) = match mode {
+            "trail" => (trail, [0., 465., -160.], 0.61),
+            "crown" => ([0., 291., 165.], [0., 1160., -320.], 0.91),
+            "above" => ([0., 4000., 1.], [0., 0., 0.], 0.414),
+            "overlook" => ([1570., 1690., 2820.], [0., 770., 0.], 0.46),
+            _ => return Err("use trail, crown, above, overlook or suite".into()),
+        };
+        let eye = DVec3::from_array(p) + DVec3::new(1536., 0., 1536.);
+        let forward = (DVec3::from_array(aim) - DVec3::from_array(p)).normalize();
+        let w = if mode == "above" { h } else { h * 16 / 9 };
+        let right = forward.cross(DVec3::Y).normalize();
+        let up = right.cross(forward) * scale;
+        Ok(Self {
+            eye,
+            forward,
+            right: right * scale * f64::from(w) / f64::from(h),
+            up,
+            w,
+            h,
+            forest: true,
+        })
+    }
+
     pub fn new(base: DVec3, r: &TreeRecipe, mode: &str, h: u32) -> Result<Self> {
         let height = 100. * f64::from(r.height_m);
         let crown = 100. * f64::from(r.crown_width_m);
@@ -38,6 +64,7 @@ impl Camera {
             right,
             up,
             w: h,
+            forest: false,
             h,
         })
     }
@@ -88,7 +115,7 @@ fn packet(window: ExportWindow, p: DVec3, d: DVec3) -> Result<Option<WideRayQ12>
 pub(super) struct Frame {
     pub image: RgbImage,
     pub probes: u64,
-    pub hits: [usize; 5],
+    pub hits: [usize; 8],
     pub rays: usize,
     records: Vec<CmHit>,
 }
@@ -163,7 +190,7 @@ pub(super) fn capture(
     let mut frame = Frame {
         image: RgbImage::new(c.w, c.h),
         probes: 0,
-        hits: [0; 5],
+        hits: [0; 8],
         rays: 0,
         records: vec![],
     };
@@ -177,7 +204,11 @@ pub(super) fn capture(
             for x in 0..c.w {
                 let u = (2 * x + 1) as f64 / c.w as f64 - 1.;
                 let d = (c.forward + c.right * u + c.up * v).normalize();
-                let sky = [207., 225., 229.].map(|a| (a - 42. * d.y) as u8);
+                let sky = if c.forest {
+                    sky_color(d)
+                } else {
+                    [207., 225., 229.].map(|a| (a - 42. * d.y) as u8)
+                };
                 frame.image.put_pixel(x, y, Rgb(sky));
                 if let Some(q) = packet(window, c.eye, d)? {
                     primary.push(q);
@@ -206,6 +237,12 @@ pub(super) fn capture(
         let shade = pass.trace(&shadows, &mut frame)?;
         for ((x, y), hit, n, shadow) in surfaces {
             let sunlit = shadow.is_none_or(|i| shade[i].material == 0);
+            if c.forest {
+                frame
+                    .image
+                    .put_pixel(x, y, Rgb(stand_color(hit, c.eye, n, sun, sunlit)));
+                continue;
+            }
             let color = match hit.material {
                 1 => [176., 123., 76.],
                 2 => [127., 84., 57.],
@@ -228,6 +265,55 @@ pub(super) fn capture(
         return Err("empty capture".into());
     }
     Ok(frame)
+}
+
+fn sky_color(d: DVec3) -> [u8; 3] {
+    let t = d.y.clamp(0., 1.);
+    [
+        (239. - 114. * t) as u8,
+        (236. - 52. * t) as u8,
+        (210. + 12. * t) as u8,
+    ]
+}
+
+fn stand_color(hit: &CmHit, eye: DVec3, n: DVec3, sun: DVec3, lit: bool) -> [u8; 3] {
+    let [x, y, z] = hit.cell;
+    let point = DVec3::from_array(hit.cell.map(f64::from));
+    let dir = (point - eye).normalize_or_zero();
+    let length = point.distance(eye);
+    let mottling = |s: i32| {
+        let h = ((x / s) as u32).wrapping_mul(1147)
+            ^ ((y / s) as u32).wrapping_mul(347)
+            ^ ((z / s) as u32).wrapping_mul(2389);
+        f64::from(h.wrapping_mul(0x9e3779b1) >> 24) / 255. - 0.5
+    };
+    let tint = 0.17 * mottling(23) + 0.12 * mottling(7) + 0.1 * mottling(2);
+    let leaf = matches!(hit.material, 3 | 4 | 7);
+    let color = match hit.material {
+        1 => [184., 131., 83.],
+        2 => [129., 89., 61.],
+        3 => [133., 165., 62.],
+        4 => [67., 128., 74.],
+        5 => [165., 125., 79.],
+        6 => [107., 125., 55.],
+        _ => [140., 155., 62.],
+    };
+    let ambient = 0.48 + 0.13 * n.y + 0.09 * (f64::from(y) / 1450.).min(1.);
+    let direct = if lit {
+        0.30 + 0.60 * n.dot(sun).max(0.)
+    } else {
+        0.
+    };
+    let glow = if leaf {
+        0.12 + 0.17 * dir.dot(sun).max(0.)
+    } else {
+        0.
+    };
+    let fog = (length / 11900.).min(0.38);
+    let sky = sky_color(dir);
+    std::array::from_fn(|i| {
+        ((color[i] * (ambient + direct + glow + tint)) * (1. - fog) + f64::from(sky[i]) * fog) as u8
+    })
 }
 
 #[cfg(test)]

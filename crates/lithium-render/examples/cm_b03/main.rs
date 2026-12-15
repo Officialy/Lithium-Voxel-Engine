@@ -11,14 +11,21 @@ mod cm_clock;
 mod cm_compare;
 #[path = "../support/cm_discrete.rs"]
 mod cm_discrete;
+#[path = "../support/cm_segment.rs"]
+mod cm_segment;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
+#[path = "../support/cm_timing.rs"]
+mod cm_timing;
 #[path = "../support/cm_walk.rs"]
 mod cm_walk;
 mod forest;
+#[path = "../support/cm_scene_gpu.rs"]
 mod gpu;
+#[path = "../support/cm_scene_oracle.rs"]
 mod oracle;
 mod rays;
+#[path = "../support/cm_scene_time.rs"]
 mod time;
 mod tree;
 
@@ -29,6 +36,15 @@ use lithium_core::cm_tree::{
     CellBox, ExportLimits, ExportWindow, Query, SnapshotExport, TreeLimits, TreeSnapshot,
 };
 use std::time::Instant;
+
+/// Prefix of every summary and error line from the shared scene modules.
+const SCENE: &str = "B03";
+/// Material groups in the hit summaries.
+const GROUPS: [(&str, &[u8]); 3] = [
+    ("soil", &[tree::SOIL]),
+    ("bark", &[tree::BARK]),
+    ("leaf", &[tree::LEAF]),
+];
 
 const REGIONS: [u32; 3] = [2, 2, 2];
 /// The tree base in window-local centimetres: the centre of the window.
@@ -106,8 +122,8 @@ fn same_export(a: &SnapshotExport, b: &SnapshotExport) -> bool {
         && a.leaves() == b.leaves()
 }
 
-/// One tree: CPU checks, then GPU parity of the copied and shared exports
-/// through V1 and wide V2 on a CPU Vulkan adapter if asked.
+/// One tree: CPU checks, then GPU parity of the copied, shared-leaf and
+/// compact exports through V1 and wide V2 if a target is given.
 fn run_tree(target: Option<Target>) -> Result<()> {
     let mut segments = rays::views(BASE)?;
     segments.extend(rays::seams(BASE));
@@ -123,17 +139,29 @@ fn run_tree(target: Option<Target>) -> Result<()> {
         check_volume(window, &snapshot, tree_cells)?;
         let copied = snapshot.export(window, EXPORT)?;
         let shared = snapshot.export_shared(window, EXPORT)?;
+        let compact = snapshot.export_compact(window, EXPORT)?;
         let [branches, children, leaves, bytes] = export_shape(&copied);
         let [_, _, shared_leaves, shared_bytes] = export_shape(&shared);
-        if shared_leaves != stats.live_entries || shared_bytes != stats.serialized_payload {
-            return Err("B03 shared export differs from the interner".into());
+        let [
+            compact_branches,
+            compact_children,
+            compact_leaves,
+            compact_bytes,
+        ] = export_shape(&compact);
+        if shared_leaves != stats.live_entries
+            || shared_bytes != stats.serialized_payload
+            || compact_leaves != stats.live_entries
+            || compact_bytes != stats.serialized_payload
+            || compact_branches > branches
+        {
+            return Err("B03 shared or compact export differs from the interner".into());
         }
         eprintln!(
-            "B03 anchor={:?} unique_leaves={shared_leaves} serialized={shared_bytes} branches={branches} child_refs={children} leaf_refs={leaves} leaf_bytes={bytes}",
+            "B03 anchor={:?} unique_leaves={shared_leaves} serialized={shared_bytes} branches={branches} child_refs={children} leaf_refs={leaves} leaf_bytes={bytes} compact_branches={compact_branches} compact_child_refs={compact_children}",
             window.anchor_cm(),
         );
         tallies.push(oracle::check(window, &snapshot, &segments, &material)?);
-        exports.push([copied, shared]);
+        exports.push([copied, shared, compact]);
         snapshots.push(snapshot);
     }
     for (left, right) in exports[0].iter().zip(&exports[1]) {
@@ -151,7 +179,7 @@ fn run_tree(target: Option<Target>) -> Result<()> {
     eprintln!(
         "B03 tree_cells={tree_cells} rays={} {}",
         segments.len(),
-        t.summary()
+        t.summary(&GROUPS)
     );
     if let Some(target) = target {
         let anchor = |i: usize| gpu::Anchor {
@@ -164,8 +192,9 @@ fn run_tree(target: Option<Target>) -> Result<()> {
 }
 
 /// The forest: build both anchors, check volume and exports, check every
-/// ray against the brute-force walk, then wide GPU parity of the shared
-/// export on a CPU Vulkan adapter if asked.
+/// ray against the brute-force walk, then wide GPU parity of the
+/// shared-leaf and compact exports if a target is given, and timing of
+/// both on a named discrete adapter.
 fn run_forest(target: Option<Target>) -> Result<()> {
     let blocks = forest::TreeBlocks::new();
     let tree_cells = tree::tree_cells();
@@ -195,14 +224,31 @@ fn run_forest(target: Option<Target>) -> Result<()> {
         let clock = Instant::now();
         let shared = snapshot.export_shared(window, EXPORT)?;
         let exported = clock.elapsed().as_secs_f64();
+        let clock = Instant::now();
+        let compact = snapshot.export_compact(window, EXPORT)?;
+        let compacted = clock.elapsed().as_secs_f64();
         let [branches, children, leaves, bytes] = export_shape(&shared);
-        if leaves != stats.live_entries || bytes != stats.serialized_payload {
-            return Err("B03 forest shared export differs from the interner".into());
+        let [
+            compact_branches,
+            compact_children,
+            compact_leaves,
+            compact_bytes,
+        ] = export_shape(&compact);
+        if leaves != stats.live_entries
+            || bytes != stats.serialized_payload
+            || compact_leaves != leaves
+            || compact_bytes != bytes
+            || compact_branches > branches
+        {
+            return Err("B03 forest shared or compact export differs from the interner".into());
         }
         eprintln!(
             "B03 forest anchor={:?} trees={trees} tree_blocks={} unique_leaves={leaves} serialized={bytes} branches={branches} child_refs={children} (build {built:.1} s, shared export {exported:.1} s)",
             window.anchor_cm(),
             blocks.len(),
+        );
+        eprintln!(
+            "B03 forest compact branches={compact_branches} child_refs={compact_children} (compact export {compacted:.1} s)"
         );
         if i == 0 {
             // The per-occurrence copy is large; measure it once and drop it.
@@ -216,17 +262,19 @@ fn run_forest(target: Option<Target>) -> Result<()> {
             &segments,
             &forest::material,
         )?);
-        exports.push(shared);
+        exports.push([shared, compact]);
         snapshots.push(snapshot);
     }
-    if !same_export(&exports[0], &exports[1]) || tallies[0] != tallies[1] {
+    if !(0..2).all(|form| same_export(&exports[0][form], &exports[1][form]))
+        || tallies[0] != tallies[1]
+    {
         return Err("B03 forest translation changed the export or hits".into());
     }
     let flat = oracle::flat_walks(&segments, &forest::material);
     eprintln!(
         "B03 forest rays={} {}",
         segments.len(),
-        tallies[0].summary()
+        tallies[0].summary(&GROUPS)
     );
     eprintln!(
         "B03 forest flat walks 1cm={} 32cm={} 512cm={}",
@@ -235,7 +283,7 @@ fn run_forest(target: Option<Target>) -> Result<()> {
     if let Some(target) = target {
         let anchor = |i: usize| gpu::Anchor {
             snapshot: &snapshots[i],
-            exports: vec![&exports[i]],
+            exports: exports[i].iter().collect(),
         };
         let parity = gpu::check(&target, [anchor(0), anchor(1)], &segments, false)?;
         let probes = &parity.probes;
@@ -248,7 +296,11 @@ fn run_forest(target: Option<Target>) -> Result<()> {
             probes.lane_utilization()
         );
         if matches!(target, Target::Hardware(_)) {
-            time::run(&parity, &forest_sets(segments.len()))?;
+            time::run(
+                &parity,
+                &["shared", "compact"],
+                &forest_sets(segments.len()),
+            )?;
         }
     }
     Ok(())

@@ -64,6 +64,9 @@ separate native Int64 V2 query for windows of up to 24 roots per axis.
 [B03 stage 1](1cm-b03.md) builds one thin-leaved tree at two anchors,
 checks ground-walk rays against a brute-force walk of its membership
 function and requires identical V1 and wide GPU records.
+[B04](1cm-b04.md) (written, not yet run) builds brick buildings with
+repeated windows and a 64 m city of eight blocks, and checks codec
+diversity, export reuse and street-level rays the same way.
 [Reusable wide rendering](1cm-wide-render.md) adds a wide batch, surface
 pass and camera, and renders every B01 orbit view at both anchors.
 The [B01/B09 checkpoint](1cm-b01-checkpoint.md) records the local,
@@ -74,6 +77,7 @@ last-leaf comparison.
 ## Procedural trees
 
 [R05 botanical GPU captures and streaming](arbor-r05.md) documents version 3, camera checks and independent region generation.
+[R06 mixed stands](arbor-r06.md) covers neighbour growth, branch edits, terrain composition, distance bands and cache replay.
 
 [Whole-tree centimetre bake](arbor-bake.md) covers the native CPU snapshot, shared export, validation and measured cost.
 

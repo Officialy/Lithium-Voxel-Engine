@@ -1,7 +1,7 @@
 //! Explicit native-Int64 parity, including first failing probe allowances,
 //! on a CPU Vulkan adapter or one exactly named discrete adapter.
 
-use super::{Result, Scene, Segment, WORK, cm_discrete, cm_software};
+use super::{Result, Scene, Segment, WORK, cm_clock, cm_discrete, cm_software};
 use lithium_core::cm_tree::{Query, SnapshotExport};
 use lithium_render::cm_gpu::{CmHit, CmStatus, WideRayQ12, WideSnapshotGpu};
 
@@ -11,7 +11,8 @@ pub(super) enum Target {
     /// An isolated CPU Vulkan adapter, enabling `SHADER_INT64` if offered.
     Software,
     /// The single discrete Vulkan adapter with exactly this name. The
-    /// device must enable `SHADER_INT64`.
+    /// device must enable `SHADER_INT64`; encoder timestamps are enabled
+    /// when offered.
     Hardware(String),
 }
 
@@ -22,10 +23,14 @@ impl Target {
             Self::Software => cm_software::software_device(required),
             Self::Hardware(name) => {
                 let adapter = cm_discrete::adapter(name)?;
+                let mut features = required;
+                if adapter.features().contains(cm_clock::FEATURES) {
+                    features |= cm_clock::FEATURES;
+                }
                 let (device, queue) =
                     pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                         label: Some("B01/B09 native hardware parity"),
-                        required_features: required,
+                        required_features: features,
                         ..Default::default()
                     }))?;
                 if !device.features().contains(required) {
@@ -81,19 +86,14 @@ impl Pair {
         })
     }
 
-    fn trace(&self, packets: &[WideRayQ12]) -> Result<Vec<CmHit>> {
-        let hits = self.near.trace(&self.device, &self.queue, packets)?;
-        if hits.len() != packets.len()
-            || hits != self.far.trace(&self.device, &self.queue, packets)?
-        {
-            return Err("B09 changed wide Q12 records".into());
-        }
-        Ok(hits)
+    /// The device, its queue and the near-anchor upload, for timing.
+    pub fn parts(&self) -> (&wgpu::Device, &wgpu::Queue, &WideSnapshotGpu) {
+        (&self.device, &self.queue, &self.near)
     }
 
-    /// Return the number of segments whose full and one-probe-short
-    /// records both matched at the two anchors.
-    pub fn check(&self, scene: &Scene, segments: &[Segment]) -> Result<usize> {
+    /// Full-budget packets of `segments`, required identical at both
+    /// anchors.
+    pub fn packets(&self, segments: &[Segment]) -> Result<Vec<WideRayQ12>> {
         let mut packets = Vec::with_capacity(segments.len());
         for &segment in segments {
             let encode = |gpu: &WideSnapshotGpu| -> Result<WideRayQ12> {
@@ -110,7 +110,24 @@ impl Pair {
             }
             packets.push(packet);
         }
+        Ok(packets)
+    }
 
+    /// Records of `packets`, required identical at both anchors.
+    pub fn trace(&self, packets: &[WideRayQ12]) -> Result<Vec<CmHit>> {
+        let hits = self.near.trace(&self.device, &self.queue, packets)?;
+        if hits.len() != packets.len()
+            || hits != self.far.trace(&self.device, &self.queue, packets)?
+        {
+            return Err("B09 changed wide Q12 records".into());
+        }
+        Ok(hits)
+    }
+
+    /// Return the number of segments whose full and one-probe-short
+    /// records both matched at the two anchors.
+    pub fn check(&self, scene: &Scene, segments: &[Segment]) -> Result<usize> {
+        let mut packets = self.packets(segments)?;
         let hits = self.trace(&packets)?;
         let mut max_probes = 0;
         let mut total = 0_u64;

@@ -25,6 +25,14 @@ const FOLIAGE_STREAM: u64 = 0x666f_6c69_6167_6521;
 /// limits are checked before the corresponding append. A refused generation
 /// returns no partial asset. Foliage density does not affect wood or buds.
 pub fn generate(recipe: &TreeRecipe, limits: GenerationLimits) -> Result<TreeAsset, TreeError> {
+    grow_with(recipe, limits, &[])
+}
+
+pub(super) fn grow_with(
+    recipe: &TreeRecipe,
+    limits: GenerationLimits,
+    neighbours: &[super::stand::Crown],
+) -> Result<TreeAsset, TreeError> {
     recipe.validate()?;
     let mut builder = Builder {
         asset: TreeAsset {
@@ -78,6 +86,9 @@ pub fn generate(recipe: &TreeRecipe, limits: GenerationLimits) -> Result<TreeAss
                 false,
             )?;
         }
+    }
+    if !neighbours.is_empty() {
+        super::stand::compete(&mut builder.asset, neighbours)?;
     }
     foliage::populate(&mut builder)?;
     builder.asset.validate()?;

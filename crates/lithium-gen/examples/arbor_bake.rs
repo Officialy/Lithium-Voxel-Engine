@@ -1,5 +1,5 @@
 //! Export one whole procedural tree through the experimental cm world.
-//! Usage: arbor_bake SPECIMEN NEW_FILE [--verify] [--catalogue FILE] from the repository root.
+//! Usage: arbor_bake SPECIMEN NEW_FILE [--verify] [--catalogue FILE] [--plot FILE] [--cuts FILE] from the repository root.
 
 use lithium_core::centimetres::WorldVoxel;
 use lithium_core::cm_store::RegistryKey;
@@ -7,8 +7,8 @@ use lithium_core::cm_tree::{
     CellBox, ExportLimits, ExportRef, Query, REGION_GENERATION_WORK, SnapshotExport, TreeLimits,
 };
 use lithium_gen::arbor::{
-    ARBOR_VERSION, BakeLimits, GenerationLimits, TreeCatalogue, VOXELIZER_VERSION, VoxelSampler,
-    generate,
+    ARBOR_VERSION, BakeLimits, BranchCuts, GenerationLimits, Planting, TreeCatalogue,
+    VOXELIZER_VERSION, VoxelSampler, generate, grow_in_stand,
 };
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
@@ -78,24 +78,76 @@ fn write_tree(out: &mut impl Write, e: &SnapshotExport, hash: u64, base: WorldVo
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plot {
+    site: Vec<Site>,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Site {
+    name: String,
+    base_cm: [i64; 3],
+}
+
+fn read(path: Option<String>) -> Result<String> {
+    let mut text = String::new();
+    File::open(path.ok_or("expected input path")?)?
+        .take((16 << 20) + 1)
+        .read_to_string(&mut text)?;
+    if text.len() > 16 << 20 {
+        return Err("input exceeds 16 MiB".into());
+    }
+    Ok(text)
+}
+
+fn in_plot(
+    text: &str,
+    recipes: &TreeCatalogue,
+    name: &str,
+) -> Result<lithium_gen::arbor::TreeAsset> {
+    let plot: Plot = toml::from_str(text)?;
+    if plot.site.len() > 256 {
+        return Err("plot exceeds 256 sites".into());
+    }
+    let mut target = None;
+    let mut sites = Vec::new();
+    for s in plot.site {
+        let recipe = recipes
+            .specimens
+            .iter()
+            .find(|r| r.name == s.name)
+            .ok_or("unknown planting")?
+            .clone();
+        if recipe.name == name && target.replace(sites.len()).is_some() {
+            return Err("ambiguous subject in plot".into());
+        }
+        sites.push(Planting {
+            base: WorldVoxel::new(s.base_cm)?,
+            recipe,
+        });
+    }
+    Ok(grow_in_stand(
+        &sites,
+        target.ok_or("subject absent from plot")?,
+        GenerationLimits::default(),
+    )?)
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let name = args.next().ok_or("expected specimen name")?;
     let path = args.next().ok_or("expected new output path")?;
     let mut verify = false;
     let mut source = None;
+    let mut plot = None;
+    let mut cuts = None;
     while let Some(option) = args.next() {
         match option.as_str() {
             "--verify" if !verify => verify = true,
-            "--catalogue" if source.is_none() => {
-                let input = File::open(args.next().ok_or("missing catalogue path")?)?;
-                let mut text = String::new();
-                input.take((16 << 20) + 1).read_to_string(&mut text)?;
-                if text.len() > 16 << 20 {
-                    return Err("catalogue exceeds 16 MiB".into());
-                }
-                source = Some(text);
-            }
+            "--catalogue" if source.is_none() => source = Some(read(args.next())?),
+            "--plot" if plot.is_none() => plot = Some(read(args.next())?),
+            "--cuts" if cuts.is_none() => cuts = Some(read(args.next())?),
             _ => return Err("unknown or repeated option".into()),
         }
     }
@@ -107,7 +159,14 @@ fn main() -> Result<()> {
         .iter()
         .find(|r| r.name == name)
         .ok_or("unknown specimen")?;
-    let tree = generate(recipe, GenerationLimits::default())?;
+    let mut tree = if let Some(text) = plot {
+        in_plot(&text, &recipes, &name)?
+    } else {
+        generate(recipe, GenerationLimits::default())?
+    };
+    if let Some(text) = cuts {
+        tree = toml::from_str::<BranchCuts>(&text)?.replay(&tree)?;
+    }
     let sampler = VoxelSampler::new(&tree)?.with_bark_relief();
     // Keep the trunk on signed X/Z seams. Raise the base enough to include the flare.
     let (lo, hi) = sampler.bounds();

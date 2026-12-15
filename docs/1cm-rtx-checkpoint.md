@@ -173,6 +173,23 @@ gave a median of 2.21 ms of device time for all 45,144 rays, with
 per-pitch times ordered by each set's longest ray rather than by total
 probes. See [B03 RTX forest timing](1cm-b03.md#rtx-forest-timing).
 
+With the compact export added, the tree's twelve uploads and the
+forest's shared and compact uploads gave identical records with the
+probe totals lavapipe gave before (1,655,513 and 4,548,254), and the
+two forest forms timed within 0.8% of each other in the same rounds.
+
+## B04 and B01 timing
+
+`cm_b04 --hardware` and `--city --hardware` gave identical records
+across every export form at both anchors, with minimal probes and
+one-probe-short budgets: 56,436 records and 1,142,087 probes for the
+test building, 45,150 and 1,631,511 for the city. All rays of the city
+took a 0.28 ms device median on either the 18.9 MB shared or the
+0.35 MB compact upload. `cm_b01 --time` passed its parity checks and
+timed all 15,048 orbit rays at a 0.106 ms median. See
+[B04 results](1cm-b04.md#results) and [B01 device timing](1cm-b01.md#device-timing).
+Each was one run with unlocked clocks and desktop applications open.
+
 ## Native Windows viewer
 
 With the user's agreement, the release `cm_viewer` ran on the user's

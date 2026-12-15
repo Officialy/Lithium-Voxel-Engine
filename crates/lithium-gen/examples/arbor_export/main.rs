@@ -1,6 +1,7 @@
 //! Export standalone tree graphs and explicitly bounded 1 cm detail crops.
 
 mod output;
+mod study;
 mod validation;
 
 use std::error::Error;
@@ -23,6 +24,7 @@ struct Options {
     validate_only: bool,
     crop_edge: u32,
     relief: bool,
+    study: bool,
 }
 
 fn options() -> Result<Options> {
@@ -35,6 +37,7 @@ fn options() -> Result<Options> {
         validate_only: false,
         crop_edge: 96,
         relief: false,
+        study: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(argument) = args.next() {
@@ -46,6 +49,7 @@ fn options() -> Result<Options> {
             "--manifest-only" => parsed.manifest_only = true,
             "--validate-only" => parsed.validate_only = true,
             "--relief"=>parsed.relief=true,
+            "--competition-study"=>parsed.study=true,
             "--crop-edge" => parsed.crop_edge = args.next().ok_or("--crop-edge requires a number")?.parse()?,
             _ => return Err(format!("unknown option {argument}; use --catalogue PATH --out DIR [--count N --seed N --manifest-only --validate-only --crop-edge CM]").into()),
         }
@@ -66,6 +70,16 @@ fn main() -> Result<()> {
         .take(16 * 1024 * 1024 + 1)
         .read_to_string(&mut source)?;
     let catalogue = TreeCatalogue::from_toml(&source)?;
+    if options.study {
+        if options.count.is_some()
+            || options.manifest_only
+            || options.validate_only
+            || options.relief
+        {
+            return Err("study requires a specimen catalogue without batch or crop modes".into());
+        }
+        return study::export(&catalogue, &options.out);
+    }
     let catalogue = match options.count {
         Some(count) => catalogue.variants(count, options.seed)?,
         None => catalogue,

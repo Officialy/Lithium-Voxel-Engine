@@ -102,7 +102,10 @@ jobs:
           grep -Fxq 'B01 camera packets: 24 views, FNV-1a 0x5667df38adf01389' "${RUNNER_TEMP}/cm-b01.log"
           cargo run --locked -p lithium-render --example cm_b03 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b03.log"
           grep -Fxq 'B03 tree_cells=487986 rays=60198 misses=46871 soil=8720 bark=617 leaf=3990 faces x=1619 y=10349 z=1356 two=2 three=1' "${RUNNER_TEMP}/cm-b03.log"
-          grep -Fxq 'B03 native parity: 60198 records identical across 8 uploads, 60198 one probe short, probes=1655513' "${RUNNER_TEMP}/cm-b03.log"
+          grep -Fxq 'B03 native parity: 60198 records identical across 12 uploads, 60198 one probe short, probes=1655513' "${RUNNER_TEMP}/cm-b03.log"
+          cargo run --locked -p lithium-render --example cm_b04 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b04.log"
+          grep -Fxq 'B04 building rays=56436 misses=35329 ground=7487 mortar=1297 frame=260 floor=3258 brick=6884 mosaic=1771 sign=150 faces x=5642 y=10804 z=4658 two=2 three=1' "${RUNNER_TEMP}/cm-b04.log"
+          grep -Fxq 'B04 native parity: 56436 records identical across 6 uploads, 56436 one probe short, probes=1142087' "${RUNNER_TEMP}/cm-b04.log"
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1

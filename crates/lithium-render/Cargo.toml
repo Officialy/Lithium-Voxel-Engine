@@ -69,3 +69,7 @@ test = true
 [[example]]
 name = "cm_b03"
 test = true
+
+[[example]]
+name = "cm_b04"
+test = true

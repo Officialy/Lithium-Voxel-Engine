@@ -4,8 +4,11 @@
 //! [`TreeSnapshot::export`] copies shared nodes and leaves once per
 //! occurrence. [`TreeSnapshot::export_shared`] instead gives identical
 //! canonical leaves one index; branches are still copied per occurrence.
-//! Count and byte limits are checked in a read-only pass before reserving
-//! output arrays or cloning canonical leaf bytes.
+//! For both, count and byte limits are checked in a read-only pass before
+//! reserving output arrays or cloning canonical leaf bytes.
+//! [`TreeSnapshot::export_compact`] also gives identical branch subtrees
+//! one index, admitting each distinct record against its limit as it is
+//! interned.
 
 use super::{Node, RegionKey, TreeSnapshot};
 use crate::cm_leaf::CompressedLeaf;
@@ -14,6 +17,11 @@ use crate::cm_store::RegistryKey;
 use std::collections::BTreeMap;
 use std::fmt;
 
+#[path = "export_compact.rs"]
+mod compact;
+#[cfg(test)]
+#[path = "export_compact_tests.rs"]
+mod compact_tests;
 #[cfg(test)]
 #[path = "export_tests.rs"]
 mod tests;
@@ -136,9 +144,11 @@ impl ExportWindow {
 pub struct ExportLimits {
     /// All roots in the window, including unknown and uniform roots.
     pub roots: usize,
-    /// Copied branch occurrences.
+    /// Copied branch occurrences; distinct branch subtrees for
+    /// [`TreeSnapshot::export_compact`].
     pub branches: usize,
-    /// Packed exception references across every copied branch.
+    /// Packed exception references across every copied branch, or across
+    /// the distinct branches of a compact export.
     pub child_refs: usize,
     /// Copied mixed-leaf occurrences, including repeated shared content;
     /// distinct canonical leaves for [`TreeSnapshot::export_shared`].
@@ -174,7 +184,9 @@ pub struct ExportBranch {
 }
 
 /// Complete owned copy of a bounded snapshot window. Root order is x-fast;
-/// branch and leaf arrays use deterministic depth-first traversal. This
+/// branch and leaf arrays use deterministic depth-first traversal, in
+/// preorder for `export` and `export_shared` and in post-order of first
+/// occurrence for `export_compact`. This
 /// object is not a persistent or GPU layout. Registry plus revision is not
 /// a globally unique snapshot/cache identity across independent worlds.
 #[derive(Debug, PartialEq, Eq)]

@@ -225,6 +225,18 @@ impl VoxelSampler<'_> {
 
     // One traversal per engine block. Intersect the closed primitive bounds
     // with the block before running the same final predicate as sample_cm.
+    /// Sample an x-fast engine block in local centimetres, charging the caller's remaining work.
+    pub fn sample_block_cm(
+        &self,
+        min: [i64; 3],
+        remaining: &mut usize,
+    ) -> Result<DenseLeaf, BakeError> {
+        if min.into_iter().any(|c| !(-200000..=200000).contains(&c)) {
+            return Err(BakeError::Placement);
+        }
+        self.block(min, remaining)
+            .ok_or(BakeError::Budget("block sampling"))
+    }
     fn block(&self, min: [i64; 3], work: &mut usize) -> Option<DenseLeaf> {
         let mut cells = [0; LEAF_CELL_COUNT];
         let mut volume = Cell::new(min);

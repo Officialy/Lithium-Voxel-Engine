@@ -997,6 +997,13 @@ block diagonal (69.29 mm) fits inside a conservative 151 mm inset from
 the smaller segment radius. The fast path is disabled where a basal
 opening could intersect. See [R05](../arbor-r05.md).
 
+[R06 competition](../arbor-r06.md) uses the maximum directional pressure
+over neighbours. Let p be this pressure in [0, 1] and d a point offset from
+its original branch base. The new offset scales X and Z by 1 − 0.55p
+and adds 0.12p times the original horizontal length to Y. Reattach to the
+updated parent first. Root geometry stays fixed. This approximation models
+access to space without estimating incident solar energy.
+
 **Cell address and crop.** For a signed integer cell coordinate
 $q = (q_x, q_y, q_z)$, sample at
 

@@ -907,6 +907,13 @@ a placement-bound region cache. Each miss admits one engine root per job.
 The example stages up to four at a time with 192 MiB leaf payload per job.
 No application memory or frame-time budget is reserved for this example.
 
+[R06](../arbor-r06.md) grows one local graph against up to 255 other
+plantings. Plantings supply signed centimetre bases and metric recipes.
+A branch edit identifies the complete pre-edit asset and carries original
+branch IDs. Rebuild the sampler from the replay result. The example merges
+overlapping trees and terrain before interning each 8³ leaf, and applies
+sparse user edits last in the CPU route experiment.
+
 The authoring module has zero runtime per-frame CPU/GPU work: no application or streaming path
 calls this authoring API. [Graph version 2](../arbor-crowns.md) introduces unequal
 oak scaffold growth with inherited vigour and whole-shoot admission. The

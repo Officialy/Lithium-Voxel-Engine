@@ -2111,6 +2111,12 @@ the game. The arbor_gpu example in lithium-render consumes shared snapshots
 through wide V2 and checks primary and shadow rays against the CPU walker.
 These diagnostic exports use a private registry and remain outside game saves.
 
+[Mixed stands](docs/arbor-r06.md) add a neighbourhood input without changing
+isolated generation. Competition precedes foliage, and hash-bound cuts follow
+it. The example merges signed, unaligned tree samples into terrain leaves
+before compression. Its cache, edit overlay and distance bands are offline
+experiments with no changes to the shader, command stream or game world.
+
 `lithium-gen` exposes:
 
 ```rust

@@ -8,6 +8,8 @@
 mod grow;
 mod model;
 mod species;
+mod stand;
+pub use stand::{BranchCuts, Planting, grow_in_stand};
 mod voxel;
 
 pub use grow::generate;

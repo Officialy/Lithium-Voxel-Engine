@@ -628,6 +628,13 @@ offline diagnostic example for six-neighbour wood and 26-neighbour foliage
 paths. It does not select material reach values or bind physics. The
 [coverage guide](../arbor-coverage.md) explains the audit's bounded scope.
 
+For neighbourhoods, pass a local slice of `Planting` values to
+`grow_in_stand`. Supply all overlapping crowns across region boundaries,
+including unloaded roots. Preserve the recipes and placements to regenerate
+the same geometry. Store `BranchCuts` alongside that input. Reject a
+mismatched graph and reselect the limb after any algorithm or site change.
+See [mixed stands](../arbor-r06.md) for merge priorities, budgets and examples.
+
 Trees are placed by the generator (`trees` stage, [A generator
 feature](#a-generator-feature)); they burn and fall when cut, while
 runtime tree growth is left to games to implement via a custom tick rule

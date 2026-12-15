@@ -1,9 +1,16 @@
-//! Full-size B01/B09 correctness fixture. No performance measurements.
+//! Full-size B01/B09 correctness fixture, with optional device timing of
+//! the verified orbit packets on one named discrete adapter.
 
+#[path = "../support/cm_capture.rs"]
+mod cm_capture;
+#[path = "../support/cm_clock.rs"]
+mod cm_clock;
 #[path = "../support/cm_discrete.rs"]
 mod cm_discrete;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
+#[path = "../support/cm_timing.rs"]
+mod cm_timing;
 #[path = "../support/cm_walk.rs"]
 mod cm_walk;
 mod fixture;
@@ -11,6 +18,7 @@ mod gpu;
 mod measure;
 mod preview;
 mod rays;
+mod time;
 
 use cm_software::Result;
 use glam::UVec2;
@@ -228,15 +236,16 @@ fn run(target: Option<gpu::Target>) -> Result<()> {
     Ok(())
 }
 
-const USAGE: &str = "usage: cm_b01 [--software | --hardware NAME | --measure | --preview OUTPUT_DIR [--hardware NAME]]";
+const USAGE: &str = "usage: cm_b01 [--software | --hardware NAME | --measure | --preview OUTPUT_DIR [--hardware NAME] | --time --hardware NAME]";
 
-/// Parsed command line: CPU-only checks, GPU parity, CPU work counts or
-/// the full preview.
+/// Parsed command line: CPU-only checks, GPU parity, CPU work counts, the
+/// full preview or device timing.
 #[derive(Debug, PartialEq)]
 enum Command {
     Check(Option<Target>),
     Measure,
     Preview(std::path::PathBuf, Target),
+    Time(Target),
 }
 
 fn parse(args: &[String]) -> Result<Command> {
@@ -258,6 +267,7 @@ fn parse(args: &[String]) -> Result<Command> {
         ["--preview", out, "--hardware", name] if !out.starts_with("--") => {
             Command::Preview(out.into(), hardware(name)?)
         }
+        ["--time", "--hardware", name] => Command::Time(hardware(name)?),
         _ => return Err(USAGE.into()),
     })
 }
@@ -274,6 +284,7 @@ fn main() -> Result<()> {
             let prepared = prepare()?;
             preview::run(&target, &prepared, &out)
         }
+        Command::Time(target) => time::run(&target, &prepare()?),
     }
 }
 
@@ -310,6 +321,10 @@ fn command_line_selects_one_explicit_target() {
         .ok(),
         Some(Command::Preview("out".into(), named()))
     );
+    assert_eq!(
+        parse(&["--time", "--hardware", "NVIDIA GeForce RTX 3070 Ti"]).ok(),
+        Some(Command::Time(named()))
+    );
     for bad in [
         &["--hardware"][..],
         &["--hardware", ""],
@@ -320,6 +335,10 @@ fn command_line_selects_one_explicit_target() {
         &["--preview", "out", "--software"],
         &["--measure", "--software"],
         &["--hardware", "x", "--preview", "out"],
+        &["--time"],
+        &["--time", "--software"],
+        &["--time", "--hardware", ""],
+        &["--hardware", "x", "--time"],
     ] {
         assert!(parse(bad).is_err(), "{bad:?}");
     }
