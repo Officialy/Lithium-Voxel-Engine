@@ -169,6 +169,12 @@ impl WideSnapshotGpu {
         self.revision
     }
 
+    /// Bytes of the packed snapshot buffer, header included: the storage
+    /// the upload occupies against the binding limit.
+    pub fn size_bytes(&self) -> u64 {
+        self.buffer.size()
+    }
+
     /// Trace on the creating device and wait for the complete readback.
     /// The hit's numerator and denominator may exceed V1 surface limits.
     pub fn trace(

@@ -15,7 +15,8 @@ use lithium_render::cm_gpu::{
 pub(super) const WORK: u32 = 1 << 16;
 /// Lanes per group in the divergence proxy, as on 32-wide subgroups.
 const LANES: usize = 32;
-const MAX_WORDS: usize = 1 << 25;
+/// Word cap for every upload: the 128 MiB storage binding.
+pub(super) const MAX_WORDS: usize = 1 << 25;
 
 /// One anchor's CPU snapshot and the exports of it to upload. Every
 /// export must give identical records.
@@ -138,6 +139,8 @@ pub(super) fn check(anchors: [Anchor; 2], segments: &[Segment], with_v1: bool) -
         short.len(),
         probes.total()
     );
+    let sizes: Vec<_> = wide.iter().map(WideSnapshotGpu::size_bytes).collect();
+    eprintln!("B03 wide upload bytes {sizes:?}");
     Ok(probes)
 }
 
