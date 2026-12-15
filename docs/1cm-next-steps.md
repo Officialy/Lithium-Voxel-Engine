@@ -152,7 +152,12 @@ adapters and results.
   `D:\Lithium-Build` directory the same run failed in clippy: it kept a
   stale `lithium-core` without `export_shared`, although `cargo check`,
   tests and per-package clippy saw the new method. The cause is not
-  known; that directory was left in place.
+  known; that directory was left in place. After `WideSnapshotGpu::size_bytes`
+  (each forest upload measures 27,348,952 bytes on lavapipe), the same
+  gate on tree `94d841a` again passed 1,785 tests with 0 failed and 103
+  ignored. Hosted [run 49618034898](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49618034898)
+  passed both jobs on c7bbab4. Both re-pinned B03 lines matched (eight
+  uploads), and the integrated job took 21 min 12 s of its 45 min limit.
 - The RTX B05 suite reproduced all three checksums in 30 runs. Leaf
   reuse cut pooled device time by 14.66% on the checkerboard and
   16.23% on the sparse band, in every round, and left random layers
