@@ -1,5 +1,67 @@
 # Atmosphere development — next steps and session handoff
 
+## R10 world lightning and acoustic paths · 15 December 2026
+
+[Implementation 431a6be](https://github.com/Officialy/Lithium-Voxel-Engine/commit/431a6be98c3d73bfccb8f619b23678d802ddeb43)
+on `feat/atmosphere-lightning`. Run
+`cargo run --release --locked -p lithium-app -- --no-title --storm-preview 7`.
+Use `--storm-kind ground` to force a contact attempt or `--storm-kind intercloud`
+to see the horizontal discharge first. The opt-in application preview uses
+the ordinary world, with no edits to save data or the separate cm viewer.
+
+- Surface light uses one directional shadow query and a capped indirect
+  approximation. Water has a directional highlight and foliage can transmit
+  backlight. The transient stays out of accumulated direct RGB.
+- Birth-timed, depth-tested channel pieces follow the same graph and
+  voice cursor as the sound. The second pulse follows by 92 ms. Ground
+  placement fits a plane solution to a solid top and checks refined lines.
+  Horizontal charge separation approximates an intercloud event.
+- B's bank is unchanged. Material thickness, short two-leg detours,
+  enclosure probes and up to two delayed early reflections now contribute.
+  See [budgets](systems/atmosphere.md#work-and-storage-limits).
+
+### Evidence
+
+Local `RUST_TEST_THREADS=1 bash scripts/check.sh` passed with 2,006
+workspace tests passed, zero failures, 103 ignored and default pack load.
+Concurrent builds and captures previously caused a resize streaming timeout.
+No timeouts were changed. The full run started before the final scheduling
+adjustment. Rechecked formatting, strict workspace Clippy, five targeted
+application storm tests, locked release build and audio after that change.
+63 Metal translations passed. The [hosted workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49668999156)
+was running at handoff.
+
+Low preset, three levels, LOD window 9, simulation distance 12, hour 19,
+seed 7. Software Vulkan at origin with FOV 108, 640×360, yielded mean
+8-bit RGB in the bottom third of 26.22 at frame 21 and 140.35 at 22
+(R09 measured 26.22 and 27.12). Directional tree shadows cross the snow.
+The 768×432 sky camera `0,65,0,0,24` shows the 764-piece intracloud graph.
+The ground example has 96 pieces. Cloud glow can wash out fine channels
+and the coarse field grid is still visible in branch angles.
+
+The 33 s 48 kHz origin mix had equal SHA-256 before and after moving
+listener work to the frame tier. The two event means were 0.162 and
+0.219 ms across 140 and 127 batches, with a worst of 5.779 ms. These
+outdoor paths were unobstructed. A previous background-tier run under
+load stalled for 2252 ms. Host load varied, so treat this as a scheduling
+risk and a spot check. The timings exclude source construction and mixing.
+Ground event batches averaged 0.290 and 0.269 ms and peaked at 5.995 ms.
+At camera `0,12,0,0,0`, both events had all 16 direct paths obstructed
+and no echoes. The decoded PCM matched a storm-disabled control exactly.
+The two means were 0.136 and 0.132 ms with maximum 1.444 ms. Room measurements are still pending. No physical RTX or device playback was tested.
+
+### Next work
+
+1. Measure frame GPU timestamps, water highlights and moving listener
+   tails in a furnished room on native Windows/Vulkan. Budget quality
+   tiers from the results. Move path queries onto immutable world data
+   if frame-tier waits remain significant.
+2. Drive charge placement from cloud volumes and terrain-aware boundary
+   conditions. Taper fine branches, reduce grid alignment and preserve
+   contrast through peak cloud light.
+3. Connect saved weather, stable event anchors and replay to authoritative
+   centimetre snapshots with explicit unknown cells and material identity.
+
 ## R09 application storm preview · 15 December 2026
 
 [Implementation 5e78e08](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5e78e08c6c2016b3808e4e00c2c18d5ec362acd9)

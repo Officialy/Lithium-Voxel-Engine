@@ -5,6 +5,16 @@ chat response should state the next concrete steps and point to this page.
 Record completed work and its evidence before listing the next task, so a
 later session can continue from the actual implementation boundary.
 
+## R10 ordinary world storm preview · 15 December 2026
+
+[431a6be](https://github.com/Officialy/Lithium-Voxel-Engine/commit/431a6be98c3d73bfccb8f619b23678d802ddeb43)
+adds shadowed surface flashes, branching channels and material thunder paths
+on the atmosphere branch. The separate cm viewer and world saves are unchanged.
+[Storm handoff](atmosphere-next-steps.md) records the 2,006 passing tests,
+targeted scheduling recheck, audio timings and software Vulkan captures.
+Next, measure native frame and listener costs, then use immutable cm
+snapshots to constrain channel growth and reproduce saved strikes.
+
 ## R09 application storm preview · 15 December 2026
 
 [Implementation 5e78e08](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5e78e08c6c2016b3808e4e00c2c18d5ec362acd9)
