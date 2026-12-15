@@ -138,6 +138,8 @@ pub struct RenderSettings {
     /// Scale of the sky's radiance (primary sky, GI misses, ambient and
     /// aerial perspective); 1 is physical for the sun intensity.
     pub sky_intensity: f32,
+    /// Unit direction to the intracloud source scaled by transient sky radiance.
+    pub storm_flash: Vec3,
     /// The atmosphere the sky, the sun's colour and the aerial
     /// perspective come from (Earth by default).
     pub atmosphere: sun::Atmosphere,
@@ -421,6 +423,7 @@ impl RenderSettings {
             haze_tint: h.sun_tint,
             sky_view: h.sky_view,
             sky_intensity: 1.0,
+            storm_flash: Vec3::ZERO,
             atmosphere,
             exposure: 0.85,
             auto_exposure: true,

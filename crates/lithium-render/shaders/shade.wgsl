@@ -83,7 +83,13 @@ fn behind_clouds(color: vec3<f32>, src: vec2<u32>) -> vec3<f32> {
         return color;
     }
     let c = textureLoad(t_clouds, src, 0);
-    return color * c.a + c.rgb;
+    var result = color * c.a + c.rgb;
+    // The staggered eight-phase cloud walk retains light for several frames.
+    // Apply short flashes only after reconstruction, at the current cursor.
+    if ((u_sky.flags & SKY_FLAG_CLOUDS) != 0u && c.a < 1.0 && any(vec3<f32>(u_sky.star_x.w, u_sky.star_y.w, u_sky.star_z.w) != vec3<f32>(0.0))) {
+        result += 0.10 * (1.0 - c.a) * storm_glow(camera_ray_dir(src));
+    }
+    return result;
 }
 
 // `color` seen through the froxel fog over ray distance `t` at screen

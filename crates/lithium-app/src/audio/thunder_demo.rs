@@ -173,9 +173,18 @@ fn prepare(seed: u64, rate: u32) -> Result<(Arc<PreparedThunderBank>, MappedThun
         seed,
         ..DipoleConfig::default()
     })?;
-    let mapping = MappedThunder::prepare(
-        discharge.graph(),
-        &[discharge.pulse(30_000.0)?],
+    let mapping = map(seed, discharge.graph(), &[discharge.pulse(30_000.0)?])?;
+    Ok((bank(rate)?, mapping))
+}
+
+pub(super) fn map(
+    seed: u64,
+    graph: &lithium_atmosphere::lightning::graph::ChannelGraph,
+    pulses: &[lithium_atmosphere::lightning::thunder::mapping::MappingPulse],
+) -> Result<MappedThunder> {
+    Ok(MappedThunder::prepare(
+        graph,
+        pulses,
         SourcePalette {
             claps: &CLAPS,
             rolls: &ROLLS,
@@ -196,13 +205,16 @@ fn prepare(seed: u64, rate: u32) -> Result<(Arc<PreparedThunderBank>, MappedThun
             max_edge_visits: 4096,
             max_bytes: 1024 * 1024,
         },
-    )?;
-    let bank =
-        PreparedThunderBank::prepare(rate, &[CLAPS[0], ROLLS[0], ROLLS[1]], BankLimits::default())?;
-    Ok((Arc::new(bank), mapping))
+    )?)
 }
 
-fn dry_propagation() -> PropagationConfig {
+pub(super) fn bank(rate: u32) -> Result<Arc<PreparedThunderBank>> {
+    let bank =
+        PreparedThunderBank::prepare(rate, &[CLAPS[0], ROLLS[0], ROLLS[1]], BankLimits::default())?;
+    Ok(Arc::new(bank))
+}
+
+pub(super) fn dry_propagation() -> PropagationConfig {
     PropagationConfig {
         near_distance_m: 200.0,
         distance_lowpass_hz: None,
@@ -210,7 +222,7 @@ fn dry_propagation() -> PropagationConfig {
     }
 }
 
-fn filtered_propagation() -> PropagationConfig {
+pub(super) fn filtered_propagation() -> PropagationConfig {
     PropagationConfig {
         distance_lowpass_hz: Some(12_000.0),
         ..dry_propagation()

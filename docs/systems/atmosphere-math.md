@@ -719,3 +719,27 @@ flash-only overlay does not attenuate the existing background/plasma image and
 does not model multiple scattering. Zero exposure bypasses transport and preserves
 baseline bytes. The [transport contract](../cm-storm-transport.md) records the
 exact wire layouts, budgets, cache invalidation and oracle tolerance.
+
+## Application preview timing and approximate transport
+
+The device cursor F at rate R supplies floor(10⁶ F / R) microseconds.
+The first slot is due immediately. Later slots have a deterministic
+15 ± 2 s interval. Admission adds 250 ms lead and maps the graph's pulse
+onset through the same ceiling conversion as the voice. No audio arrival
+delay is added to light. At age t seconds in [0,0.4), flash magnitude
+is 12 exp(−t/0.078) (1−t/0.4), otherwise zero. Direction points to the
+gain-squared weighted mean of mapped source positions. The three w lanes
+of the star rotation carry the scaled direction. Positive view projections
+use u = max(0, 1−cos θ) and a blue-white halo of relative intensity
+0.72 exp(−9u) + 0.28 exp(−80u). Clear sky receives 0.012 of the
+result. When clouds are enabled the composite adds 0.10 times the
+reconstructed opacity times the result. This opacity can also include
+smoke. Evaluating after the eight-phase cloud walk keeps the transient
+out of its retained light history. These are authored display parameters.
+
+Each sound ray covers min(48 m, source distance). An opaque or translucent
+first hit uses pressure gain 0.38 and cutoff 950 Hz. Traversal exhaustion
+mutes that path. Other paths keep the original distance filter. A 50 ms
+motion ramp changes targets without restarting the source. Only local
+obstruction is estimated. The accepted graph and the pressure model
+retain their original metric distances.

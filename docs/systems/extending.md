@@ -3152,3 +3152,12 @@ See [the GPU frame API and ownership contract](../1cm-gpu-frame.md) and
 | Find code | [../CODEMAP.md](../CODEMAP.md) |
 | See all of it in one mod | `examples/mod-sample` (`cargo run --release -p mod-sample`) |
 | See every system | [README.md](README.md) |
+
+## Intracloud presentation
+
+An application can supply a transient `RenderSettings::storm_flash` vector
+in world axes for one render. Its direction locates the glow and its length
+sets peak radiance. Use zero between flashes. The reference implementation
+in `lithium-app/src/audio/storm.rs` owns weather admission and near-field
+transfer independently of the atmosphere crate and the GPU. Replace its
+first-hit transfer for a different world representation.

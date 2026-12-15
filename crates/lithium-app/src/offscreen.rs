@@ -322,6 +322,8 @@ pub(crate) fn run(args: &RenderArgs) -> Result<()> {
             scene.wind.update(&mut scene.world);
         }
         audio.update(&mut scene, FLY_DT, None);
+        scene.settings.storm_flash = audio.flash(scene.camera.position);
+        audio.advance_preview();
         let t_present = std::time::Instant::now();
         crate::water::present(&mut scene, &mut renderer, FLY_DT, wind_time(i), None);
         let present_ms = t_present.elapsed().as_secs_f32() * 1000.0;
@@ -340,6 +342,7 @@ pub(crate) fn run(args: &RenderArgs) -> Result<()> {
             &scene.settings,
             RenderTarget::Offscreen,
         );
+        scene.settings.storm_flash = glam::Vec3::ZERO;
         if measured {
             bench.mark_submitted();
         }

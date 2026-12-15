@@ -11,6 +11,7 @@ use lithium_audio::{AudioEngine, AudioInputs, AudioSettings};
 use crate::cli::parse_finite;
 use crate::scene::Scene;
 
+mod storm;
 mod thunder_demo;
 
 /// Sound flags.
@@ -40,6 +41,9 @@ pub struct AudioArgs {
     /// default 7), following camera motion. Also works with --audio-render.
     #[arg(long, num_args = 0..=1, default_missing_value = "7", conflicts_with = "no_audio")]
     pub thunder_demo: Option<u64>,
+    /// Preview two intracloud flashes and their thunder, then follow the world's storm cycle.
+    #[arg(long, num_args=0..=1, default_missing_value="7", conflicts_with_all=["no_audio","thunder_demo"])]
+    pub storm_preview: Option<u64>,
 }
 
 /// A switch flag's value.
@@ -86,6 +90,7 @@ pub(crate) struct AudioView {
     pub music_muted: bool,
     /// Optional laboratory event; never installed by the default content path.
     thunder: Option<thunder_demo::ThunderDemo>,
+    storm: Option<storm::Storm>,
 }
 
 /// The listener at the camera.
@@ -106,6 +111,7 @@ impl AudioView {
             settled: false,
             music_muted: false,
             thunder: None,
+            storm: None,
         }
     }
 
@@ -148,6 +154,7 @@ impl AudioView {
             settled: false,
             music_muted: false,
             thunder: None,
+            storm: None,
         })
     }
 
@@ -187,7 +194,14 @@ impl AudioView {
             return Ok(Self::off());
         }
         let mut view = Self::with_backend(
-            Box::new(NullBackend::new()),
+            if args.storm_preview.is_some() {
+                Box::new(lithium_audio::mixer::CaptureBackend::capture(
+                    48_000,
+                    machine.spatialization,
+                )?)
+            } else {
+                Box::new(NullBackend::new())
+            },
             *machine,
             args.use_samples(),
             false,
@@ -203,6 +217,13 @@ impl AudioView {
         args: &AudioArgs,
         scene: &Scene,
     ) -> anyhow::Result<()> {
+        if let (Some(seed), Some(engine)) = (args.storm_preview, self.engine.as_mut()) {
+            anyhow::ensure!(
+                engine.backend().name() != "null",
+                "storm preview requires an audio device or an offscreen capture"
+            );
+            self.storm = Some(storm::Storm::install(engine, seed)?);
+        }
         if let (Some(seed), Some(engine)) = (args.thunder_demo, self.engine.as_mut()) {
             if engine.backend().name() == "null" {
                 log::warn!("thunder: demonstration requires a device or --audio-render output");
@@ -244,8 +265,27 @@ impl AudioView {
             engine.settle(&inputs);
         }
         engine.update(&inputs);
+        if let Some(storm) = &mut self.storm {
+            storm.update(&scene.world, listener(scene));
+        }
         if let Some(thunder) = &mut self.thunder {
             thunder.update(listener(scene));
+        }
+    }
+
+    /// Sample presentation at the voice cursor, including held frames.
+    pub(crate) fn flash(&self, eye: glam::DVec3) -> glam::Vec3 {
+        self.storm
+            .as_ref()
+            .map_or(glam::Vec3::ZERO, |storm| storm.flash(eye))
+    }
+
+    /// Advance one 60 Hz offscreen frame without an output device.
+    pub(crate) fn advance_preview(&mut self) {
+        if self.storm.is_some()
+            && let Some(out) = self.engine.as_mut().and_then(AudioEngine::capture_output)
+        {
+            out.render_into(&mut [0.0; 1600]);
         }
     }
 

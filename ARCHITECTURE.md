@@ -143,6 +143,10 @@ outside the ordinary event pool. No device is opened by atmosphere itself;
 physical device-clock drift and DAC latency remain host responsibilities. See the
 [R05 graph and scheduling contract](docs/atmosphere/thunder-graph-r05.md) and
 [R04 source and playback checkpoint](docs/atmosphere/thunder-prepared-r04.md).
+The opt-in `--storm-preview` path binds the application voice to the ordinary
+world's wind cycle, first-hit terrain traces and transient sky radiance. It
+owns a local presentation clock. The simulation, saves and network protocol
+do not consume its events. See [app storms](docs/systems/atmosphere.md#application-storm-preview).
 The existing sky/cloud renderer retains its current ownership. Moving thunder
 uses fixed-capacity cursor/filter state and worker-computed listener targets;
 started sources are not replayed or resampled. `lithium_audio::cm_acoustics`

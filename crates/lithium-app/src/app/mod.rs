@@ -541,6 +541,7 @@ impl App {
                 format: gfx.config.format,
             };
             gfx.renderer.set_delta_time(dt);
+            scene.settings.storm_flash = self.audio.flash(scene.camera.position);
             // The carried object where the camera holds it (presentation).
             gfx.renderer
                 .set_carried(self.edit.carry.shift(&scene.camera));
@@ -597,6 +598,7 @@ impl App {
                 gfx.renderer
                     .render_held(&scene.camera, &scene.settings, target);
             }
+            scene.settings.storm_flash = glam::Vec3::ZERO;
             let render_stats = gfx.renderer.stats();
             // A resolution or upscaler that did not fit in GPU memory goes
             // back to the last one that did (`App::settings_live` saves it).

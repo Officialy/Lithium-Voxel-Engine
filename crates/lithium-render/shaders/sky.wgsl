@@ -267,6 +267,18 @@ fn cloud_flat(dir: vec3<f32>) -> vec4<f32> {
 
 // Star cells per cube face edge (about a third of a degree each).
 const STAR_CELLS: f32 = 256.0;
+// Angular approximation for an unresolved intracloud burst. The star
+// rotation uses xyz only, leaving three scalar lanes in SkyFrame.
+fn storm_glow(dir: vec3<f32>) -> vec3<f32> {
+    let flash = vec3<f32>(u_sky.star_x.w, u_sky.star_y.w, u_sky.star_z.w);
+    let projected = dot(flash, dir);
+    if (projected <= 0.0) { return vec3<f32>(0.0); }
+    let intensity = length(flash);
+    let u = max(0.0, 1.0 - projected / intensity);
+    let halo = 0.72 * exp(-9.0 * u) + 0.28 * exp(-80.0 * u);
+    return vec3<f32>(0.65, 0.78, 1.0) * intensity * halo;
+}
+
 // Flux (radiance times solid angle) of the faintest and brightest stars;
 // the count of stars brighter than f falls as f^-1.5 between them.
 const STAR_FLUX_MIN: f32 = 2.0e-8;
@@ -372,7 +384,7 @@ fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
     // The look's gain on the sky as seen (a brighter, paler sky); the
     // sky's light (sky_ambient, the cache's misses) keeps the physical
     // radiance.
-    var c = sky_clear(dir) * u_frame.look.sky_view;
+    var c = sky_clear(dir) * u_frame.look.sky_view + 0.012 * storm_glow(dir);
     if (dot(dir, u_frame.sun_dir) > u_frame.sun_disc_cos) {
         c += u_frame.sun_color * u_frame.sun_intensity * 20.0;
     }

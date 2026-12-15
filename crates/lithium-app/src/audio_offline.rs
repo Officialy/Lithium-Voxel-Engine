@@ -60,7 +60,7 @@ pub(crate) fn run(scene: &mut Scene, args: &RenderArgs, machine: &MachineSetting
         view.update(scene, dt, None);
         if render && let Some(out) = view.engine.as_mut().and_then(AudioEngine::capture_output) {
             out.render(per_frame, &mut samples);
-        } else if a.thunder_demo.is_some()
+        } else if (a.thunder_demo.is_some() || a.storm_preview.is_some())
             && let Some(out) = view.engine.as_mut().and_then(AudioEngine::capture_output)
         {
             out.render_into(&mut discard);

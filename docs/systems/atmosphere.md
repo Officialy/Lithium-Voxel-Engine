@@ -450,3 +450,39 @@ The GPU field prototype reads back for an independent binary64 residual/charge
 check; CPU growth remains authoritative. A separate procedural-AABB ray-query
 fixture exercises Vulkan acceleration structures without replacing the storm
 transport backend. Native presentation/audio and RTX timing require target runs.
+
+## Application storm preview
+
+Run `cargo run --release --locked -p lithium-app -- --no-title --storm-preview 7`.
+Look slightly above the horizon. The preview grows two different intracloud
+graphs on the shared pool before play. The first is centred 920 m ahead and
+slightly right, the second 650 m ahead and left. The source positions stay
+fixed in world space once admitted. The listener can move independently.
+After those two, a due slot requires the world's wind storm multiplier to be
+at least 1.5. Each admitted weather slot requests a fresh graph from the
+schedule seed and rechecks weather before publication. Calm slots cost no
+field solve. One active voice and one preparation slot bound the session.
+Preparation runs only while idle. The live app polls, while capture joins
+the task for reproducible timing. An active tail postpones the next check.
+
+The flash is an unresolved angular glow on the ordinary sky and primary
+clouds. Camera translation changes its bearing. A fixed 60 Hz offscreen
+image run advances a 48 kHz capture backend by 800 stereo frames per frame.
+Use `--audio-render storm.wav --audio-seconds 32` for the separate audio
+mix. An interactive run requires a working sound output. The original
+`--thunder-demo` remains the isolated one-shot comparison.
+
+Budget per active listener update is at most 32 ordinary near-field world
+traces at 20 Hz on the app thread. A missed or stationary listener still
+needs scene checks for edits. Each mapping has a 1 MiB preparation limit.
+Two mappings, one replacement job, a 16 MiB voice budget and a shared
+prepared bank have separate owners. The GPU receives three existing
+padding lanes with no extra buffer or dispatch. Sky samples evaluate a
+dot product and positive projections evaluate two exponentials. No native
+GPU frame-time measurement is available.
+
+This local presentation uses the legacy clipmap, including its coarse
+unloaded-as-air fallback. It cannot determine centimetre ground contact.
+Neither saved world state nor replicated weather commands store the local
+event cursor. The separate centimetre viewer retains resolved channels
+and its stricter material and snapshot contracts.

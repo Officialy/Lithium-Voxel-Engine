@@ -152,7 +152,7 @@ pub const SKY_FLAG_SMOKE: u32 = 8;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable, PartialEq)]
 pub struct SkyFrameUniform {
-    /// Rows of the world-to-star-sphere rotation (w unused).
+    /// Rows of the world-to-star-sphere rotation (w holds the corresponding storm flash component).
     pub star_rows: [[f32; 4]; 3],
     /// Star brightness (0: none drawn).
     pub star_intensity: f32,
@@ -182,7 +182,7 @@ impl SkyFrameUniform {
         let r = lights.star_rotation;
         let row = |i: usize| {
             let v = r.row(i);
-            [v.x, v.y, v.z, 0.0]
+            [v.x, v.y, v.z, s.storm_flash[i]]
         };
         let mut flags = 0;
         if lights.star_intensity > 0.0 && s.sky.stars.density > 0.0 {

@@ -7,7 +7,7 @@
 // Rust twin: lithium_render::passes::sky::SkyFrameUniform (688 bytes):
 // what the readers need besides the lookup tables.
 struct SkyFrame {
-    // Rows of the world-to-star-sphere rotation (w unused).
+    // Rows of the world-to-star-sphere rotation (w holds the corresponding storm flash component).
     star_x: vec4<f32>,
     star_y: vec4<f32>,
     star_z: vec4<f32>,
