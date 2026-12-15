@@ -134,8 +134,7 @@ adapters and results.
   mixed leaves. One tree interns 20,425 leaf references to 3,426 unique
   leaves. `scripts/check.sh` on an LF archive of tree `41f9f56` passed
   1,782 tests with 0 failed and 103 ignored, plus the pack check. The
-  workflow now runs `cm_b03 --software` and pins its totals; no hosted
-  run of it has been recorded yet.
+  workflow runs `cm_b03 --software` and pins its totals.
 - `TreeSnapshot::export_shared` gives identical canonical leaves one
   export index; the GPU packers need no change. The [B03 forest](1cm-b03.md#forest)
   repeats the tree 256 times in a 13 × 4 × 13-root window. Volume,
@@ -147,6 +146,13 @@ adapters and results.
   lane-utilization proxy is 0.311. The forest runs locally, not in
   hosted CI. Hosted [run 49603707788](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49603707788)
   passed both jobs on 4d89b9d with the stage-1 B03 parity line.
+  `scripts/check.sh` on an LF archive of tree `4e2de8f` (commit
+  04d9a2b) passed 1,785 tests with 0 failed and 103 ignored, plus the
+  pack check, in a fresh build directory. In the shared
+  `D:\Lithium-Build` directory the same run failed in clippy: it kept a
+  stale `lithium-core` without `export_shared`, although `cargo check`,
+  tests and per-package clippy saw the new method. The cause is not
+  known; that directory was left in place.
 - The RTX B05 suite reproduced all three checksums in 30 runs. Leaf
   reuse cut pooled device time by 14.66% on the checkerboard and
   16.23% on the sparse band, in every round, and left random layers
