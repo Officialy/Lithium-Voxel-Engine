@@ -1,6 +1,82 @@
 # Centimetre development — next steps and session handoff
 
-## Standalone tree generator R02 · 14 December 2026
+## Standalone tree generator R03 · 15 December 2026
+
+Branch `research/procedural-trees` advances R02 at `2267610`. The published
+[implementation](https://github.com/Officialy/Lithium-Voxel-Engine/commit/42d57bf2a5f8660c305d4a1a24d27b6786ba857b)
+is `42d57bf2a5f8660c305d4a1a24d27b6786ba857b`, tree
+`933d41c112fcdc1717054b5e156681dca890463b`. Fetch verified the exact
+staged tree and a clean working directory. This handoff follows as a
+documentation-only commit. No merge or force push. The centimetre runtime
+branch remains independent. Live terrain remains version 35 at 16 cells/m.
+
+### Crown feedback and results
+
+The [crown study](arbor-crowns.md) documents the clipping defect, new
+directional growth rules and reproducible preview commands. The public
+regression failed as expected on R02 with zero of 2,108 terminal tips past
+the old envelope. It passes on R03. Graph version 2 requires explicitly
+regenerating old catalogues. Voxelizer version 2 remains unchanged.
+
+- Rebuilt the six reference specimens and six woodland seeds. The six main
+  asset digests match the previously reviewed candidate after workspace
+  recovery. Three redwoods preserve exported branches, foliage, bounds and
+  six native crops byte for byte apart from graph metadata in the JSON.
+- Reviewed fixed-scale leafy and bare crowns, three directions, plan view
+  and six seeds. Checked the offline viewer in Chromium at desktop and phone
+  widths. The standalone evidence pack also includes a searchable catalogue.
+  Exporting 500 filtered recipes preserved their fields, and one downloaded
+  recipe reproduced its geometry digest with the Rust exporter.
+- The [release audit](arbor-generator.md#actual-10000-graph-audit) with
+  `--count 10000 --seed 20261214 --validate-only` validated 5,001 oaks and
+  4,999 redwoods with distinct skeleton and asset hashes in 215.9 s.
+  Mean graph generation was 14.715 ms with p99 51.604 ms under concurrent
+  build load. No full-tree bakes. Checked names, seeds, DBH, budgets and
+  dimensions against the manifest. Regenerated minimum, median and maximum
+  relative spread examples per oak habit and matched all nine audit hashes.
+- Woodland median maximum horizontal spread was 113.2% of target. Use
+  actual bounds when placing trees. Some seeds still show sparse high
+  shoots and recurring upward angles. Directional opportunity is a seeded
+  approximation. It does not account for neighbours or intercepted light.
+- Twelve main 96³ crops passed header, class, size and occupancy checks.
+  `arbor_support --leaf-samples 4096` found paths to supporting wood for
+  1,330,709 foliage cells across 24,576 isolated samples, with zero empty,
+  unsupported or boundary-unresolved samples. This is local evidence only.
+
+### Checks on the implementation
+
+`RUST_TEST_THREADS=4 CARGO_BUILD_JOBS=5 bash scripts/check.sh` passed
+formatting, strict workspace/all-target Clippy, 1,783 workspace tests with
+0 failures and 98 existing ignores, and the separate default-pack recheck
+(one repeated test). Both new crown regressions passed.
+`cargo test --locked --workspace --example arbor_support` passed both tests.
+The implementation documentation passed 296 local link target checks and
+`git diff --cached --check`.
+
+The first check stopped at the server test link because the environment
+lacked the ALSA shared library target. The local build sysroot was repaired
+without changing repository source. No engine GPU tests or renderer captures
+were run. Generated evidence stays outside git.
+
+### Next tree work in order
+
+1. Build bounded sparse export. Classify empty and uniform interior pages,
+   check mixed pages against the sampler across signed seams, and report
+   explicit incomplete results at scratch, work or output limits. Include
+   graph and voxelizer versions, full recipe, transform and materials in
+   cache identity.
+2. Calibrate crown spread and limb angles against reference trees. Preserve
+   the seed comparisons, check the distribution of high shoots, and extend
+   old-redwood replacement growth. Compare a neighbour-aware model with
+   the seeded proxy before adopting its complexity.
+3. Once the centimetre backend is ready, bind semantic classes to registry
+   materials and test paging, edits, root connectivity and physical foliage
+   support across boundaries. Measure GPU residency and uplink costs on
+   scenes that can contain full trees.
+
+The earlier R02 and R01 sections retain their historical results.
+
+## Historical standalone tree generator R02 · 14 December 2026
 
 Branch: `research/procedural-trees`, continuing R01 handoff
 `85aaf4e335966038bb22c76f9b056e980b40bdea`. The engine base remains
