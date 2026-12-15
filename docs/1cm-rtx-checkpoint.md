@@ -41,16 +41,19 @@ difference comes from the host camera math, not from either GPU.
 
 ### Exact orbit lens
 
-A later revision builds every B01 view from an exact
+Revision [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90)
+builds every B01 view from an exact
 [`RationalLens`](../crates/lithium-render/src/cm_camera/lens.rs) with a
 33/43 half-FOV tangent. Its packets hash to `0x5667df38adf01389`
-under Windows, WSL and hosted Linux CI. On the RTX, `cm_b01 --hardware`
+on Windows, under WSL and in the RTX run. On the RTX, `cm_b01 --hardware`
 again matched 15,053 exact and 15,053 one-probe-short pairs, with
 probe totals 18,870, 30,150, 91,276 and 17. The preview again matched
 all 541,728 pixels, with probe totals 675,888, 1,084,104 and
 3,284,535. All six material and diagnostic images were byte-identical
-to the lavapipe images. The runs took 2.4 s and 20.9 s of wall time on
-the same shared host.
+to the lavapipe images. On the 5f65a90 build, both runs exited with
+code 0 on the same shared host. A pre-commit build, whose code differed
+only in where the digest constant was declared, gave the same results
+in 2.4 s and 20.9 s of wall time.
 
 ## B05 last-leaf comparison
 

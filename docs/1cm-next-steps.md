@@ -5,7 +5,7 @@
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then the exact B01 orbit lens (`RationalLens`), the commit that adds `cm_camera/lens.rs` |
+| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90), tree `98978a0091d373b136d262027108a39b8b19306a` (exact B01 orbit lens) |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
 | Evidence | [First RTX 3070 Ti runs](1cm-rtx-checkpoint.md), [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806), [hosted workflow for d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49563841061) |
 | Workspace | No uncommitted changes remain. Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
@@ -44,10 +44,14 @@
   `WidePerspectiveQ12::with_lens` samples it; the V1 producer and the
   viewers keep the angle camera. Every B01 view now uses an exact lens
   with a 33/43 tangent (75.008°), and `ORBIT_DIGEST` pins the 24-view
-  packets at `0x5667df38adf01389`. Windows, WSL (release and debug)
-  and the RTX gave that digest, the same 15,053-pair parity and the
-  same 541,728 preview pixels. All six RTX images are byte-identical to
-  lavapipe's. The angle-camera test now hides its constants from the
+  packets at `0x5667df38adf01389`. Windows (release and debug tests),
+  WSL (release and debug tests) and the RTX gave that digest, the same
+  15,053-pair parity and the same 541,728 preview pixels. All six RTX
+  images are byte-identical to lavapipe's. Under WSL, debug builds of
+  the four V1 frame, material, perspective and orthographic previews
+  still match the workflow's pinned SHA-256 values. `scripts/check.sh`
+  on an LF archive of tree `98978a0` passed 1,773 tests with 0 failed
+  and 103 ignored, plus the pack check. The angle-camera test now hides its constants from the
   compiler, because folded and runtime `sin`/`tan` differed in the last
   bit under Linux.
 - The [Texel Atlas notes](1cm-texel-atlas.md#regression-checks-for-b01)
