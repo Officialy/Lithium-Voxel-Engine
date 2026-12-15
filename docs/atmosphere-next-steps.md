@@ -1,6 +1,50 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint: R08 physical storms, bounded transport and replay
+## R09 application storm preview · 15 December 2026
+
+[Implementation 5e78e08](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5e78e08c6c2016b3808e4e00c2c18d5ec362acd9)
+on `feat/atmosphere-lightning` builds on R08. The newer 1 cm foundation
+head inspected for this session was `0bae80f`. It remains a separate branch.
+Run `cargo run --release --locked -p lithium-app -- --no-title --storm-preview 7`.
+See [application preview](systems/atmosphere.md#application-storm-preview).
+
+The ordinary client now uses two initial intracloud discharges, then the live
+weather multiplier and fresh worker-grown graphs. The preview retains B's
+source bank and uses local clipmap obstruction, the rendered voice cursor
+and directional sky/cloud illumination. The final shader applies cloud light
+after temporal reconstruction to eliminate the eight-phase grid. World
+density and save format are unchanged. The separate cm inspector retains
+the detailed branching and contact renderer.
+
+Local `scripts/check.sh` passed with 2,003 workspace tests passed, zero failed,
+103 ignored, strict Clippy, formatting and pack load. After a shader-only
+correction during the gate, the locked release app build, embedded Naga test,
+63 Metal translations and software Vulkan captures passed on the final shaders.
+[Hosted workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49664170002)
+started on the implementation commit. The local checks stand independently.
+
+Two 33 s app mixes at 48 kHz matched byte for byte. At camera
+`0,65,0,0,24`, low preset, three levels, window 9, simulation distance
+12 m, hour 19 and seed 7, pulse frames were 17544 and 787144. Both events
+retired. A temporary copy of the pack with 60 s storm period and duration
+also completed a third weather event at pulse frame 1564744. The 384×216 sky
+and 640×360 woodland captures show the first pulse between frames 21 and 22.
+No physical RTX or audio-device timing was measured.
+
+### Next work in order
+
+1. Add transient, occlusion-aware light on terrain and foliage and resolve
+   visible channel geometry in the app. Keep fast flashes out of retained
+   lighting histories. Verify the woodland view in shadow and in the open.
+2. Measure GPU timestamps, listener trace cost and physical playback on
+   Windows/RTX. Establish quality tiers from those budgets.
+3. Bind physical growth and replay to authoritative world snapshots, stable
+   anchors and saved weather events. The current preview uses a local device
+   clock, 48 m approximate first-hit audio and no persistent strike state.
+4. Continue incremental field work and integrate the current centimetre
+   backend with explicit material identity and unavailable-region handling.
+
+## Previous checkpoint: R08 physical storms, bounded transport and replay
 
 R08 was published on 15 December 2026 to the existing feature branch. Local
 workspace, release and capture evidence is complete. The implementation SHA
