@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
 | Reviewed base | `cba3935650e5aacbe3189e58ab89a67bf0bdc4a7`. Both jobs of [hosted run 49667069526](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49667069526) passed on this base |
-| Local implementation | `d5998755140998aed34b089cd3b7db35c12f2144`, tree `6b9a36d29d15769335e87b06a04d5ec40612ea1e` |
-| Publication | Committed locally with this handoff in a separate documentation commit. Neither commit was pushed. No changes to draft PR #1. No other working tree changes remain |
+| Implementation | [d599875](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d5998755140998aed34b089cd3b7db35c12f2144), tree `6b9a36d29d15769335e87b06a04d5ec40612ea1e` |
+| Publication | Pushed the implementation and [its verification record](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9deee56074d2bbc545b120340636de71fd530a88) to `origin/hard-fork/1cm-foundation`. `git ls-remote` confirmed `9deee56` and the working tree was clean. [Hosted run 49672747214](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49672747214) started for that revision. |
 
 The [B03/B04 checker](1cm-b03.md#native-parity) now requires the CPU
 to reproduce the result at the reported probe count and exhaust its
@@ -51,13 +51,13 @@ entry for every source branch.
 | `cm_b04 --city --software` | 45,150 | 1,631,511 |
 
 The compact uploads stayed at 592,296 bytes for the forest and
-345,308 for the city. No shaders changed. The local commits have no new
-physical GPU results, hardware timings or hosted CI results.
+345,308 for the city. No shaders changed. This review added no new
+physical GPU results or hardware timings.
 Logs and build output remain under `D:\Lithium-Build` outside Git.
 
 ### Next steps
 
-1. On publication, verify hosted CI against the pushed revision,
+1. Verify hosted CI against the latest pushed revision,
    including the pinned B01/B03/B04 results.
 2. With exclusive RTX access, repeat B03/B04 with the stricter probe
    checks and run B01 timing against the retained records. Require the
