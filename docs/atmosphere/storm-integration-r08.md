@@ -123,8 +123,8 @@ uploads conservatively refresh both visibility caches, including recovery after
 a discarded encoder. Snapshot/resize/quality changes construct a new owner.
 
 This authored cloud is an ellipsoidal density field with isotropic single
-scattering and centre-aligned trilinear irradiance. Its pulse-driven light is additive over
-the depth-clipped channel image; it is not yet an independently lit weather cloud,
+scattering and centre-aligned trilinear irradiance. Its pulse-driven light brightens
+the depth-clipped channel image with a saturating overlay; it is not yet an independently lit weather cloud,
 multiple scattering, or full attenuation of the existing background/plasma.
 Surface flash now uses exact voxel visibility. Unknown, exhausted or invalid
 secondary rays add no guessed light and set per-pixel uncertainty bits. Zero

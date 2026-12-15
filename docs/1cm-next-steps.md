@@ -7,21 +7,19 @@ later session can continue from the actual implementation boundary.
 
 ## Current workstream checkpoint: R08 physical storms and accepted-event replay
 
-Development on 15 December 2026 is present in the working tree of
-`feat/atmosphere-lightning`, based on
-[`602ab6e`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/602ab6e37429fa0d508e060a0bd33575afaf301f).
-R08 implementation is **not yet published**. The full local workspace, release
-and three-mode capture matrix passed; source/publication and hosted CI fields
-will be closed after the verified implementation is pushed.
+Development on 15 December 2026 is published on `feat/atmosphere-lightning`.
+The full local workspace, release and three-mode capture matrix passed. The
+implementation and checked tree are recorded below. Hosted CI passed for the
+exact implementation; native target acceptance remains separate.
 
 | Closeout field | Current state |
 |---|---|
-| R08 implementation commit | **PENDING_R08_IMPLEMENTATION_COMMIT** |
-| Exact checked source tree | **PENDING_R08_CHECKED_SOURCE_TREE** |
+| R08 implementation commit | [`0bf29b00`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0bf29b00c51da7a9212c0c2f54b1490140833ca9) |
+| Exact checked source tree | `701d32fc61b341ba90460d47a2f727c6a8a13d56` |
 | Full workspace gate | Passed: **2,000 tests**, zero failed, 103 ignored; formatting, strict all-target Clippy and default-pack load passed |
 | Final release build | Passed: `cargo build --release --locked` and all three release acceptance/viewer examples |
 | Release captures, independent checkers and preservation hashes | Passed: all three 14-second modes; decoded records, resumed schedule, CPU/GPU geometry, replay and silence checks. R07 image/timeline/graph unchanged; audio differs only around the newly conservative wall-insertion handoff (see atmosphere handoff). |
-| Publication and R08 hosted CI | **PENDING_R08_PUBLICATION_AND_CI** |
+| Publication and R08 hosted CI | Published; [49644149414](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49644149414) — **success** for `0bf29b00`; standalone and integrated jobs, including all CPU, Vulkan, thunder and Metal stages, passed |
 
 The [R08 integration contract](atmosphere/storm-integration-r08.md) and current
 [atmosphere handoff](atmosphere-next-steps.md) own the complete implementation,
@@ -81,7 +79,7 @@ R08 does not establish native Windows window/DPI/minimize/recovery behavior,
 physical RTX execution/timing, a physical audio-device run, DAC/display latency
 or target-device performance. Those remain **not run**.
 
-Next: close publication and hosted CI fields, then run native target acceptance.
+Next: run native target acceptance.
 Production integration needs current world/snapshot binding, distinct weather
 event admission, resolution/source-budget tiers, and incremental field work
 checked against the CPU oracle. The inspection viewer remains capped at

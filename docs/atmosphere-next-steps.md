@@ -2,19 +2,18 @@
 
 ## Current checkpoint: R08 physical storms, bounded transport and replay
 
-This is the current implementation checkpoint for 15 December 2026. R08 source
-is present in the working tree on the existing feature branch; it has **not yet
-been published**. Local workspace, release and capture evidence is complete. The remaining
-publication fields will record the actual implementation SHA and hosted run.
-Native target observations remain separate from these software-Vulkan results.
+R08 was published on 15 December 2026 to the existing feature branch. Local
+workspace, release and capture evidence is complete. The implementation SHA
+and checked tree below identify the source. Hosted CI passed for that exact
+implementation; native target observations remain unexecuted.
 
 | Item | State |
 |---|---|
 | Branch | `feat/atmosphere-lightning` |
 | Starting published revision | [`602ab6e`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/602ab6e37429fa0d508e060a0bd33575afaf301f) |
-| R08 implementation commit | **PENDING_R08_IMPLEMENTATION_COMMIT** — working-tree implementation, not published |
-| Exact checked source tree | **PENDING_R08_CHECKED_SOURCE_TREE** — record after the final gate and capture build |
-| Publication | **PENDING_R08_PUBLICATION** — final source/gate evidence is not yet closed |
+| R08 implementation commit | [`0bf29b00`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0bf29b00c51da7a9212c0c2f54b1490140833ca9) |
+| Exact checked source tree | `701d32fc61b341ba90460d47a2f727c6a8a13d56` |
+| Publication | Published to the existing feature branch with the checked tree; hosted run below |
 | Session | 15 December 2026 |
 | Integration contract | [R08 storm integration](atmosphere/storm-integration-r08.md) |
 | Physical growth and replay contracts | [Physical growth](atmosphere/physical-growth-r08.md), [event records and schedules](atmosphere/event-records-r08.md) |
@@ -103,7 +102,7 @@ historical R07 “running” statements below; it is not CI evidence for R08 sou
 | Final full release build | Passed: `cargo build --release --locked` and all three release acceptance/viewer examples |
 | Final software-Vulkan acceptance and release capture matrix | Passed: grounded, intracloud and R07, each **840 frames / 672,000 PCM frames / 460,800 CPU–GPU geometry pairs**; five exclusive software-Vulkan regressions and all three release GPU-field fixtures passed |
 | Independent capture verification, replay and B preservation hashes | Passed: accepted records, schedule restore, causal PCM, 24,000-frame replay prefixes, unavailable-path silence and both event retirements. R07 image/timeline/graph hashes preserved; see the explicit wall-insertion PCM delta below. |
-| R08 hosted CI | **NOT RUN — PENDING_R08_PUBLICATION_AND_CI** |
+| R08 hosted CI | [49644149414](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49644149414) — **success** for `0bf29b00`; standalone and integrated jobs, including all CPU, Vulkan, thunder and Metal stages, passed |
 | Native Windows window/DPI/minimize/recovery | Not run |
 | Physical RTX execution and timing | Not run |
 | Physical audio device, listening pass and DAC/display timing | Not run |
@@ -151,7 +150,7 @@ B synthesis is unchanged. Its native source remains 22.05 kHz/PCM16-equivalent;
 transport and asynchronous ownership paths require their own acceptance evidence
 and eventual user listening feedback.
 
-Close the implementation SHA/hosted workflow fields, then execute the separate
+Execute the separate
 Windows/RTX/audio acceptance entry point on the target machine. Next production
 work should connect current world/snapshot authority to event admission, add
 resolution and source-budget tiers beyond this 320×240 inspection viewer, and
@@ -162,7 +161,7 @@ guide the first frame-time budgets.
 
 The R07 and older records below preserve their historical observations and
 superseded plans. Their pending checks and implementation boundaries describe
-those checkpoints, not the current R08 working tree.
+those checkpoints, not the published R08 implementation.
 
 ## R07 historical checkpoint: synchronized storm viewer
 
