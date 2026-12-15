@@ -6,6 +6,7 @@ mod cm_discrete;
 mod cm_software;
 mod fixture;
 mod gpu;
+mod measure;
 mod preview;
 mod rays;
 
@@ -225,13 +226,14 @@ fn run(target: Option<gpu::Target>) -> Result<()> {
     Ok(())
 }
 
-const USAGE: &str =
-    "usage: cm_b01 [--software | --hardware NAME | --preview OUTPUT_DIR [--hardware NAME]]";
+const USAGE: &str = "usage: cm_b01 [--software | --hardware NAME | --measure | --preview OUTPUT_DIR [--hardware NAME]]";
 
-/// Parsed command line: CPU-only checks, GPU parity or the full preview.
+/// Parsed command line: CPU-only checks, GPU parity, CPU work counts or
+/// the full preview.
 #[derive(Debug, PartialEq)]
 enum Command {
     Check(Option<Target>),
+    Measure,
     Preview(std::path::PathBuf, Target),
 }
 
@@ -247,6 +249,7 @@ fn parse(args: &[String]) -> Result<Command> {
         [] => Command::Check(None),
         ["--software"] => Command::Check(Some(Target::Software)),
         ["--hardware", name] => Command::Check(Some(hardware(name)?)),
+        ["--measure"] => Command::Measure,
         ["--preview", out] if !out.starts_with("--") => {
             Command::Preview(out.into(), Target::Software)
         }
@@ -264,6 +267,7 @@ fn main() -> Result<()> {
         .collect::<std::result::Result<Vec<_>, _>>()?;
     match parse(&args)? {
         Command::Check(target) => run(target),
+        Command::Measure => measure::run(&prepare()?),
         Command::Preview(out, target) => {
             let prepared = prepare()?;
             preview::run(&target, &prepared, &out)
@@ -281,6 +285,7 @@ fn command_line_selects_one_explicit_target() {
     let parse = |args: &[&str]| parse(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
     let named = || Target::Hardware("NVIDIA GeForce RTX 3070 Ti".into());
     assert_eq!(parse(&[]).ok(), Some(Command::Check(None)));
+    assert_eq!(parse(&["--measure"]).ok(), Some(Command::Measure));
     assert_eq!(
         parse(&["--software"]).ok(),
         Some(Command::Check(Some(Target::Software)))
@@ -311,6 +316,7 @@ fn command_line_selects_one_explicit_target() {
         &["--preview"],
         &["--preview", "--hardware", "x"],
         &["--preview", "out", "--software"],
+        &["--measure", "--software"],
         &["--hardware", "x", "--preview", "out"],
     ] {
         assert!(parse(bad).is_err(), "{bad:?}");
