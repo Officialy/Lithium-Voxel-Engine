@@ -1,5 +1,56 @@
 # Centimetre development — next steps and session handoff
 
+## Mixed stands R06 · 15 December 2026
+
+[Implementation 34dab0f](https://github.com/Officialy/Lithium-Voxel-Engine/commit/34dab0f6e339f6ef4abc43f649195543ecf21293)
+on `research/procedural-trees-1cm` incorporates foundation `cba3935`
+as its second parent. Fetched tree `652d2fb418db1988f72b243c49fb841da14c57b3`
+matched the tested checkout. The foundation ref was left untouched.
+See [R06](arbor-r06.md) for reproduction, measurement definitions, plot
+schema and CLI commands. This handoff is a separate documentation commit.
+
+### Verification
+
+- The initial workspace passed 1,841 tests. On the integrated source,
+  `RUST_TEST_THREADS=6 bash scripts/check.sh` passed formatting, strict
+  all-target Clippy, 1,858 tests with 103 ignored and the separate default
+  pack check. Four arbor_gpu example tests and eight cm_b03 tests passed.
+  B03 software Vulkan matched 60,198 records across twelve uploads.
+- Repeated the isolated 10,000-graph run with master seed 20261214.
+  Every field except timing matched R05. The grouped run generated
+  10,000 distinct digests across 1,667 plots. These are graphs, not a
+  resident voxel forest. Replayed a downloaded plot and checked its
+  subject hash. Decoded both that bake and the edited woodland oak.
+  A stale edit was rejected before writing output.
+- The full 14-tree fixture passed 114,688 independent point checks
+  and 3,059,229 camera and shadow comparisons across four views.
+  Both distance trials passed 7,168 point checks each. The shared
+  reference and distance runs preceded the foundation merge. Repeated
+  the full-resolution trail on the integrated compact export and matched
+  its PNG exactly. Keep shared leaves for unique assets. The compact
+  export saved just 5 KiB on this scene. The two-entry CPU walk checked
+  cancellation, eviction and eight reads of reapplied edits.
+- Browser checks covered the offline comparison slider, gallery and
+  catalogue downloads. The R06 pack is outside Git, SHA-256
+  `93eef37ceb8e3dd838d6cea7e55169d8670db7cbbce65ac012627293b296ee81`.
+  No physical GPU measurements or live game integration were performed.
+
+### Next actions and acceptance
+
+1. Run the identical views on the named discrete RTX adapter when idle.
+   Require complete CPU parity. Measure device-only timing separately
+   from scene construction, host shading, verification and readback.
+2. Test the 12 m profile on a moving trail camera. Reuse adjacent roots,
+   add hysteresis and detect silhouette jumps, stale shadows and lost
+   edits during rapid turns. Profile peak staging bytes and cancellation
+   latency before any live streaming integration.
+3. Compare full-detail and reduced oak twigs and redwood sprays separately.
+   Preserve sky gaps and thin wood. Test repeated placements against the
+   new compact exporter alongside unique assets.
+4. Calibrate competition against measured crown outlines across sites.
+   Use a spatial index for neighbours, then check that the same stand
+   grows identically across tile boundaries and load orders.
+
 ## Whole-tree R05 · 15 December 2026
 
 Published on `research/procedural-trees-1cm` above `831cc95`. The
