@@ -152,7 +152,9 @@ adapters and results.
   `D:\Lithium-Build` directory the same run failed in clippy: it kept a
   stale `lithium-core` without `export_shared`, although `cargo check`,
   tests and per-package clippy saw the new method. The cause is not
-  known; that directory was left in place. After `WideSnapshotGpu::size_bytes`
+  known. With the user's approval, `cargo clean -p lithium-core` removed
+  that package's cached output there, after which workspace clippy
+  passed in that directory too. After `WideSnapshotGpu::size_bytes`
   (each forest upload measures 27,348,952 bytes on lavapipe), the same
   gate on tree `94d841a` again passed 1,785 tests with 0 failed and 103
   ignored. Hosted [run 49618034898](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49618034898)
