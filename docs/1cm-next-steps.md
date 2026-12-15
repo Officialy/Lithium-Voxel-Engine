@@ -35,7 +35,8 @@
   ICD; never run on the RTX.
 - The first physical RTX 3070 Ti runs, on revision 86494ac, passed
   the native Q12/material fixture, B01/B09 parity and the full preview.
-  The B05 last-leaf comparison ran on the same device. See the
+  The B05 last-leaf comparison ran on the same device. The native
+  Windows viewer passed its controls in raw and indexed modes. See the
   [RTX checkpoint](1cm-rtx-checkpoint.md).
 - The [Texel Atlas notes](1cm-texel-atlas.md#regression-checks-for-b01)
   record the DDA tie and exposed-face checks adopted from the review.
@@ -107,11 +108,12 @@ adapters and results.
 
 ## Next actions and acceptance
 
-1. **Exercise the native Windows viewer** on the RTX as listed in the
-   [viewer checkpoint](1cm-indexed-checkpoint.md): both modes, controls,
-   focus, V/L/P, F5, minimize/restore and DPI where available. It needs
-   interactive input on the user's desktop, so schedule it with the
-   user.
+1. **Finish the native viewer checks** that the
+   [RTX session](1cm-rtx-checkpoint.md#native-windows-viewer) left out:
+   an explicit focus loss while keys are held and a DPI change by
+   moving the window to another monitor. Both modes already passed
+   their controls, resize, minimize/restore, F5 and range rejection
+   on the RTX.
 2. **Make camera packets reproducible across platforms.** View 5's
    yaw comes from `f32::atan2`, which differs by one ulp between the
    Windows and Linux builds. Derive the orbit basis from exact integer

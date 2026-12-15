@@ -83,8 +83,36 @@ traversal the default and leaf reuse opt-in, as the
 was one suite on a shared host. Register use, spills and active lanes
 were not captured.
 
+## Native Windows viewer
+
+With the user's agreement, the release `cm_viewer` ran on the user's
+desktop on the same revision, in both modes, driven through desktop
+control. Both runs reported
+`NVIDIA GeForce RTX 3070 Ti (DiscreteGpu, Vulkan), driver NVIDIA 621.47, surface Bgra8Unorm`
+and `Q12 surface SHADER_INT64 enabled: true`. Both exited with code 0
+from the window's close button.
+
+| Check | Raw | `--indexed` |
+|---|---|---|
+| Startup diagnostics at 320×240, 410 cm | Frame, three bars and base | Same |
+| T twice | Green 4 cm bar removed, then restored | Not repeated |
+| V, L, P | Unlit materials, directional light, palette 2 | Same images |
+| M twice, B twice | Yellow unknown checker and back; orange probe stripes and back | Not repeated |
+| F5 | `Recreated surface with Bgra8Unorm`, image retained | Same |
+| `]` past containment | Title and console report the rejection at 610 cm on axis 0; last image kept; accepted range 560 cm | Not repeated |
+| Held `=`, W, Left, E; then R | Narrower view, movement, turn and rise; R restores pose, FOV and 410 cm | Not repeated |
+| Click, mouse move, Escape | Capture, look, release | Not repeated |
+| Maximize, restore | Internal 480×257 at the cap, then 320×240 | Same |
+| Minimize, restore | Same process and image | Not repeated |
+
+When the raw window first appeared, its title already showed capture.
+Something had clicked inside it, most likely the user. The first
+automated pointer moves were consumed as look input until Escape and
+R. The viewer behaved as documented.
+
 ## Not run
 
-- The native Windows [viewer](1cm-viewer.md) needs interactive input
-  and focus on the user's desktop. It was not exercised.
+- No separate focus-loss test; minimizing removed focus and the window
+  recovered. Clicking another window needs a further desktop grant.
+- No DPI change: moving the window to another monitor was not tried.
 - No clock locking, power limit or repeated hardware suite was used.
