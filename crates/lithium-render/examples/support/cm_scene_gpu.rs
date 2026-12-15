@@ -1,19 +1,22 @@
-//! Native-Int64 GPU parity for B03 on a CPU Vulkan adapter or one exactly
-//! named discrete adapter: the same packets through every supplied
-//! export, wide V2 and optionally V1, at both anchors.
+//! Native-Int64 GPU parity for a scene on a CPU Vulkan adapter or one
+//! exactly named discrete adapter: the same packets through every
+//! supplied export, wide V2 and optionally V1, at both anchors. The
+//! including crate supplies `SCENE`, `cm_clock`, `cm_compare`,
+//! `cm_discrete`, `cm_segment`, `cm_software` and `cm_walk` at its root.
 
+use super::SCENE;
 use super::cm_clock;
 use super::cm_compare::compare;
 use super::cm_discrete;
+use super::cm_segment::Segment;
 use super::cm_software::{self, Result};
 use super::cm_walk::Q;
-use super::rays::Segment;
 use lithium_core::cm_tree::{Query, SnapshotExport, TreeSnapshot};
 use lithium_render::cm_gpu::{
     CmHit, CmRayQ12, CmStatus, PackedSnapshot, SnapshotGpu, WideRayQ12, WideSnapshotGpu,
 };
 
-/// Probe allowance per packet. Every B03 ray completes within it.
+/// Probe allowance per packet. Every scene ray completes within it.
 pub(super) const WORK: u32 = 1 << 16;
 /// Lanes per group in the divergence proxy, as on 32-wide subgroups.
 const LANES: usize = 32;
@@ -43,7 +46,7 @@ impl Target {
         }
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                label: Some("B03 native hardware parity"),
+                label: Some("cm scene native hardware parity"),
                 required_features: features,
                 ..Default::default()
             }))?;
@@ -106,13 +109,13 @@ fn trace(
     for gpu in wide {
         let records = gpu.trace(device, queue, wide_packets)?;
         if hits.get_or_insert_with(|| records.clone()) != &records {
-            return Err("B03 wide records differ between exports or anchors".into());
+            return Err(format!("{SCENE} wide records differ between exports or anchors").into());
         }
     }
-    let hits = hits.ok_or("B03 parity needs at least one upload")?;
+    let hits = hits.ok_or_else(|| format!("{SCENE} parity needs at least one upload"))?;
     for gpu in v1 {
         if gpu.trace_q12(device, queue, v1_packets)? != hits {
-            return Err("B03 V1 records differ from the wide records".into());
+            return Err(format!("{SCENE} V1 records differ from the wide records").into());
         }
     }
     Ok(hits)
@@ -148,7 +151,7 @@ pub(super) fn check(
         let ray = segment.exact(window)?;
         let packet = WideRayQ12::from_exact(window, &ray, WORK)?;
         if packet != WideRayQ12::from_exact(far, &segment.exact(far)?, WORK)? {
-            return Err(format!("B03 translation changed a packet: {segment:?}").into());
+            return Err(format!("{SCENE} translation changed a packet: {segment:?}").into());
         }
         if with_v1 {
             v1_packets.push(CmRayQ12::from_exact(window, &ray, WORK)?);
@@ -170,7 +173,7 @@ pub(super) fn check(
             || used == 0
             || snapshot.raycast(&exact[i], used - 1) != Query::BudgetExceeded
         {
-            return Err(format!("B03 GPU probes are not minimal: {hit:?}").into());
+            return Err(format!("{SCENE} GPU probes are not minimal: {hit:?}").into());
         }
         probes.push(hit.probes);
         if with_v1 {
@@ -182,18 +185,18 @@ pub(super) fn check(
     if short.iter().zip(&hits).any(|(short, full)| {
         short.kind() != Some(CmStatus::Budget) || short.probes != full.probes - 1
     }) {
-        return Err("B03 one-probe-short replay did not exhaust its budget".into());
+        return Err(format!("{SCENE} one-probe-short replay did not exhaust its budget").into());
     }
     let probes = Probes(probes);
     eprintln!(
-        "B03 native parity: {} records identical across {} uploads, {} one probe short, probes={}",
+        "{SCENE} native parity: {} records identical across {} uploads, {} one probe short, probes={}",
         hits.len(),
         v1.len() + wide.len(),
         short.len(),
         probes.total()
     );
     let sizes: Vec<_> = wide.iter().map(WideSnapshotGpu::size_bytes).collect();
-    eprintln!("B03 wide upload bytes {sizes:?}");
+    eprintln!("{SCENE} wide upload bytes {sizes:?}");
     Ok(Parity {
         probes,
         device,
@@ -214,7 +217,7 @@ fn compare_exact(
     exact: &lithium_core::cm_ray::ExactRay,
     gpu: CmHit,
 ) -> Result<()> {
-    let fail = |reason: &str| format!("B03 {reason}: packet={packet:?} GPU={gpu:?}");
+    let fail = |reason: &str| format!("{SCENE} {reason}: packet={packet:?} GPU={gpu:?}");
     if gpu.pad != 0 || gpu.t_den == 0 || gpu.probes > packet.work() {
         return Err(fail("invalid record metadata").into());
     }
