@@ -969,6 +969,195 @@ of the leaves.
 and `flutter_b` classes, so the hash that picks a leaf's colour also
 picks its flutter phase.
 
+### 9b. Standalone arbor sampling
+
+Code: `arbor/model.rs`, `arbor/voxel.rs`, `arbor/coverage.rs`,
+`arbor/foliage_coverage.rs` and their tests.
+This section describes the standalone asset sampler introduced in
+[generation §9b](generation.md#9b-standalone-arbor-assets). Its local geometry
+is in metres, with a fixed sampling spacing $v = 0.01$ m. The world
+generator's $v_0 = 1/16$ m and existing terrain tree rules remain as above.
+`ARBOR_VERSION` versions the graph/recipe interpretation;
+`VOXELIZER_VERSION` versions these occupancy rules.
+
+**Oak growth.** [Graph version 2](../arbor-crowns.md) varies the opportunity
+for horizontal direction $d$ as $1-a\max(0,d\cdot r)^2$ using a seeded
+restriction $a$ and direction $r$. Descendant shoot lengths derive from
+parent growth. The convex hull of the four Bézier controls must fit a loose
+cylindrical guard or the complete shoot is declined.
+
+**Cell address and crop.** For a signed integer cell coordinate
+$q = (q_x, q_y, q_z)$, sample at
+
+$$p = (q + (0.5, 0.5, 0.5))/100.$$
+
+`sample_cm` retains this `f32` centre for appearance and foliage, and constructs
+the closed cell box $C=[q/100,(q+1)/100]$ in `f64` for woody overlap. Integer
+addresses still identify the usual half-open cells; the coverage predicate
+includes their shared boundaries. Each crop invokes the same query
+with its absolute local cell addresses, so its minimum never shifts the
+sample lattice. Dimensions $(n_x,n_y,n_z)$ must be nonzero; coordinate
+endpoints and $n_x n_y n_z$ are checked for overflow and the caller's cell
+budget before the byte buffer is reserved. The linear index is
+$x + n_x(y + n_y z)$, x fastest. `VoxelCrop::stable_hash` includes the
+voxelizer version, signed crop origin, dimensions and every class byte.
+
+**Woody coverage, version 2.** For segment endpoints $a,b$ with positive outer
+radii $r_a,r_b$, promote the original `f32` endpoints to `f64` before subtraction.
+The woody volume is the union of closed balls
+
+$$W = \bigcup_{0\le t\le1} B(a+t(b-a),\ r_a+t(r_b-r_a)).$$
+
+Cell $C$ is covered when $W\cap C\ne\varnothing$. Equivalently, with
+$c(t)=a+t(b-a)$, minimize
+
+$$f(t)=\|c(t)-\operatorname{clamp}(c(t),C)\|^2-[r_a+t(r_b-r_a)]^2$$
+
+over $[0,1]$ and accept a nonpositive result. Split this interval where the
+centreline crosses the six cell planes. Between consecutive crossings each
+active coordinate distance to the box is linear, so $f$ is quadratic. Its
+minimum is at an endpoint or, for a positive quadratic coefficient, at its
+stationary point inside the interval. At most eight cut values fit in a fixed
+stack array; no iterative solver, square root or heap allocation is needed.
+The polynomial is rebased at each interval start to limit cancellation on
+long segments. A radial floating-point guard below $3\times10^{-11}$ m within
+the validated coordinate domain also participates in the broad-phase bounds.
+This is a roundoff allowance, not a minimum twig radius.
+
+This rule covers the entire swept tube. It differs from version 1, which
+tested only the voxel centre at the nearest centreline parameter. A tapered
+swept-ball union is also slightly different from that older projection rule.
+Both occupancy and this geometric refinement are covered by
+`VOXELIZER_VERSION = 2`. The sampler preserves supplied radii. Graph version
+2 separately changes how oak branches and their radii are generated.
+
+**Wood appearance.** The centre $p$ still selects the simple inner-wood and
+bark classes. With $d=b-a$,
+
+$$t = \mathrm{clamp}\!\left(\frac{(p-a)\cdot d}{d\cdot d},0,1\right),\qquad
+r = r_a + t(r_b-r_a),\qquad D^2 = \lVert p-(a+td)\rVert^2.$$
+
+the bark thickness is
+
+$$s = \mathrm{clamp}(0.12r,\ 0.005,\ 0.08),\qquad r_c = \max(0,r-s).$$
+
+Class 1 (inner wood) requires $r_c > 0$ and $D^2 \le r_c^2$; the remaining
+covered region, including cells touched only at their boundary, is class 2
+(bark). Thus very small branches may be entirely bark. The shell is an
+appearance rule, with no species-specific bark ridges. A sub-centimetre twig
+can occupy several centimetre cells because shared faces, edges and corners
+count; no radius in the asset is inflated.
+
+The narrow-twig regression uses a 2 mm radius segment from $(0,1,0)$ to
+$(0.3,1,0.3)$ m. Version 1 lost all 648 cells in the crop beginning at
+$(12,99,12)$ cm with dimensions $(18,2,18)$; a 5 mm translation left only
+diagonal contacts. Version 2 tests actual six-neighbour connectivity for both
+placements and a sweep of millimetre phases and orientations. These are
+bounded occupancy checks, not a live-world physics integration. Extremely
+long manually supplied segments can expose a difference between the graph
+validator's `f32` attachment interpolation and the exact promoted endpoints;
+a valid graph is not by itself a proof that every swept volume intersects.
+Foliage requires its own support audit, described in the
+[coverage checkpoint](../arbor-coverage.md).
+
+**Foliage coverage.** Each foliage record has centre $c$, length $L$,
+width $W$, and an approximately orthonormal frame. The sampler normalizes
+the length axis $a$, orthogonalizes and normalizes the width axis $b$, and
+takes $n=a\times b$. With
+
+$$u=(p-c)\cdot a,\quad w=(p-c)\cdot b,\quad h=(p-c)\cdot n,\qquad
+L_h=\max(L/2,0.005),\quad W_h=\max(W/2,0.005),$$
+
+first require $|h|\le0.005$, $|u|\le L_h$ and $|w|\le W_h$. The 1 cm slab
+and minimum in-plane dimensions are sampling policy, not physical leaf
+thickness or a guarantee that every tiny oblique leaf hits a cell centre.
+An **oak leaf** (class 3) additionally requires, for $x=u/L_h$,
+
+$$|w| \le W_h\sqrt{\max(0,1-x^2)}\,[0.78+0.22\cos(5\pi x)].$$
+
+The cosine uses the crate's pinned math implementation and the square root
+uses `libm::sqrtf`. This continuous lobed mask describes one leaf; its
+physical dimensions are kept in the asset even when sampling inflates a
+small footprint.
+
+A **redwood spray** (class 4) covers its central rib when $|w|\le0.005$.
+Outside the rib, for physical needle length $l$ and width $k$, define
+
+$$R=\max(\min(l,W_h),0.005),\qquad P=\max(3k,0.018),\qquad
+\phi=\begin{cases}0&w<0\\0.5&w\ge0,\end{cases}$$
+
+$$j=\frac{u+L_h-0.35|w|}{P}-\phi.$$
+
+For the nearest integer row $j_0=\mathrm{round}(j)$, its rib anchor is
+$A=(j_0+\phi)P-L_h$. Require $-L_h\le A\le L_h$ and clip its lateral reach
+to $R_c=\min(R,(L_h-A)/0.35)$. The mask requires $|w|\le R_c$ and
+$|j-j_0|P\le\max(k/2,0.005)$. Discarding rows anchored outside the rib and
+clipping their reach prevents isolated fragments at the envelope boundaries.
+
+Version 2 also covers closed cells touched by the central rib segment from
+$c-aL_h$ to $c+aL_h$, and the selected feather axes. For a valid row anchor
+$A$ and side sign $s\in\{-1,+1\}$, a feather runs from
+
+$$c+aA\quad\text{to}\quad c+a(A+0.35R_c)+b(sR_c).$$
+
+These are zero-radius segment/box overlap tests with a floating-point guard,
+not additional physical radii or BVH primitives. Query-cell projection onto
+$a-0.35s b$ bounds the possible row indices; one extra row on either side
+accounts for the stored frame and endpoint rounding. A query does not scan
+every row of a large spray. Existing mask cells retain their minimum sampling
+thickness, while conservative axis coverage bridges rotated rib/feather gaps.
+
+The alternating rows retain holes at centimetre resolution. The shoot's
+envelope and its needle dimensions are different fields; selected rows
+receive a minimum 1 cm width and 1.8 cm spacing. This is neither a dense
+canopy envelope nor an exact model of every needle. Oak keeps its original
+lobed centre mask; the independent support audit checks both species.
+
+**Union and identity.** Air is class 0. Overlapping covered primitives
+select the lowest nonzero class: inner wood, bark, oak leaf, then redwood
+foliage. In particular, a neighbouring branch's inner wood fills bark at a
+junction. This commutative union is independent of BVH traversal order.
+The bytes are semantic classes, not content-pack material IDs; foliage
+`shade` is retained in the graph but does not change the class byte.
+
+**Spatial index and admission.** One primitive represents each branch
+segment and each foliage record. A woody bound is the endpoint AABB
+expanded by $\max(r_a,r_b)$ and the roundoff guard, then rounded outwards
+to `f32`. A foliage bound is centred at $c$ with half
+extent $H=|a|L_h+|b|W_h+|n|0.005$, where absolute value is componentwise.
+It receives broad-phase padding $8\epsilon_{32}(1+|c|+H)$ before outward
+rounding. This admits sequential `f32` endpoint sums near cancellation;
+it changes candidate bounds only, not the mask, axis intersections or needle
+thickness. It is about one micrometre near the origin and below one millimetre
+near the admitted kilometre-scale coordinate limits.
+The deterministic BVH splits its longest extent at the median of primitive
+centres, breaking centre ties by original primitive ordinal; leaves hold
+at most four primitives. Preorder nodes carry an escape index, allowing a
+rejected subtree to be skipped without a traversal stack or query
+allocation. Node and primitive bounds are tested for closed overlap with the
+query cell before analytic coverage. The primitive bounds describe physical
+geometry; an occupied cell's outer face can lie outside them.
+Planning crops from `VoxelSampler::bounds()` therefore requires a one-cell
+margin on every side to retain closed-boundary touches. This is a bounds
+conversion rule, not a request to allocate the whole tree's dense volume.
+Heavily overlapping bounds can still require many candidate tests.
+
+`VoxelSampler::new` caps the combined primitive count at 1,000,000;
+`new_with_limit` replaces that limit. Counts and index-capacity overflow
+are rejected before index allocation, then the graph is validated and
+buffers use fallible reservation. The primitive budget excludes the
+already-owned graph and validation scratch. Storage is linear in primitive
+count, independent of the whole tree's centimetre bounding-box volume.
+`index_bytes` reports the actual reserved vector capacities. Dense output
+exists only for a requested, admitted crop; no sparse whole-tree volume,
+streaming adapter or runtime LOD is built here.
+
+The voxel tests compare cylinder sections, tapered sections and endpoint
+caps against independent analytic references; compare BVH results with an
+unpruned primitive union; and pin crop seams across negative and positive
+coordinates, overlap precedence, foliage holes/thickness, malformed input
+and overflow/admission failures.
+
 ## 10. Costs
 
 `gen-stats --stages` measures per-stage generation time per chunk (single

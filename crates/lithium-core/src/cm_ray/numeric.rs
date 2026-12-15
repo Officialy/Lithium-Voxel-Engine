@@ -95,10 +95,10 @@ impl Wide {
         let mut result = [0; LIMBS];
         let words = shift / 64;
         let bits = shift % 64;
-        for i in words..LIMBS {
-            result[i] = self.0[i - words] << bits;
+        for (i, word) in result.iter_mut().enumerate().skip(words) {
+            *word = self.0[i - words] << bits;
             if bits != 0 && i > words {
-                result[i] |= self.0[i - words - 1] >> (64 - bits);
+                *word |= self.0[i - words - 1] >> (64 - bits);
             }
         }
         Self(result)

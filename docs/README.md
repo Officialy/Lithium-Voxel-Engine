@@ -70,3 +70,23 @@ The [B01/B09 checkpoint](1cm-b01-checkpoint.md) records the local,
 CPU Vulkan and hosted results. The [RTX checkpoint](1cm-rtx-checkpoint.md)
 records the first physical RTX 3070 Ti correctness runs and the B05
 last-leaf comparison.
+
+## Procedural trees
+
+[Whole-tree centimetre bake](arbor-bake.md) covers the native CPU snapshot, shared export, validation and measured cost.
+
+[Standalone arbor generator](arbor-generator.md) documents the implemented
+Rust oak/coast-redwood graph generator, six physical specimen recipes,
+10,000-recipe catalogue expansion, CPU previews and bounded native 1 cm crops.
+It remains independent of the live terrain stage and centimetre world importer.
+
+[Woodland oak crown study](arbor-crowns.md) covers the shared clipping defect,
+fixed-seed comparisons and offline 3D viewer.
+
+[Centimetre tree coverage](arbor-coverage.md) records the version 2 woody
+overlap policy, native before/after fixtures and isolated foliage support audit.
+
+[Realistic oak and redwood generation](research/procedural-trees.md) compares
+procedural approaches, audits the existing tree code, and proposes a
+metre-space branch graph, six specimen fixtures and bounded 1 cm voxelization.
+It records the original research and the later growth models still to assess.

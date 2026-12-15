@@ -257,8 +257,8 @@ fn every_brick_a_piece_reaches_gets_it_and_no_other() {
                     assert_eq!(s.foam, 255);
                     assert!((s.half_width - hw).abs() <= 1.0 / 16.0, "{s:?}");
                     assert_eq!(s.round, a.vertical);
-                    for e in 0..2 {
-                        assert!((s.thick[e] - thick[e]).abs() <= 1.0 / 8.0, "{s:?}");
+                    for (e, &expected) in thick.iter().enumerate() {
+                        assert!((s.thick[e] - expected).abs() <= 1.0 / 8.0, "{s:?}");
                     }
                     have.insert((brick_key(b), ai, pi));
                 }

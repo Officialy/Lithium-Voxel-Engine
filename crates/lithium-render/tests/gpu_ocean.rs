@@ -125,8 +125,8 @@ impl<'a> Gpu<'a> {
         .unwrap_or_else(|e| panic!("{e}"));
         // The water uniform's ocean fields, as the renderer sets them.
         let mut u = WaterUniform::zeroed();
-        for c in 0..3 {
-            u.ocean_cols[c] = OCEAN_TILE_COLUMNS[c];
+        for (c, &columns) in OCEAN_TILE_COLUMNS.iter().enumerate() {
+            u.ocean_cols[c] = columns;
             u.ocean_mip[c] = level0_mip(c);
         }
         let water = device.create_buffer(&wgpu::BufferDescriptor {

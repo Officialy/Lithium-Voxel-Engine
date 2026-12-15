@@ -127,12 +127,13 @@ impl World {
                     // restored level 0 if it is loaded now; without a
                     // chunk base the edit's propagation rebuilt it whole,
                     // so rebuild it again from the restored finer level.
-                    None if level > 0 && self.edited.has_chunk_base() => {
-                        if loaded(self, level, c.coord) {
-                            self.derive_coarse_now(level, c.coord)?;
-                        }
+                    None if level > 0
+                        && self.edited.has_chunk_base()
+                        && loaded(self, level, c.coord) =>
+                    {
+                        self.derive_coarse_now(level, c.coord)?;
                     }
-                    None if level > 0 => {
+                    None if level > 0 && !self.edited.has_chunk_base() => {
                         self.downsample_region(level - 1, c.coord * 2, c.coord * 2 + 1)?;
                     }
                     None => {}

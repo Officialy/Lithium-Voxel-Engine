@@ -803,6 +803,118 @@ closed stands, open woods and sparse ground, and the tree heights (§13).
 neighbouring leaves in opposite phases (`flutter` and `flutter_b` leaf
 materials, [wind.md §6](wind.md#6-how-foliage-moves)).
 
+### 9b. Standalone arbor assets
+
+`lithium_gen::arbor` (`crates/lithium-gen/src/arbor/`) builds local,
+metre-based assets for pedunculate oak (*Quercus robur*) and coast redwood
+(*Sequoia sempervirens*). Its architectural rules generate connected curved
+axes, retained buds and attached foliage. Oak uses spreading, forking limbs;
+redwood uses a dominant leader and layered lateral branches. These rules are
+an authoring model rather than a simulation of light competition or growth
+over calendar years. The design background is in
+[the tree research](../research/procedural-trees.md).
+
+This API is independent of the terrain `trees` stage above. It has separate
+`ARBOR_VERSION` and `VOXELIZER_VERSION` constants; the live world's
+`GENERATOR_VERSION` and 16-voxels-per-metre scale retain their existing
+meaning. An arbor asset is not inserted into streaming, physics, edits or
+the renderer by generating it.
+The optional [whole-tree bake](../arbor-bake.md) writes an isolated CPU snapshot through the experimental centimetre API.
+
+
+`TreeRecipe` stores dimensions in metres: height, DBH (diameter at 1.3 m),
+crown width/base and individual leaf or needle size, plus the seed, growth
+habit, foliage density and damage control. `TreeCatalogue::from_toml`
+validates a versioned recipe list; `variants(count, master_seed)` expands its
+templates into at most 10,000 recipes without allocating their geometry.
+Variation in height, DBH and crown dimensions is correlated for authoring;
+it is not a fitted botanical allometry. Process recipes one at a time to
+bound the memory used by a large catalogue.
+
+`generate(&recipe, limits)` returns a `TreeAsset`. Each non-root branch starts
+at an explicit `(parent branch, segment, fraction)` attachment, and parents
+precede children. Foliage has the same ownership link. An oak foliage record is one
+physical leaf; a redwood record is a needle-bearing shoot, with its envelope
+and individual needle dimensions stored separately. Structure and foliage
+have separate random streams, so changing foliage density preserves the
+wood and retained buds. `TreeAsset::validate` checks finite geometry,
+attachment continuity, frame validity and unique IDs; `skeleton_hash` and
+`stable_hash` digest the generated structure and complete geometry.
+
+`VoxelSampler` borrows a validated asset and builds a bounding-volume
+hierarchy (BVH) over branch segments and foliage. `sample_cm` queries one
+tree-local centimetre cell; `rasterize_crop` materializes only an explicitly
+bounded crop. For example, this produces a 1.28 m cube around the base of
+the first recipe, with no whole-tree dense allocation:
+
+```rust
+use lithium_gen::arbor::{
+    generate, GenerationLimits, TreeCatalogue, TreeError, VoxelCrop, VoxelSampler,
+};
+
+fn base_crop(catalogue_toml: &str) -> Result<VoxelCrop, TreeError> {
+    let catalogue = TreeCatalogue::from_toml(catalogue_toml)?;
+    let asset = generate(&catalogue.specimens[0], GenerationLimits::default())?;
+    let sampler = VoxelSampler::new(&asset)?;
+    sampler.rasterize_crop([-64, 0, -64], [128, 128, 128], 128 * 128 * 128)
+}
+```
+
+Crop bytes are semantic classes, requiring explicit mapping to a content
+pack's material registry before engine use:
+
+| Class | Meaning |
+|---|---|
+| 0 | Air |
+| 1 | Inner wood |
+| 2 | Bark shell |
+| 3 | Oak leaf |
+| 4 | Redwood foliage |
+
+Wood uses conservative closed-cell overlap with a linearly varying sphere
+swept along each authored segment. Boundary cells touched by wood are bark;
+the cell centre determines the existing inner-wood appearance. This retains
+thin twigs without changing the physical radii in the graph. Faces, edges and
+corners count as touches, so several cells can represent a twig much smaller
+than one centimetre. Foliage has
+a minimum 1 cm sampling thickness and footprint; the redwood mask represents
+selected feather rows with holes. These choices preserve useful coarse
+occupancy without claiming physical leaf thickness or resolving every
+needle. Redwood ribs and selected feather axes also use closed-cell segment
+coverage. Each feather starts on the rib and is clipped to the sampling envelope;
+no extra graph or BVH primitives are allocated. This bridges sampling gaps
+while retaining the spaces between selected rows. Oak retains its lobed mask.
+The exact attachment links belong to the analytic graph; foliage
+coverage and support must still be checked separately from wood occupancy.
+The `arbor_support` example reports six-connected wood components and
+26-connected foliage paths in bounded crops, and isolates sampled foliage
+with its own parent segment. A boundary-touching component without observed
+wood is unresolved; an enclosed component without a path is unsupported
+inside that crop. These diagnostics do not enforce runtime material reach
+or prove that a local wood component reaches the tree's root.
+The coverage and overlap rules are in
+[generation-math §9b](generation-math.md#9b-standalone-arbor-sampling).
+
+`GenerationLimits::default` admits 25,000 branches, 200,000 centreline
+points, 25,000 buds and 500,000 foliage records per asset. `VoxelSampler::new`
+admits one million combined segments and foliage records;
+`new_with_limit` accepts a caller's lower or higher primitive budget. Crop
+dimensions, coordinate overflow and the caller's maximum cell count are
+checked before allocation, with fallible buffer reservation. Queries
+perform no heap allocation. `geometry_bytes` and `index_bytes` report owned vector
+capacities, excluding allocator overhead and validation scratch. Full-tree
+centimetre rendering, material integration, fine bark relief, growth under
+competition and foliage LOD remain separate work.
+
+The authoring module has zero runtime per-frame CPU/GPU work: no application or streaming path
+calls this authoring API. [Graph version 2](../arbor-crowns.md) introduces unequal
+oak scaffold growth with inherited vigour and whole-shoot admission. The
+opportunity field approximates uneven growing space. The independent
+voxelizer remains at version 2. Each default detail crop has 884,736 cells.
+The [generator guide](../arbor-generator.md) records R03 vector capacities,
+the 10,000-graph audit, timings and limits. See [R02 coverage](../arbor-coverage.md)
+for the original closed-cell comparisons.
+
 ## 10. The world seed
 
 An interactive session without `--seed` draws a random seed, logs it and

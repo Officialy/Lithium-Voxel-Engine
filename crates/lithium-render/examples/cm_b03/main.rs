@@ -136,8 +136,8 @@ fn run_tree(target: Option<Target>) -> Result<()> {
         exports.push([copied, shared]);
         snapshots.push(snapshot);
     }
-    for form in 0..2 {
-        if !same_export(&exports[0][form], &exports[1][form]) {
+    for (left, right) in exports[0].iter().zip(&exports[1]) {
+        if !same_export(left, right) {
             return Err("B03 translation changed the export".into());
         }
     }

@@ -591,6 +591,38 @@ A game's own family implements `Pattern` (`name`, `material_slots`, `default_mat
 
 ### Trees
 
+**Physical asset authoring.** `lithium_gen::arbor` is an independent authoring
+API for pedunculate oak and coast redwood. Load a `TreeCatalogue` from TOML,
+adjust physical dimensions on a `TreeRecipe`, and call `generate` with explicit
+`GenerationLimits`. `TreeAsset` exposes branches, parent attachments, buds and
+foliage so games can inspect the topology or supply a different construction
+algorithm. Every externally constructed graph must pass `validate`; a
+`VoxelSampler` validates it when building its bounded primitive index.
+
+`TreeCatalogue::variants` creates up to 10,000 deterministic recipes without
+building their graphs or voxels. Seeds serialize as hexadecimal strings to
+retain the full `u64` range in TOML. Graph geometry and voxelizer interpretation
+have separate version constants. `skeleton_hash` ignores foliage; `stable_hash`
+includes foliage geometry and is a diagnostic digest, not an asset file ID.
+
+The default pack's `arbor-specimens.toml` supplies six standalone recipes. The
+`arbor_export` example loads that file explicitly; the pack loader and terrain
+tree stage do not consume it. Sample `VoxelSampler::sample_cm` at asset-local
+integer centimetre coordinates or call `rasterize_crop` with an explicit cell
+budget. Map its semantic classes to registered material names before a future
+world import; do not interpret these bytes as runtime material IDs. See
+[the arbor guide](../arbor-generator.md) for reproducible commands, diagnostic
+export layout, species controls and the remaining integration work.
+
+Voxelizer version 2 includes closed-cell woody overlap rather than requiring
+wood to contain the cell centre. Regenerate version 1 crop caches when adopting
+it. [Graph version 2](../arbor-crowns.md) separately changes oak growth and
+all versioned digests. Use R02 for old catalogues or update the version to
+regenerate the assets. `arbor_support` is an
+offline diagnostic example for six-neighbour wood and 26-neighbour foliage
+paths. It does not select material reach values or bind physics. The
+[coverage guide](../arbor-coverage.md) explains the audit's bounded scope.
+
 Trees are placed by the generator (`trees` stage, [A generator
 feature](#a-generator-feature)); they burn and fall when cut, while
 runtime tree growth is left to games to implement via a custom tick rule

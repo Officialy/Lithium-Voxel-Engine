@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithium · Woodland oak study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5ef;color:#183f37;font:15px system-ui,sans-serif}
+main{margin:auto;max-width:1500px;padding:20px 3vw}
+header,nav,footer,.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+small{font-weight:700;letter-spacing:.16em;color:#527966}
+h1{font:normal clamp(29px,4vw,46px) Georgia,serif;margin:4px 0 12px}
+button,select{font:inherit;color:inherit;border:1px solid #a6b8ac;border-radius:7px;padding:8px 13px;background:#fffefa;cursor:pointer}
+button[aria-pressed=true]{background:#184b3d;color:white}
+header{margin-bottom:10px}
+nav,.controls{justify-content:flex-start;gap:7px}
+label{display:flex;gap:7px;align-items:center}
+input{accent-color:#184b3d}
+canvas{width:100%;height:clamp(370px,68vh,890px);display:block;touch-action:none;cursor:grab;border-radius:12px;margin:12px 0}
+canvas:active{cursor:grabbing}
+footer,p{color:#486259;font-size:14px}p{margin:8px 0}
+</style>
+<main>
+<header><div><small>LITHIUM &nbsp; / &nbsp; TREE STUDY 03</small><h1>Woodland oak</h1></div>
+<nav aria-label="Revision"><button id="old">R02</button><button id="new">R03</button><button id="pair">Compare</button><label>Seed <select id="seeds"></select></label></nav></header>
+<div class="controls"><button id="crown">Crown</button><button id="full">Whole tree</button><button id="top">Overhead</button>
+<label><input id="leaves" type="checkbox" checked>Foliage</label>
+<label>Rotation <input type="range" min="-180" max="180" value="35" id="angle"></label>
+<button id="reset">Reset</button></div>
+<canvas tabindex="0" aria-label="Oak comparison. Drag or use arrow keys to rotate."></canvas>
+<footer><span>Drag to orbit · Scroll to zoom · Arrow keys to rotate</span><span id="info"></span></footer>
+<p>Compare locks both revisions to the same seed and camera. Choose a seed to inspect an R03 variant.</p>
+<p>Geometry study in metres. Lines approximate tapered wood and individual leaf axes at millimetre precision. Line widths have a screen minimum. The 1 cm voxel samples are in the detail sheet.</p>
+</main>
+<script>
+"use strict";
+const trees=__TREE_DATA__;
+const el=id=>document.getElementById(id), canvas=document.querySelector("canvas"), ctx=canvas.getContext("2d");
+const seeds=el("seeds"), angle=el("angle"), foliage=el("leaves");
+trees.slice(1).forEach((tree,i)=>seeds.add(new Option(tree.seed,i+1)));
+let mode="pair", view="crown", yaw=35, pitch=0, zoom=1, pending=false, drag=null;
+function lines(t){
+  if(!t.coords){
+    const bytes=Uint8Array.from(atob(t.data),c=>c.charCodeAt(0));
+    t.coords=new Int16Array(bytes.buffer);
+  }
+  return t.coords;
+}
+function panel(t,x,y,w,h){
+  ctx.save(); ctx.translate(x,y); ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+  ctx.fillStyle="#e7ede5";ctx.fillRect(0,0,w,h);
+  const a=yaw*Math.PI/180,b=pitch*Math.PI/180,C=Math.cos(a),S=Math.sin(a),U=Math.cos(b),V=Math.sin(b);
+  const full=view==="full", cy=full?15000:21100;
+  const scale=zoom*Math.min(w/17800,(h-88)/(full?34000:22200));
+  const data=lines(t), total=foliage.checked?data.length/7:t.wood;
+  const bins=Array.from({length:64},()=>new Map());
+  for(let i=0;i<total;i++){
+    const j=i*7, leaf=i>=t.wood, z=S*data[j]+C*data[j+2], z2=S*data[j+3]+C*data[j+5];
+    const dy=data[j+1]-cy, dy2=data[j+4]-cy;
+    const depth=(z+z2)*U/2+(dy+dy2)*V/2;
+    const bucket=bins[Math.max(0,Math.min(63,Math.floor(32+depth/320)))];
+    const width=Math.max(leaf?3:2,Math.round(data[j+6]*scale*4));
+    const key=leaf?-width:width;
+    if(!bucket.has(key))bucket.set(key,new Path2D());
+    const path=bucket.get(key);
+    path.moveTo(w/2+(C*data[j]-S*data[j+2])*scale,h/2+8+(V*z-U*dy)*scale);
+    path.lineTo(w/2+(C*data[j+3]-S*data[j+5])*scale,h/2+8+(V*z2-U*dy2)*scale);
+  }
+  ctx.lineCap="round";
+  bins.forEach((bucket,i)=>bucket.forEach((path,key)=>{
+    ctx.lineWidth=Math.abs(key)/4;
+    ctx.strokeStyle=key<0?"hsl(108 40% "+(22+i*.35)+"%)":"hsl(27 33% "+(23+i*.28)+"%)";
+    ctx.stroke(path);
+  }));
+  ctx.fillStyle="#e7ede5";ctx.fillRect(0,0,w,39);ctx.fillRect(0,h-32,w,32);
+  ctx.fillStyle="#173f34";ctx.font="bold 16px system-ui";ctx.fillText("R0"+(t.version+1)+"   /   Seed "+t.seed,15,26);
+  ctx.font="13px system-ui";ctx.fillText(t.height+" m    ·    "+t.branches.toLocaleString()+" branches    ·    "+t.leaves.toLocaleString()+" leaves",15,h-12,w-30);
+  ctx.restore();
+}
+function draw(){
+  pending=false;
+  const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(devicePixelRatio,2);
+  canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);
+  const pair=mode==="pair",stack=pair&&w<630;
+  const list=pair?trees.slice(0,2):[trees[mode==="old"?0:+seeds.value]];
+  const pw=pair&&!stack?(w-8)/2:w,ph=stack?(h-8)/2:h;
+  list.forEach((t,i)=>panel(t,stack?0:i*(pw+8),stack?i*(ph+8):0,pw,ph));
+  el("info").textContent=Math.round(yaw)+"° rotation   ·   "+Math.round(pitch)+"° elevation   ·   "+zoom.toFixed(2)+"×";
+}
+function update(){
+  if(Math.abs(yaw)>180)yaw=((yaw+540)%360+360)%360-180; pitch=Math.max(-90,Math.min(90,pitch));
+  angle.value=Math.round(yaw);
+  for(const k of ["old","new","pair","crown","full","top"])el(k).setAttribute("aria-pressed",k===mode||k===view);
+  if(!pending){pending=true;requestAnimationFrame(draw);}
+}
+for(const k of ["old","new","pair"])el(k).onclick=()=>{mode=k;if(k!=="new")seeds.value="1";update();};
+for(const k of ["crown","full","top"])el(k).onclick=()=>{view=k;pitch=k==="top"?90:0;zoom=1;update();};
+el("reset").onclick=()=>{mode="pair";view="crown";yaw=35;pitch=0;zoom=1;seeds.value="1";foliage.checked=true;update();};
+seeds.onchange=()=>{mode="new";update();};
+angle.oninput=()=>{yaw=+angle.value;update();};foliage.onchange=update;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch];};
+canvas.onpointermove=e=>{if(drag){yaw=drag[2]+(e.clientX-drag[0])*.5;pitch=drag[3]+(e.clientY-drag[1])*.4;update();}};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(6,Math.max(.5,zoom*Math.exp(-e.deltaY*.001)));update();};
+canvas.onkeydown=e=>{if(e.key.startsWith("Arrow")){e.preventDefault();yaw+=5*((e.key==="ArrowRight")-(e.key==="ArrowLeft"));pitch+=5*((e.key==="ArrowUp")-(e.key==="ArrowDown"));update();}};
+window.onresize=update;update();
+</script>
+</html>

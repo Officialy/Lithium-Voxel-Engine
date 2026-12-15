@@ -234,8 +234,8 @@ fn compare_exact(
                 return Err(fail(&format!("CPU hit disagrees: {cpu:?}")).into());
             }
             let q = i128::from(Q);
-            for axis in 0..3 {
-                if normals[axis] == 0 {
+            for (axis, &normal) in normals.iter().enumerate() {
+                if normal == 0 {
                     continue;
                 }
                 let delta = i128::from(packet.displacement_q12()[axis]);

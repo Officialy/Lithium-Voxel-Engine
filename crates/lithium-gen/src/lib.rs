@@ -22,6 +22,7 @@
 #![warn(missing_docs)]
 #![warn(unreachable_pub)]
 
+pub mod arbor;
 pub mod base;
 pub mod builder;
 pub mod catalog;
