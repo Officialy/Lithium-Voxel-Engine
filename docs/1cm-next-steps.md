@@ -1,6 +1,67 @@
 # Centimetre development — next steps and session handoff
 
-## Whole-tree R04 integration · 15 December 2026
+## Whole-tree R05 · 15 December 2026
+
+Published on `research/procedural-trees-1cm` above `831cc95`. The
+[implementation](https://github.com/Officialy/Lithium-Voxel-Engine/commit/acdff3069564ce31b1a22e05ad1f8748bffbdde7)
+is `acdff3069564ce31b1a22e05ad1f8748bffbdde7`, tree `1718098db51e2c49cd9652b0136af14c0a42c247`.
+The fetched source matched the staged tree and the checkout was clean.
+This evidence-only handoff follows separately. No changes to the remote
+foundation at `0bae80f` or the original tree branch.
+
+### Evidence
+
+The [R05 checkpoint](arbor-r05.md) contains commands, resource caps,
+architecture, migration and results. These are isolated authoring tools.
+Use the v3 specimen pack and regenerate caches. Keep the pinned R04
+revision for old comparisons.
+
+- `RUST_TEST_THREADS=4 bash scripts/check.sh` initially caught three
+  disallowed floating-point powers. Replaced with explicit products.
+  The rerun passed formatting, strict all-target Clippy, workspace
+  tests (1,838 passed, 103 ignored, zero failures) and the separate default pack check. During
+  that run the authoring CLI gained catalogue and relief flags and the
+  broad-crown camera moved back to avoid clipping. Rechecked formatting,
+  workspace all-target Clippy and the affected examples separately.
+- `cargo test --locked -p lithium-render --example arbor_gpu` passed
+  the clipped-ray translation test. The two arbor_support example tests
+  passed. The unchanged B03 fixture matched 60,198 records on software
+  Vulkan with eight uploads and the short-budget checks.
+- Release arbor_gpu on llvmpipe checked 6,705,172 camera and shadow
+  rays over eight final views, including two translated pairs. Captures
+  used the matrix in scripts/arbor_verify.py. The quick software suite
+  also passed. The old tree uploaded 74,142,748 bytes. No physical
+  adapter was present, so hardware timing and residency remain unknown.
+- All six LTARB04 outputs decoded to matching counts. All twelve crops
+  matched, including the repeated old-tree file after the interior
+  shortcut was enabled above the damaged base. Work fell from
+  2,773,981,535 to 2,514,479,884 units. The shared-worker repeat took
+  longer. No timing improvement is claimed.
+- Release arbor_stream compared 136 roots across three trees. The
+  10,000 graph audit retained 10,000 distinct digests. The offline
+  gallery passed six-pair desktop and phone-size browser checks.
+  A filtered catalogue download preserved the exact recipes and a
+  single downloaded recipe reproduced the full-catalogue variant bake.
+  Images, bakes, logs, catalogue and viewer are outside Git.
+
+### Next actions and acceptance
+
+1. Run the named RTX suite on an idle device. Match every primary and
+   shadow record, then measure device-only dispatch time and GPU memory
+   separately from CPU readback and comparison.
+2. Test a multi-species stand. Budget overlapping roots and staged cache
+   misses in bytes. Compare against the union of independently sampled
+   trees, preserving terrain and player edits. Prove cancellation and
+   eviction under camera movement before binding to live streaming.
+3. Replace the single seeded shade direction with neighbouring crown
+   competition. Check silhouette, bark and branch attachment at multiple
+   angles, with particular attention to sparse oak gaps and the regular
+   placement of broken redwood stubs. Repeat the graph audit.
+4. Measure a coarse distant canopy and intermediate branch representation
+   against the full 1 cm reference across transitions. The gallery's
+   reduced line count during orbit is only a preview optimisation.
+
+## Historical whole-tree R04 integration · 15 December 2026
 
 The new branch `research/procedural-trees-1cm` combines the centimetre
 foundation at `0bae80fe0c3dd4ba0623f25687519f79b35ffed5` and R03 at
