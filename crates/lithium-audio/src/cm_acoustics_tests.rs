@@ -65,6 +65,36 @@ fn known_wall_uses_actual_centimetre_thickness_and_material_bands() {
 }
 
 #[test]
+fn retained_query_pins_complete_geometry_and_profile_after_sources_change_or_drop() {
+    let (scene, identity) = {
+        let mut world = world([0; 3]);
+        let snapshot = world.snapshot();
+        let mut table = table();
+        let scene = CmAcousticQuery::new(44, &snapshot, &table)
+            .unwrap()
+            .retain();
+        let identity = scene.identity();
+        table.set_material(5, [1.0; 3]).unwrap();
+        world
+            .fill_region(snapshot.revision(), RegionKey::new([0; 3]).unwrap(), 0)
+            .unwrap();
+        assert_ne!(identity.snapshot_revision, world.snapshot().revision());
+        assert_ne!(identity.profile_revision, table.profile_revision());
+        (scene, identity)
+    };
+    let path = scene
+        .query()
+        .trace(
+            point([0; 3], [1.0, 0.1, 0.1]),
+            point([0; 3], [4.0, 0.1, 0.1]),
+            &mut CmAcousticBudget::new(1, 4096, 4096).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(path.identity, identity);
+    assert_eq!(path.transfer.pressure_gain, 0.25);
+}
+
+#[test]
 fn known_air_preserves_dry_source_and_missing_after_wall_remains_pending() {
     let world = world([0; 3]);
     let snapshot = world.snapshot();

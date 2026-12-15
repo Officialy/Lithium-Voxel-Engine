@@ -74,3 +74,7 @@ test = true
 [[example]]
 name = "cm_storm_viewer"
 test = true
+
+[[example]]
+name = "cm_rtx_check"
+test = true

@@ -9,12 +9,15 @@ mod capture;
 mod cm_capture;
 #[path = "../support/cm_compare.rs"]
 mod cm_compare;
+#[cfg(test)]
 #[path = "../support/cm_software.rs"]
 mod cm_software;
 #[path = "../cm_viewer/display.rs"]
 mod display;
 use cm_preview::Result;
-use cm_software as cm_preview;
+mod cm_preview {
+    pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+}
 mod audio;
 mod clock;
 mod event;
@@ -28,14 +31,17 @@ mod state;
 use lithium_core::work::{self, Priority};
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
-const USAGE: &str = "cm_storm_viewer [--silent] [--seed N]\ncm_storm_viewer --capture DIRECTORY [--software] [--seed N]\nLive output opens the real audio device. --silent uses an explicit stepped Kira timeline.\nCapture records both media from the same owner; --software requires a Vulkan CPU adapter.";
+const USAGE: &str = "cm_storm_viewer [--silent] [--seed N] [--r07 | --intracloud]\ncm_storm_viewer --capture DIRECTORY [--software | --adapter NAME] [--seed N] [--r07 | --intracloud]\nLive output opens the real audio device. --silent uses an explicit stepped Kira timeline.\nDefault: voxel-grounded Cubic26 strike with cloud transport. --r07 retains the R07 event/render oracle.\nCapture records both media from the same owner; --software requires a Vulkan CPU adapter.";
 
 fn main() -> Result<()> {
     env_logger::init();
     let mut seed = 7u64;
+    let mut legacy = false;
+    let mut intracloud = false;
     let mut silent = false;
     let mut software = false;
     let mut output = None;
+    let mut adapter_name = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -44,7 +50,15 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             "--silent" => silent = true,
+            "--r07" => legacy = true,
+            "--intracloud" => intracloud = true,
             "--software" => software = true,
+            "--adapter" => {
+                adapter_name = Some(
+                    args.next()
+                        .ok_or("--adapter requires an exact discrete Vulkan adapter name")?,
+                );
+            }
             "--seed" => seed = args.next().ok_or("--seed requires an integer")?.parse()?,
             "--capture" => {
                 if output.is_some() {
@@ -57,7 +71,11 @@ fn main() -> Result<()> {
             _ => return Err(format!("unknown argument {arg}\n{USAGE}").into()),
         }
     }
-    if (software && output.is_none()) || (silent && output.is_some()) {
+    if (legacy && intracloud)
+        || ((software || adapter_name.is_some()) && output.is_none())
+        || (software && adapter_name.is_some())
+        || (silent && output.is_some())
+    {
         return Err(USAGE.into());
     }
     eprintln!(
@@ -65,8 +83,18 @@ fn main() -> Result<()> {
     );
     let start = Instant::now();
     let (event, scenes) = work::engine().install(Priority::Background, || {
-        let event = event::StormEvent::prepare(seed).map_err(|error| error.to_string())?;
         let scenes = scene::Scenes::prepare().map_err(|error| error.to_string())?;
+        let mut event = if legacy {
+            event::StormEvent::prepare(seed)
+        } else if intracloud {
+            event::StormEvent::prepare_intracloud(seed, &scenes)
+        } else {
+            event::StormEvent::prepare_grounded(seed, &scenes)
+        }
+        .map_err(|error| error.to_string())?;
+        if !legacy {
+            event.enable_clouds().map_err(|error| error.to_string())?;
+        }
         Ok::<_, String>((Arc::new(event), Arc::new(scenes)))
     })?;
     eprintln!(
@@ -78,7 +106,9 @@ fn main() -> Result<()> {
         event.exposure.allocated_bytes()
     );
     match output {
-        Some(directory) => capture::run(&directory, software, event, scenes),
+        Some(directory) => {
+            capture::run(&directory, software, adapter_name.as_deref(), event, scenes)
+        }
         None => live::run(event, scenes, silent),
     }
 }

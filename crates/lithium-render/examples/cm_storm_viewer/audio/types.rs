@@ -30,6 +30,10 @@ pub(crate) enum AudioHostError {
     Motion(#[from] MotionError),
     #[error(transparent)]
     Clock(#[from] ClockError),
+    #[error("cannot start the acoustic dispatcher: {0}")]
+    Dispatcher(#[from] std::io::Error),
+    #[error(transparent)]
+    Worker(#[from] super::worker::WorkerError),
     #[error("storm audio requires 1..=64 emissions from its prepared B palette")]
     Mapping,
     #[error("storm listener orientation must be finite and nonzero")]
@@ -44,6 +48,8 @@ pub(crate) enum AudioHostError {
     Cursor { expected: u64, observed: u64 },
     #[error("storm event IDs are exhausted")]
     EventIds,
+    #[error("storm acoustic target generations are exhausted")]
+    Generations,
     #[error("admitted moving event has no retained description")]
     MissingDescription,
 }
@@ -110,6 +116,8 @@ pub(crate) enum Readiness {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StartOutcome {
     Started(StrikeSchedule),
+    /// The bounded initial path query is pending; retry the explicit start intent.
+    Preparing,
     Busy,
     Backpressure,
     RestartRequired,
@@ -121,6 +129,10 @@ pub(crate) struct PathStatus {
     pub known: usize,
     pub muted: usize,
     pub first_unavailable: Option<CmAcousticUnavailable>,
+    /// A newer admitted target awaits query completion or command publication.
+    pub pending: bool,
+    /// Latest admitted target; unknown geometry remains separate from worker wait.
+    pub generation: u64,
 }
 
 /// A nonallocating host observation; finished schedules remain available to video.
@@ -130,6 +142,8 @@ pub(crate) struct HostStatus {
     pub readiness: Readiness,
     pub schedule: Option<StrikeSchedule>,
     pub active: bool,
+    /// An explicit start is awaiting paths or the caller's publication retry.
+    pub preparing: bool,
     pub completion: Option<ThunderCompletion>,
     pub paths: PathStatus,
 }
@@ -152,4 +166,12 @@ pub(crate) struct AudioReport {
     pub voice_baseline_bytes: usize,
     pub voice_bytes: usize,
     pub reserved_events: usize,
+    pub acoustic_requested: u64,
+    pub acoustic_submitted: u64,
+    pub acoustic_completed: u64,
+    pub acoustic_coalesced: u64,
+    pub acoustic_stale_results: u64,
+    pub acoustic_poll_contention: u64,
+    /// Fixed host/request/result/cache payload slots; excludes shared tree storage.
+    pub acoustic_payload_bytes: usize,
 }

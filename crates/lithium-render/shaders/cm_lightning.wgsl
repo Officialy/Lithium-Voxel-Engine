@@ -23,6 +23,8 @@ struct LightningSegment {
 struct LightningEnergy { value_reserved: vec4<f32> }
 // Rust twin cm_lightning::gpu::LightningUniform, 32 bytes.
 struct LightningUniform { counts: vec4<u32>, tint_surface: vec4<f32> }
+// Rust twin cm_lightning::LightningEdgeBounds, 48 bytes.
+struct LightningEdgeBounds { minimum_cm: vec4<f32>, maximum_cm: vec4<f32>, range: vec4<u32> }
 
 @group(0) @binding(0) var<storage, read> rays: array<CmRayQ12>;
 @group(0) @binding(1) var<storage, read> hits: array<CmHit>;
@@ -33,6 +35,24 @@ struct LightningUniform { counts: vec4<u32>, tint_surface: vec4<f32> }
 @group(0) @binding(6) var material_color: texture_2d<f32>;
 @group(0) @binding(7) var material_status: texture_2d<u32>;
 @group(0) @binding(8) var output_color: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(9) var<storage, read> edge_bounds: array<LightningEdgeBounds>;
+
+fn plasma_visible(bound: LightningEdgeBounds, origin: vec3<f32>, delta: vec3<f32>, limit: f32) -> bool {
+    var enter = 0.0;
+    var exit = limit;
+    for (var axis = 0u; axis < 3u; axis += 1u) {
+        if delta[axis] == 0.0 {
+            if origin[axis] < bound.minimum_cm[axis] || origin[axis] > bound.maximum_cm[axis] { return false; }
+        } else {
+            let a = (bound.minimum_cm[axis] - origin[axis]) / delta[axis];
+            let b = (bound.maximum_cm[axis] - origin[axis]) / delta[axis];
+            enter = max(enter, min(a, b));
+            exit = min(exit, max(a, b));
+            if enter > exit { return false; }
+        }
+    }
+    return true;
+}
 
 fn closest(origin: vec3<f32>, delta: vec3<f32>, a: vec3<f32>, b: vec3<f32>, limit: f32) -> vec2<f32> {
     let v = b - a;
@@ -88,6 +108,7 @@ fn lightning_main(@builtin(global_invocation_id) invocation: vec3<u32>) {
     var light = 0.0;
     var physical_edge = 0xffffffffu;
     var core = 0.0;
+    var core_visible = true;
     for (var n = 0u; n < settings.counts.z; n += 1u) {
         let segment = segments[n];
         let power = energies[segment.edge_reserved.x].value_reserved.x;
@@ -96,14 +117,24 @@ fn lightning_main(@builtin(global_invocation_id) invocation: vec3<u32>) {
             light += core;
             core = 0.0;
             physical_edge = segment.edge_reserved.x;
+            core_visible = plasma_visible(edge_bounds[physical_edge], origin, delta, limit);
+            if !core_visible && (!single_face || settings.tint_surface.w == 0.0) {
+                // Whole contiguous edge rejection when no infinite-support
+                // surface term is requested. Canonical sum order is retained.
+                let range = edge_bounds[physical_edge].range;
+                n = range.x + range.y - 1u;
+                continue;
+            }
         }
         let a = segment.start_radius_cm.xyz;
         let b = segment.end_fraction_cm.xyz;
         let radius = segment.start_radius_cm.w;
-        let pair = closest(origin, delta, a, b, limit);
-        if pair.x < limit && pair.y <= 16.0 * radius * radius {
+        if core_visible {
+            let pair = closest(origin, delta, a, b, limit);
+            if pair.x < limit && pair.y <= 16.0 * radius * radius {
             // Adjacent visual segments share one physical edge's emission.
             core = max(core, power * exp(-2.0 * pair.y / (radius * radius)));
+            }
         }
         if single_face && settings.tint_surface.w > 0.0 {
             let to_light = (a + b) * 0.5 - surface;

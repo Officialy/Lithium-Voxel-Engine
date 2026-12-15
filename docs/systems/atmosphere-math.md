@@ -108,14 +108,19 @@ the update formula.
 
 ## 4. Sequential branching and topology
 
-`SequentialGrowth` samples six-neighbour candidates around the existing
-conductor. For polarity $s\in\{-1,+1\}$, spacing $h$, threshold $E_b$ and
+`SequentialGrowth` defaults to six-neighbour candidates around the existing
+conductor. Cubic26 additionally samples face/body diagonals. For polarity $s\in\{-1,+1\}$, spacing $h$, threshold $E_b$ and
 exponent $\eta>0$:
 
 $$
-D_i=\max\left(s\frac{V_{\rm channel}-\phi_i}{h}-E_b,0\right),
+D_i=\max\left(s\frac{V_{\rm channel}-\phi_i}{\ell_i}-E_b,0\right),
 \qquad w_i=(D_i/E_{\rm ref})^\eta.
 $$
+
+Here $\ell_i=h$ for axial neighbours and is $\sqrt{2}h$ or $\sqrt{3}h$ for
+diagonals. The six-neighbour path retains its original arithmetic order. The
+Poisson stencil remains six-point; richer growth directions do not make it
+rotationally invariant.
 
 Positive leaders follow decreasing potential; negative leaders follow
 increasing potential. Positive weights are evaluated in log space and
@@ -124,7 +129,8 @@ selection distribution. A SplitMix64 stream supplies a reproducible integer
 random sequence. Floating-point solves/logarithms can still vary across
 architectures; accepted topology is the replay authority.
 
-Only candidates with exactly one occupied axis neighbour are accepted. This
+Only candidates with exactly one occupied neighbour in the selected direction
+set are accepted. This
 prevents duplicate parent candidates and geometric conductor loops/mergers in
 the tree reference. It also adds a declared grid-dependent growth restriction.
 The initial neutral seed can grow either polarity in floating mode; subsequent
@@ -136,6 +142,10 @@ speed. Every selection requires a converged bounded field solve; zero driving
 weights stall. Fixed domain boundaries are excluded unless their cells were
 explicitly admitted as attachment targets. Attachment changes the owned
 channel to the target potential and clears the floating-charge constraint.
+Constrained growth classifies all driven candidates before the RNG draw; unknown,
+unbound or exhausted work refuses the whole selection. A physical surface endpoint
+can differ from the prescribed field cell. `Attached` requires the subsequent
+full-graph solve to converge; an unconverged contact is a retained receipt only.
 
 `ChannelGraph` is an append-only connected tree. Parents exist before children,
 edges have positive finite length and children cannot predate their parents.
@@ -672,3 +682,40 @@ Run `cargo test -p lithium-atmosphere --all-targets`, then repository gates in
 [the session handoff](../atmosphere-next-steps.md). The numerical tests do not
 establish GPU performance, audio callback deadlines, plasma fidelity or
 perceptual equivalence to recorded lightning/thunder.
+
+## R08 normalized GPU field and transport approximations
+
+The separate GPU field prototype normalizes by a finite voltage scale $S$ which
+bounds the magnitudes of stored potentials, source voltages $\rho h^2/\epsilon$
+and floating target voltage $Q/(\epsilon h)$. It executes the same weighted-Jacobi
+and one-group floating-conductor updates in f32 on values divided by $S$.
+Readback multiplies by $S$ and checks the original SI stencil, prescribed boundary
+error, equipotential condition and surface-flux charge in binary64. Every checked
+intermediate and aggregate must remain finite before a convergence flag is set.
+The reported input quantization is distinct from residual or solution error.
+CPU growth remains authoritative; a converged f32 residual alone does not prove
+identical stochastic candidate selection.
+
+The flash transport tier uses the density
+
+$$
+\rho_c(x)=\max(0,1-\lVert(x-c)/r\rVert^2)^2.
+$$
+
+Every canonical physical edge belongs to one fixed point-emitter bin. A bin's
+power is the sum of its per-edge frame exposures, and its location is derived
+from physical edge endpoints independently of visual subdivision. Exact Q12 rays
+supply voxel visibility at surface points and grid-cell centres. Incoming cloud
+extinction uses bounded midpoint samples. Camera integration samples the retained
+irradiance with centre-aligned trilinear weights, reads at most eight cells per
+step and ORs uncertainty only from positive-weight corners. Visibility between
+grid centres is therefore a declared spatial approximation.
+
+For step length $d$, local extinction $\sigma=\sigma_t\rho_c$, albedo $a$ and
+cached incoming light $E$, the implemented isotropic single-scattering term is
+proportional to $T a E(1-e^{-\sigma d})/(4\pi)$, with $T$ the accumulated camera
+transmittance. Authored gain/exposure units are not calibrated radiometry. This
+flash-only overlay does not attenuate the existing background/plasma image and
+does not model multiple scattering. Zero exposure bypasses transport and preserves
+baseline bytes. The [transport contract](../cm-storm-transport.md) records the
+exact wire layouts, budgets, cache invalidation and oracle tolerance.

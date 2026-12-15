@@ -23,7 +23,7 @@ fn bank() -> Arc<PreparedThunderBank> {
     }))
 }
 
-fn host() -> AudioHost {
+pub(super) fn host() -> AudioHost {
     host_with_onset(100_000)
 }
 
@@ -77,7 +77,7 @@ fn host_with_onset(onset_time_us: u64) -> AudioHost {
     .unwrap()
 }
 
-fn world() -> TreeWorld {
+pub(super) fn world() -> TreeWorld {
     let mut world = TreeWorld::new(
         RegistryKey([0x71; 32]),
         TreeLimits {
@@ -94,15 +94,21 @@ fn world() -> TreeWorld {
     world
 }
 
-fn listener() -> ListenerSample {
+pub(super) fn listener() -> ListenerSample {
     ListenerSample::from_q12([0; 3], [25 * 4096, 100 * 4096, 100 * 4096], [1.0, 0.0, 0.0]).unwrap()
 }
 
-fn poll_without_alloc(
+fn settled_service_without_alloc(
     host: &mut AudioHost,
     listener: ListenerSample,
     query: &CmAcousticQuery<'_>,
 ) -> HostStatus {
+    #[cfg(debug_assertions)]
+    assert_no_alloc::assert_no_alloc(|| host.poll(listener, query).unwrap());
+    #[cfg(not(debug_assertions))]
+    host.poll(listener, query).unwrap();
+    // Waiting and optional caller-side traversal are explicit in deterministic tests.
+    host.poll_offline(listener, query).unwrap();
     #[cfg(debug_assertions)]
     {
         assert_no_alloc::assert_no_alloc(|| host.poll(listener, query).unwrap())
@@ -120,12 +126,15 @@ fn manual_cursor_matches_partial_blocks_and_replay_waits_for_retirement() {
     let table = CmAcousticTable::new(snapshot.registry());
     let query = CmAcousticQuery::new(1, &snapshot, &table).unwrap();
     let mut host = host();
-    let StartOutcome::Started(first) = host.start(listener(), &query).unwrap() else {
+    let StartOutcome::Started(first) = host.start_offline(listener(), &query).unwrap() else {
         panic!("first strike must be admitted");
     };
     assert_eq!(first.start_device_frame, 24_000);
     assert_eq!(first.start_simulation_us, 500_000);
-    assert_eq!(host.start(listener(), &query).unwrap(), StartOutcome::Busy);
+    assert_eq!(
+        host.start_offline(listener(), &query).unwrap(),
+        StartOutcome::Busy
+    );
     assert!(host.is_busy());
     assert!(matches!(
         host.render_manual(&mut [0.0; 3]),
@@ -147,7 +156,7 @@ fn manual_cursor_matches_partial_blocks_and_replay_waits_for_retirement() {
         host.render_manual(&mut block).unwrap();
         rendered += 800;
         nonzero |= block.iter().any(|sample| *sample != 0.0);
-        let status = host.poll(listener(), &query).unwrap();
+        let status = host.poll_offline(listener(), &query).unwrap();
         assert_eq!(status.clock.next_device_frame, rendered);
         if !status.active {
             break;
@@ -168,7 +177,7 @@ fn manual_cursor_matches_partial_blocks_and_replay_waits_for_retirement() {
     assert_eq!(host.report().tree_probes, initial_probes);
     assert_eq!(host.report().path_updates, 1);
     assert_eq!(host.report().manual_frames, rendered);
-    let StartOutcome::Started(second) = host.start(listener(), &query).unwrap() else {
+    let StartOutcome::Started(second) = host.start_offline(listener(), &query).unwrap() else {
         panic!("retired strike must allow replay");
     };
     assert_eq!(second.id, first.id + 1);
@@ -185,22 +194,22 @@ fn unchanged_pose_sleeps_orientation_reuses_geometry_and_revisions_wake_queries(
     let mut table = CmAcousticTable::new(snapshot.registry());
     let query = CmAcousticQuery::new(1, &snapshot, &table).unwrap();
     let mut host = host();
-    host.start(listener(), &query).unwrap();
+    host.start_offline(listener(), &query).unwrap();
     let before = host.report();
     let turn = ListenerSample {
         right: [0.0, 0.0, 1.0],
         ..listener()
     };
-    poll_without_alloc(&mut host, turn, &query);
+    settled_service_without_alloc(&mut host, turn, &query);
     assert_eq!(host.report().path_updates, before.path_updates);
     host.render_manual(&mut [0.0; 4800]).unwrap();
-    poll_without_alloc(&mut host, turn, &query);
+    settled_service_without_alloc(&mut host, turn, &query);
     let turned = host.report();
     assert_eq!(turned.path_updates, before.path_updates + 1);
     assert_eq!(turned.tree_probes, before.tree_probes);
     assert_eq!(turned.cache_hits, before.cache_hits + 1);
     for _ in 0..8 {
-        host.poll(turn, &query).unwrap();
+        host.poll_offline(turn, &query).unwrap();
     }
     assert_eq!(host.report().path_updates, turned.path_updates);
 
@@ -210,7 +219,7 @@ fn unchanged_pose_sleeps_orientation_reuses_geometry_and_revisions_wake_queries(
     let solid = world.snapshot();
     let query = CmAcousticQuery::new(1, &solid, &table).unwrap();
     host.render_manual(&mut [0.0; 4800]).unwrap();
-    let unavailable = host.poll(turn, &query).unwrap();
+    let unavailable = host.poll_offline(turn, &query).unwrap();
     assert_eq!(unavailable.paths.muted, 1);
     assert_eq!(
         unavailable.paths.first_unavailable,
@@ -221,13 +230,15 @@ fn unchanged_pose_sleeps_orientation_reuses_geometry_and_revisions_wake_queries(
     table.set_material(4, [0.1, 0.02, 0.001]).unwrap();
     let query = CmAcousticQuery::new(1, &solid, &table).unwrap();
     host.render_manual(&mut [0.0; 4800]).unwrap();
-    let known = poll_without_alloc(&mut host, turn, &query);
+    let known = settled_service_without_alloc(&mut host, turn, &query);
     assert_eq!(
         known.paths,
         PathStatus {
             known: 1,
             muted: 0,
-            first_unavailable: None
+            first_unavailable: None,
+            generation: known.paths.generation,
+            pending: false,
         }
     );
     assert!(host.transfers[0].pressure_gain > 0.0 && host.transfers[0].pressure_gain < 1.0);
@@ -248,7 +259,7 @@ fn missing_geometry_is_explicit_and_initial_unknown_sources_are_silent() {
         [1.0, 0.0, 0.0],
     )
     .unwrap();
-    host.start(outside, &query).unwrap();
+    host.start_offline(outside, &query).unwrap();
     assert_eq!(host.status().paths.known, 0);
     assert_eq!(host.status().paths.muted, 1);
     assert!(matches!(
@@ -259,7 +270,7 @@ fn missing_geometry_is_explicit_and_initial_unknown_sources_are_silent() {
     for _ in 0..600 {
         host.render_manual(&mut block).unwrap();
         assert!(block.iter().all(|sample| *sample == 0.0));
-        if !host.poll(outside, &query).unwrap().active {
+        if !host.poll_offline(outside, &query).unwrap().active {
             break;
         }
     }
@@ -289,8 +300,8 @@ fn initially_unknown_components_restore_their_current_source_cursor_then_mute() 
     let known = CmAcousticQuery::new(2, &snapshot, &known_table).unwrap();
     let mut resumed = host_with_onset(10);
     let mut reference = host_with_onset(10);
-    resumed.start(listener(), &unknown).unwrap();
-    reference.start(listener(), &known).unwrap();
+    resumed.start_offline(listener(), &unknown).unwrap();
+    reference.start_offline(listener(), &known).unwrap();
     assert_eq!(
         resumed
             .control
@@ -312,7 +323,7 @@ fn initially_unknown_components_restore_their_current_source_cursor_then_mute() 
     assert!(reference_audible);
     table.set_material(4, [1.0; 3]).unwrap();
     let restored = CmAcousticQuery::new(1, &snapshot, &table).unwrap();
-    let status = poll_without_alloc(&mut resumed, listener(), &restored);
+    let status = settled_service_without_alloc(&mut resumed, listener(), &restored);
     assert_eq!(status.paths.known, 1);
     assert_eq!(status.paths.muted, 0);
     for _ in 0..4 {
@@ -328,7 +339,7 @@ fn initially_unknown_components_restore_their_current_source_cursor_then_mute() 
 
     let unbound_table = CmAcousticTable::new(snapshot.registry());
     let unbound = CmAcousticQuery::new(3, &snapshot, &unbound_table).unwrap();
-    let status = poll_without_alloc(&mut resumed, listener(), &unbound);
+    let status = settled_service_without_alloc(&mut resumed, listener(), &unbound);
     assert_eq!(status.paths.muted, 1);
     for _ in 0..4 {
         resumed.render_manual(&mut actual).unwrap();
@@ -346,7 +357,8 @@ fn supported_and_unsupported_rate_changes_pause_both_media_without_replay() {
     let query = CmAcousticQuery::new(1, &snapshot, &table).unwrap();
     for rate in [44_100, 32_000] {
         let mut host = host();
-        let StartOutcome::Started(schedule) = host.start(listener(), &query).unwrap() else {
+        let StartOutcome::Started(schedule) = host.start_offline(listener(), &query).unwrap()
+        else {
             panic!("initial rate is supported");
         };
         host.render_manual(&mut [0.0; 512]).unwrap();
@@ -357,7 +369,7 @@ fn supported_and_unsupported_rate_changes_pause_both_media_without_replay() {
         let mut block = [0.0; 512];
         host.render_manual(&mut block).unwrap();
         assert!(block.iter().all(|sample| *sample == 0.0));
-        let status = host.poll(listener(), &query).unwrap();
+        let status = host.poll_offline(listener(), &query).unwrap();
         assert_eq!(status.readiness, Readiness::RestartRequired);
         assert_eq!(
             status.clock.sample_rate_hz,
@@ -371,7 +383,7 @@ fn supported_and_unsupported_rate_changes_pause_both_media_without_replay() {
         );
         assert!(!status.active);
         assert_eq!(
-            host.start(listener(), &query).unwrap(),
+            host.start_offline(listener(), &query).unwrap(),
             StartOutcome::RestartRequired
         );
         assert_eq!(host.budget().reserved_events, 0);

@@ -48,6 +48,22 @@ pub struct MappingPulse {
     pub initial_current_share: f64,
 }
 
+impl MappingPulse {
+    /// Validate this pulse against the same graph/timing rules used by mapping.
+    ///
+    /// This checks one pulse; collection owners also reject duplicate pulse IDs.
+    /// It performs no integration, synthesis or allocation.
+    pub fn validate_for_graph(&self, graph: &ChannelGraph) -> Result<(), MappingError> {
+        let latest_birth = graph
+            .nodes()
+            .iter()
+            .map(|node| node.birth_time_us)
+            .max()
+            .unwrap_or(0);
+        build::validate_pulse(graph, *self, latest_birth)
+    }
+}
+
 /// Fixed cached textures available to the mapper; order is part of its identity.
 #[derive(Clone, Copy, Debug)]
 pub struct SourcePalette<'a> {

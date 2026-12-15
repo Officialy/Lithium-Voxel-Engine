@@ -5,11 +5,17 @@
 //! centimetre fixture rescales the geometry and charge together to preserve the
 //! voltage problem; it is an inspection scene, not a life-size storm model.
 
-use super::field::{FieldConfig, FieldError, FieldGrid, SolveConfig, SolveReport};
+use super::field::{Cell, FieldConfig, FieldError, FieldGrid, SolveConfig, SolveReport};
 use super::graph::{ChannelGraph, NodeId};
-use super::growth::{ConductorMode, GrowthConfig, GrowthError, GrowthStop, SequentialGrowth};
+use super::growth::{
+    AllClear, CandidateConstraint, CandidateNeighborhood, ConductorMode, ConstraintFailure,
+    GrowthConfig, GrowthError, GrowthStop, SequentialGrowth,
+};
 use super::pulse::{HeidlerConfig, HeidlerPulse, MtleConfig, PulseError};
 use super::thunder::mapping::MappingPulse;
+
+mod grounded;
+pub use grounded::{GroundedConfig, GroundedDischarge};
 
 #[cfg(test)]
 mod tests;
@@ -66,7 +72,7 @@ impl DipoleConfig {
 #[derive(Debug, thiserror::Error)]
 pub enum LaboratoryError {
     /// A caller-supplied work or physical limit is invalid.
-    #[error("invalid dipole laboratory configuration: {0}")]
+    #[error("invalid discharge laboratory configuration: {0}")]
     InvalidConfig(&'static str),
     /// Field validation or allocation failed.
     #[error(transparent)]
@@ -75,12 +81,25 @@ pub enum LaboratoryError {
     #[error(transparent)]
     Growth(#[from] GrowthError),
     /// The final accepted graph did not reach the specified residual tolerance.
-    #[error("dipole field did not converge after {iterations} sweeps (residual {residual_v} V)")]
+    #[error("discharge field did not converge after {iterations} sweeps (residual {residual_v} V)")]
     Unconverged {
         /// Number of completed relaxation sweeps in the refused solve.
         iterations: usize,
         /// Maximum normalized equation residual, in volts.
         residual_v: f64,
+    },
+    /// A grounded fixture exhausted or refused its work before a converged contact.
+    #[error("grounded discharge did not attach: {0:?}")]
+    NotAttached(GrowthStop),
+    /// A physical frontier could not be classified under the admitted host state.
+    #[error("discharge geometry was refused at {cell:?} from {parent:?}: {reason}")]
+    ConstraintRefused {
+        /// Explicit missing-data, budget, binding or contact-contract reason.
+        reason: ConstraintFailure,
+        /// Existing graph parent of the refused candidate.
+        parent: NodeId,
+        /// Candidate field cell associated with the refusal.
+        cell: Cell,
     },
 }
 
@@ -99,6 +118,19 @@ impl DipoleDischarge {
     /// Every step and the final enlarged conductor must converge. This routine
     /// deliberately performs no clock, output-device, world or file operations.
     pub fn generate(config: DipoleConfig) -> Result<Self, LaboratoryError> {
+        Self::generate_constrained(config, CandidateNeighborhood::Axial6, &mut AllClear)
+    }
+
+    /// Grow the same authored dipole with explicit directional and host admission.
+    ///
+    /// Known physical stalls and graph/domain budgets can publish a converged
+    /// graph. Unknown geometry, exhausted host queries and invalid bindings refuse
+    /// the complete factory result; no truncated unknown path is published.
+    pub fn generate_constrained(
+        config: DipoleConfig,
+        neighborhood: CandidateNeighborhood,
+        constraint: &mut impl CandidateConstraint,
+    ) -> Result<Self, LaboratoryError> {
         if config.max_nodes == 0 || config.max_nodes > DIPOLE_MAX_NODES {
             return Err(LaboratoryError::InvalidConfig(
                 "node budget must be in 1..=192",
@@ -128,7 +160,7 @@ impl DipoleDischarge {
                 }
             }
         }
-        let mut growth = SequentialGrowth::new(
+        let mut growth = SequentialGrowth::new_with_neighborhood(
             field,
             GrowthConfig {
                 seed_cell: [9; 3],
@@ -147,8 +179,9 @@ impl DipoleDischarge {
                 conductor: ConductorMode::FloatingBidirectional { charge_c: 0.0 },
                 attachment_cells: Vec::new(),
             },
+            neighborhood,
         )?;
-        let stop = growth.run()?;
+        let stop = growth.run_constrained(constraint)?;
         if let GrowthStop::FieldNotConverged {
             iterations,
             residual_v,
@@ -157,6 +190,18 @@ impl DipoleDischarge {
             return Err(LaboratoryError::Unconverged {
                 iterations,
                 residual_v,
+            });
+        }
+        if let GrowthStop::ConstraintRefused {
+            reason,
+            parent,
+            cell,
+        } = stop
+        {
+            return Err(LaboratoryError::ConstraintRefused {
+                reason,
+                parent,
+                cell,
             });
         }
         let final_field = growth.solve_current_field()?;

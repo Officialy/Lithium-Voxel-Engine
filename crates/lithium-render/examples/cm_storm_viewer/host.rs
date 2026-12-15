@@ -41,13 +41,14 @@ impl StormHost {
         view: View,
         key: SceneKey,
     ) -> Result<Self> {
-        let frame = VisualFrame::new(
+        let frame = VisualFrame::new_with_transport(
             device,
             format,
             Arc::clone(&event.visual),
             scenes.snapshot(key).clone(),
             scenes.colors(),
             view,
+            event.transport,
         )?;
         let energy = vec![LightningEnergy::zeroed(); event.visual.edge_count()];
         Ok(Self {
@@ -83,11 +84,28 @@ impl StormHost {
         Ok(self.audio.start(listener, &query)?)
     }
 
-    /// Control-side retirement and changed-listener material work; no GPU submission.
+    /// Explicit deterministic capture: finish initial paths before publication.
+    pub fn trigger_offline(&mut self) -> Result<StartOutcome> {
+        if !self.frame.ready() {
+            return Err("first storm image must be accepted before a strike can start".into());
+        }
+        let listener = scene::listener(self.frame.current())?;
+        let query = self.scenes.query(self.key, self.frame.snapshot())?;
+        Ok(self.audio.start_offline(listener, &query)?)
+    }
+
+    /// Nonblocking control-side retirement and request admission; no tree traversal.
     pub fn poll(&mut self) -> Result<HostStatus> {
         let listener = scene::listener(self.frame.current())?;
         let query = self.scenes.query(self.key, self.frame.snapshot())?;
         Ok(self.audio.poll(listener, &query)?)
+    }
+
+    /// Explicit manual capture boundary; complete queries before advancing PCM.
+    pub fn drain_acoustics_offline(&mut self) -> Result<HostStatus> {
+        let listener = scene::listener(self.frame.current())?;
+        let query = self.scenes.query(self.key, self.frame.snapshot())?;
+        Ok(self.audio.poll_offline(listener, &query)?)
     }
 
     /// Hidden windows consume no image resources and explicitly suppress stale flashes.

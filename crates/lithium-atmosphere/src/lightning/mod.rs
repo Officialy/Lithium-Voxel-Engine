@@ -8,5 +8,7 @@ pub mod graph;
 pub mod growth;
 pub mod laboratory;
 pub mod pulse;
+pub mod record;
 pub mod refinement;
+pub mod schedule;
 pub mod thunder;

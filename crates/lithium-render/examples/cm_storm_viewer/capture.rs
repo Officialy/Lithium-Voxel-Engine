@@ -10,6 +10,9 @@ use crate::{
     state::View,
 };
 use glam::{IVec3, UVec2};
+use lithium_atmosphere::lightning::schedule::{
+    ScheduleConfig, ScheduleSnapshot, ScheduledEvent, StormSchedule,
+};
 use lithium_render::{
     cm_gpu::{CmHit, CmSurfacePoint, surface_point},
     readback::{read_texture_rgba8, read_texture_u32, write_png},
@@ -31,11 +34,12 @@ const SIZE: UVec2 = UVec2::new(320, 240);
 pub(super) fn run(
     directory: &Path,
     software: bool,
+    adapter_name: Option<&str>,
     event: Arc<StormEvent>,
     scenes: Arc<Scenes>,
 ) -> Result<()> {
     fs::create_dir_all(directory)?;
-    let (device, queue) = device(software)?;
+    let (device, queue, adapter_info) = device(software, adapter_name)?;
     let audio = AudioHost::manual(Arc::clone(&event.sound), RATE)?;
     let initial = scene::initial(SIZE)?;
     let mut host = StormHost::new(
@@ -71,7 +75,29 @@ pub(super) fn run(
     )? {
         return Err(error);
     }
-    let mut starts = vec![start(&mut host)?];
+    let mut weather = StormSchedule::new(ScheduleConfig {
+        lineage: event.persistent_key.lineage,
+        seed: event.source_seed,
+        first_time_us: 0,
+        interval_us: 7_000_000,
+        jitter_us: 0,
+        max_due_per_poll: 1,
+    })?;
+    let first = *weather
+        .poll(0)?
+        .events
+        .first()
+        .ok_or("missing initial weather event")?;
+    let mut starts = vec![start(&mut host, first)?];
+    fs::write(
+        directory.join("accepted-event.storm"),
+        &event.accepted_record,
+    )?;
+    fs::write(
+        directory.join("schedule-initial.storm-schedule"),
+        weather.snapshot().to_bytes(),
+    )?;
+    let mut schedule_restored = false;
     let mut audio_samples = vec![0.0f32; FRAMES as usize * BLOCK * 2];
     let mut video = BufWriter::new(File::create(directory.join("frames.rgba"))?);
     let mut timeline = BufWriter::new(File::create(directory.join("timeline.csv"))?);
@@ -80,12 +106,28 @@ pub(super) fn run(
         "frame,audio_begin,audio_end,strike_id,start_device_frame,exposure_start_us,exposure_end_us,exposure_kind,energy_sum,work,wall,missing,camera_x_q12,camera_y_q12,camera_z_q12,target_known_paths,target_muted_paths,active,completions,rgba_fnv1a64,exposure_begin_frame,exposure_end_frame"
     )?;
     let mut checkpoints = Vec::new();
+    let pulse_frames = event
+        .pulse_onsets_us
+        .map(|us| ((500_000 + us) * u64::from(FPS) / 1_000_000) as u32);
+    let version = if event.mode != "r07" { "R08" } else { "R07" };
     let mut cpu_pairs = 0usize;
     let mut render_ms = 0.0;
     let mut readback_ms = 0.0;
     for frame_index in 0..FRAMES {
-        if frame_index == 420 {
-            starts.push(start(&mut host)?);
+        let simulation_us = u64::from(frame_index) * 1_000_000 / u64::from(FPS);
+        let due = weather.poll(simulation_us)?;
+        if due.backlog {
+            return Err("capture weather fixture exceeded its admitted batch".into());
+        }
+        for &event in due.events {
+            starts.push(start(&mut host, event)?);
+        }
+        if frame_index == 419 {
+            let bytes = weather.snapshot().to_bytes();
+            fs::write(directory.join("schedule-resume.storm-schedule"), bytes)?;
+            let saved = fs::read(directory.join("schedule-resume.storm-schedule"))?;
+            weather = StormSchedule::restore(ScheduleSnapshot::from_bytes(&saved)?)?;
+            schedule_restored = true;
         }
         let begin = host.audio.clock().next_device_frame;
         let range = frame_index as usize * BLOCK * 2..(frame_index as usize + 1) * BLOCK * 2;
@@ -99,6 +141,8 @@ pub(super) fn run(
             }
         };
         render_ms += now.elapsed().as_secs_f64() * 1000.0;
+        // Explicit offline barrier only: live frame service never waits for acoustics.
+        host.drain_acoustics_offline()?;
         let now = Instant::now();
         let rgba = read_texture_rgba8(&device, &queue, &target)?;
         readback_ms += now.elapsed().as_secs_f64() * 1000.0;
@@ -138,7 +182,10 @@ pub(super) fn run(
             exposure.start_device_frame,
             exposure.end_device_frame
         )?;
-        if [0, 36, 39, 100, 150, 180, 210, 300, 456, 459, 839].contains(&frame_index) {
+        if [0, 36, 39, 100, 150, 180, 210, 300, 456, 459, 839].contains(&frame_index)
+            || pulse_frames.contains(&frame_index)
+            || pulse_frames.map(|f| f + 420).contains(&frame_index)
+        {
             let name = format!("frame_{frame_index:04}.png");
             write_png(&directory.join(&name), SIZE, &rgba)?;
             let raw = read_texture_rgba8(&device, &queue, host.frame.color_texture())?;
@@ -161,7 +208,19 @@ pub(super) fn run(
                         == lithium_render::cm_gpu::CmStatus::Pending as u32
                 })
                 .count();
-            checkpoints.push(serde_json::json!({"frame": frame_index, "file": name, "changed_pixels": changed, "pending_pixels": pending,
+            let transport_status = if let Some(buffer) = host.frame.transport_status_buffer() {
+                let words: Vec<u32> = crate::cm_capture::records(
+                    &device,
+                    &queue,
+                    buffer,
+                    (SIZE.x * SIZE.y) as usize,
+                )?;
+                serde_json::json!({"nonzero_pixels": words.iter().filter(|&&v| v != 0).count(),
+                    "combined_bits": words.iter().fold(0u32, |v, word| v | word)})
+            } else {
+                serde_json::Value::Null
+            };
+            checkpoints.push(serde_json::json!({"transport_status": transport_status, "frame": frame_index, "file": name, "changed_pixels": changed, "pending_pixels": pending,
                 "device_end_frame": status.clock.next_device_frame, "exposure_kind": exposure.kind.as_str(), "energy": energy, "composite_equals_presented": true}));
         }
         if [0, 36, 100, 150, 180, 210].contains(&frame_index) {
@@ -198,7 +257,7 @@ pub(super) fn run(
     }
     let gain = 0.82 / peak;
     write_audio(
-        &directory.join("Lithium_Storm_Viewer_R07.wav"),
+        &directory.join(format!("Lithium_Storm_Viewer_{version}.wav")),
         &audio_samples,
         gain,
     )?;
@@ -214,22 +273,37 @@ pub(super) fn run(
         "motion_updates": audio.motion_updates, "backpressure_retries": audio.backpressure_retries, "manual_frames": audio.manual_frames,
         "cache_hits": audio.cache_hits, "cache_misses": audio.cache_misses, "cache_bytes": audio.cache_bytes,
         "voice_baseline_bytes": audio.voice_baseline_bytes, "voice_bytes": audio.voice_bytes, "reserved_events": host.audio.budget().reserved_events,
+        "worker_requested": audio.acoustic_requested, "worker_submitted": audio.acoustic_submitted,
+        "worker_completed": audio.acoustic_completed, "worker_coalesced": audio.acoustic_coalesced,
+        "worker_stale_results": audio.acoustic_stale_results, "worker_poll_contention": audio.acoustic_poll_contention,
+        "worker_payload_bytes": audio.acoustic_payload_bytes,
         "last_completion": host.audio.status().completion.map(|completion| format!("{:?}", completion.reason))});
     let event_report = serde_json::json!({"pulse_onsets_us": event.pulse_onsets_us,
         "physical_edges": event.visual.edge_count(), "branch_points": event.branch_points,
         "visual_segments": event.visual.segments().len(), "growth_ms": event.growth_ms,
         "exposure_bank_bytes": event.exposure.allocated_bytes(), "exposure_bin_us": crate::exposure::BIN_US,
-        "skipped_device_frames": host.skipped_frames(), "starts": starts});
+        "skipped_device_frames": host.skipped_frames(), "starts": starts, "attachment": event.attachment, "pulse_frames": pulse_frames, "mode": event.mode,
+        "physical_validation": event.physical_validation,
+        "accepted_record_bytes": event.accepted_record.len(), "runtime_used_decoded_record": true,
+        "record_file": "accepted-event.storm", "schedule_restored_before_replay": schedule_restored});
     let visual_report = serde_json::json!({"checked_cpu_gpu_ray_point_pairs": cpu_pairs,
         "render_submission_ms": render_ms, "explicit_readback_ms": readback_ms,
         "replacements": work.replacements, "traces": work.traces, "exposures": work.exposures,
         "presents": work.presents, "submissions": work.submissions, "rejections": work.rejections});
+    let transport = host.frame.transport_admission().map(|a| serde_json::json!({
+        "model": "bounded-isotropic-single-scattering-canonical-edge-bins",
+        "emitters": a.emitters, "cloud_cells": a.cloud_cells, "secondary_rays": a.secondary_rays,
+        "reserved_trace_probes": a.trace_probes, "retained_gpu_bytes": a.gpu_bytes, "march_steps": a.march_steps,
+        "voxel_occluded_surface_flash": true, "pulse_only_visibility_reuse": true,
+    }));
     let report = serde_json::json!({
-        "model": "lithium-storm-viewer-r07", "size": [SIZE.x, SIZE.y], "fps": FPS, "video_frames": FRAMES,
+        "model": format!("lithium-storm-viewer-{}", version.to_lowercase()), "transport": transport, "size": [SIZE.x, SIZE.y], "fps": FPS, "video_frames": FRAMES,
         "sample_rate_hz": RATE, "audio_frames": audio_samples.len()/2, "pcm_bits": 24, "export_gain": gain, "raw_peak": peak,
         "first_raw_nonzero_frame": first_nonzero, "shared_runtime_owner": true, "real_kira_mixer": true,
         "hardware_audio_device": false, "software_adapter_required": software, "measured_DAC_latency": false,
         "agent_listening_assessment_performed": false,
+        "adapter": {"name": adapter_info.name, "device_type": format!("{:?}",adapter_info.device_type),
+            "backend": format!("{:?}",adapter_info.backend), "driver":adapter_info.driver, "driver_info":adapter_info.driver_info},
         "source_revision": "thunder-synth-55f6059-bounded-v1-pcm16", "event": event_report,
         "work": visual_report, "audio": audio_report,
         "checkpoints": checkpoints,
@@ -248,10 +322,12 @@ pub(super) fn run(
     Ok(())
 }
 
-fn start(host: &mut StormHost) -> Result<serde_json::Value> {
-    match host.trigger()? {
+fn start(host: &mut StormHost, event: ScheduledEvent) -> Result<serde_json::Value> {
+    match host.trigger_offline()? {
         StartOutcome::Started(schedule) => Ok(
             serde_json::json!({"id": schedule.id, "simulation_us": schedule.start_simulation_us,
+            "lineage": event.key.lineage, "serial": event.key.serial, "intent_time_us": event.time_us,
+            "scheduled_preparation_seed": event.source_seed, "accepted_template_replayed": true,
             "device_frame": schedule.start_device_frame, "sample_rate_hz": schedule.sample_rate_hz, "rate_revision": schedule.rate_revision}),
         ),
         outcome => Err(format!("scripted strike refused: {outcome:?}").into()),
@@ -326,20 +402,44 @@ fn hash(bytes: &[u8]) -> u64 {
     })
 }
 
-fn device(software: bool) -> Result<(wgpu::Device, wgpu::Queue)> {
-    if software {
-        return crate::cm_software::software_device(wgpu::Features::SHADER_INT64);
+fn device(
+    software: bool,
+    exact_name: Option<&str>,
+) -> Result<(wgpu::Device, wgpu::Queue, wgpu::AdapterInfo)> {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    if software || exact_name.is_some() {
+        descriptor.backends = wgpu::Backends::VULKAN;
     }
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter =
-        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?;
-    eprintln!("Capture adapter: {:?}", adapter.get_info());
-    Ok(pollster::block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
-            label: Some("storm capture"),
-            required_features: adapter.features() & wgpu::Features::SHADER_INT64,
-            ..Default::default()
-        },
-    ))?)
+    let instance = wgpu::Instance::new(descriptor);
+    let adapter = if software || exact_name.is_some() {
+        let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+        let mut matches = adapters.into_iter().filter(|adapter| {
+            let info = adapter.get_info();
+            info.backend == wgpu::Backend::Vulkan
+                && if software {
+                    info.device_type == wgpu::DeviceType::Cpu
+                } else {
+                    info.device_type == wgpu::DeviceType::DiscreteGpu
+                        && Some(info.name.as_str()) == exact_name
+                }
+        });
+        let adapter = matches
+            .next()
+            .ok_or("requested capture adapter was not found")?;
+        if matches.next().is_some() {
+            return Err("capture adapter selection is ambiguous".into());
+        }
+        adapter
+    } else {
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))?
+    };
+    let info = adapter.get_info();
+    eprintln!("Capture adapter: {info:?}");
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("storm capture"),
+        required_features: adapter.features() & wgpu::Features::SHADER_INT64,
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    }))?;
+    Ok((device, queue, info))
 }

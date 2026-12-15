@@ -54,6 +54,11 @@ random-material queries, including the default storage binding limit.
 
 ## Experimental atmosphere and lightning
 
+The [R08 storm integration](atmosphere/storm-integration-r08.md) adds voxel-grounded
+Cubic26 growth, asynchronous material acoustics, bounded cloud/occluded surface
+light, a GPU field prototype, hardware acceptance tools and saved event/schedule
+replay. Numerical and hardware limits are explicit in that contract.
+
 The [R07 synchronized storm viewer](atmosphere/storm-viewer-r07.md) combines
 one physical event, accepted centimetre camera/snapshot, rendered audio clock
 and direct GPU presentation, with a sequential capture through the same owner.

@@ -3,22 +3,26 @@
 //! Physical graph coordinates and pulse times remain the atmosphere authority.
 //! This consumer prepares stable visual polylines, integrates finite frame
 //! exposure off the render path, and records a separate compute composite.
-//! It does not change centimetre traversal, cloud transport or world state.
+//! The optional [`storm`] tier adds bounded flash-driven cloud scattering and
+//! exact voxel visibility without changing traversal authority or world state.
 
+mod acceleration;
 mod gpu;
 mod prepared;
 mod reference;
+pub mod storm;
 
 #[cfg(test)]
 mod gpu_tests;
 #[cfg(test)]
 mod tests;
 
+pub use acceleration::{LightningEdgeBounds, LightningVisitCounts};
 pub use gpu::CmLightningPass;
 pub use prepared::{
     LightningEnergy, LightningLimits, LightningSegment, LightningStyle, PreparedLightning,
 };
-pub use reference::lightning_pixel;
+pub use reference::{lightning_pixel, lightning_pixel_accelerated};
 
 /// A rejected preparation, image association or GPU admission.
 #[derive(Debug, thiserror::Error)]

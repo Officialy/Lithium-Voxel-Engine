@@ -6,16 +6,10 @@ use lithium_atmosphere::lightning::thunder::{
     mapping::MappedThunder,
     motion::{MotionUpdate, PathTransfer},
     playback::DeviceClockEpoch,
-    prepared::{
-        BankLimits, EventLimits, ListenerPose, PreparedThunderBank, PropagationConfig, SourceKey,
-        SourceKind,
-    },
+    prepared::{BankLimits, PreparedThunderBank, PropagationConfig, SourceKey, SourceKind},
 };
 use lithium_audio::{
-    cm_acoustics::{
-        CmAcousticBudget, CmAcousticCache, CmAcousticCacheLimits, CmAcousticIdentity,
-        CmAcousticPoint, CmAcousticQuery,
-    },
+    cm_acoustics::{CmAcousticPoint, CmAcousticQuery},
     mixer::{AudioBackend, CaptureBackend, KiraBackend, Volumes},
     thunder::{
         self, ThunderBudget, ThunderCompletion, ThunderControl, ThunderError, ThunderStatus,
@@ -52,12 +46,17 @@ pub(super) const ROLLS: [SourceKey; 2] = [
 
 type Result<T> = std::result::Result<T, AudioHostError>;
 
+#[path = "audio/schedule.rs"]
+mod schedule;
 #[path = "audio/types.rs"]
 mod types;
+#[path = "audio/worker.rs"]
+mod worker;
 pub(super) use types::{
     AudioHostError, AudioReport, HostStatus, ListenerSample, PathStatus, Readiness, StartOutcome,
     StrikeSchedule,
 };
+use worker::{AcousticWorker, Target, Targets};
 
 enum Backend {
     Live(Box<KiraBackend>),
@@ -76,8 +75,7 @@ impl Backend {
 #[derive(Clone, Copy)]
 struct PendingMotion {
     update: MotionUpdate,
-    listener: ListenerSample,
-    identity: CmAcousticIdentity,
+    target: Target,
     paths: PathStatus,
 }
 
@@ -87,19 +85,21 @@ pub(super) struct AudioHost {
     backend: Backend,
     control: ThunderControl,
     mapping: Arc<MappedThunder>,
-    source_points: [Option<CmAcousticPoint>; MAX_COMPONENTS],
-    cache: CmAcousticCache,
+    worker: AcousticWorker,
     transfers: [PathTransfer; MAX_COMPONENTS],
     schedule: Option<StrikeSchedule>,
     active: bool,
+    preparing: bool,
+    ready_start: Option<Targets>,
     completion: Option<ThunderCompletion>,
     paused: bool,
     initial_rate: u32,
     initial_revision: u32,
     next_id: u64,
     next_update_frame: u64,
-    last_listener: Option<ListenerSample>,
-    last_identity: Option<CmAcousticIdentity>,
+    desired: Option<Target>,
+    generation: u64,
+    pose_generation: u64,
     pending: Option<PendingMotion>,
     paths: PathStatus,
     counters: AudioReport,
@@ -144,6 +144,9 @@ impl AudioHost {
                 emission.position_m,
             )?);
         }
+        // Admit the fallible dispatcher before installing the callback, so a
+        // thread-creation failure cannot drop control ahead of a live voice.
+        let worker = AcousticWorker::new(source_points, mapping.emissions().len())?;
         let rate = bank.sample_rate_hz();
         let epoch = DeviceClockEpoch::new(0, 0, rate).map_err(|_| ClockError::UnsupportedRate)?;
         let (control, voice) = ThunderVoice::new(
@@ -168,19 +171,21 @@ impl AudioHost {
             backend,
             control,
             mapping,
-            source_points,
-            cache: CmAcousticCache::new(CmAcousticCacheLimits::default())?,
+            worker,
             transfers: [MUTED; MAX_COMPONENTS],
             schedule: None,
             active: false,
+            preparing: false,
+            ready_start: None,
             completion: None,
             paused: false,
             initial_rate: rate,
             initial_revision,
             next_id: 1,
             next_update_frame: 0,
-            last_listener: None,
-            last_identity: None,
+            desired: None,
+            generation: 0,
+            pose_generation: 0,
             pending: None,
             paths: PathStatus::default(),
             counters: AudioReport {
@@ -190,178 +195,189 @@ impl AudioHost {
         })
     }
 
-    /// Publish one future event only after the previous owner was fully reclaimed.
-    pub fn start(
-        &mut self,
-        listener: ListenerSample,
-        query: &CmAcousticQuery<'_>,
-    ) -> Result<StartOutcome> {
-        self.refresh();
-        if self.paused {
-            return Ok(StartOutcome::RestartRequired);
-        }
-        if self.active {
-            return Ok(StartOutcome::Busy);
-        }
-        let pose = listener.pose(self.mapping.anchor_cm())?;
-        let next_id = self
-            .next_id
-            .checked_add(1)
-            .ok_or(AudioHostError::EventIds)?;
-        // Trace before choosing the future deadline; a slow path query spends no lead.
-        let paths = self.trace_paths(listener.position, query)?;
-        let status = self.clock();
-        let instant =
-            clock::schedule_after(self.control.epoch(), status.next_device_frame, LEAD_US)?;
-        let next_update_frame = status
-            .next_device_frame
-            .checked_add(self.update_interval())
-            .ok_or(ClockError::Overflow)?;
-        let id = self.next_id;
-        // An unknown initial path must be silent from its very first sample,
-        // including pulses born before the first moving-parameter ramp finishes.
-        let mut initial_emissions = [self.mapping.emissions()[0]; MAX_COMPONENTS];
-        for ((initial, emission), transfer) in initial_emissions
-            .iter_mut()
-            .zip(self.mapping.emissions())
-            .zip(self.transfers)
-        {
-            *initial = *emission;
-            initial.gain *= transfer.pressure_gain;
-        }
-        if let Err(error) = self.control.prepare_moving(
-            id,
-            instant.simulation_us,
-            &initial_emissions[..self.mapping.emissions().len()],
-            pose,
-            dry_config(),
-            EventLimits {
-                max_emissions: MAX_COMPONENTS,
-                max_bytes: 8 << 20,
-            },
-        ) {
-            return self.start_error(error);
-        }
-        let result = self
-            .initial_update(id, pose)
-            .and_then(|()| self.control.publish(id).map_err(AudioHostError::from));
-        if let Err(error) = result {
-            self.control.cancel(id)?;
-            return match error {
-                AudioHostError::Thunder(error) => self.start_error(error),
-                other => Err(other),
-            };
-        }
-        let schedule = StrikeSchedule {
-            id,
-            start_simulation_us: instant.simulation_us,
-            start_device_frame: instant.device_frame,
-            sample_rate_hz: self.initial_rate,
-            rate_revision: status.rate_revision,
-        };
-        self.next_id = next_id;
-        self.schedule = Some(schedule);
-        self.active = true;
-        self.completion = None;
-        self.paths = paths;
-        self.last_listener = Some(listener);
-        self.last_identity = Some(query.identity());
-        self.pending = None;
-        self.next_update_frame = next_update_frame;
-        self.counters.starts = self.counters.starts.saturating_add(1);
-        Ok(StartOutcome::Started(schedule))
-    }
-
-    fn initial_update(&mut self, id: u64, pose: ListenerPose) -> Result<()> {
-        let description = self
-            .control
-            .motion_description(id)
-            .ok_or(AudioHostError::MissingDescription)?;
-        let update = MotionUpdate::prepare_description(
-            description,
-            self.mapping.emissions(),
-            pose,
-            moving_config(),
-            &self.transfers[..self.mapping.emissions().len()],
-            self.initial_rate.div_ceil(20),
-        )?;
-        self.control.update_motion(id, update)?;
-        Ok(())
-    }
-
-    fn start_error(&mut self, error: ThunderError) -> Result<StartOutcome> {
-        match error {
-            ThunderError::EpochRequired => {
-                self.paused = true;
-                Ok(StartOutcome::RestartRequired)
-            }
-            ThunderError::Backpressure => Ok(StartOutcome::Backpressure),
-            other => Err(other.into()),
-        }
-    }
-
-    /// Retire owners and submit at most 20 changed-pose targets per sample second.
+    /// Retire owners and accept bounded immutable requests without waiting for work.
+    ///
+    /// Pose admission runs at 20 Hz of the rendered sample clock. A scene,
+    /// snapshot, registry or profile change invalidates the old target immediately;
+    /// its unverified transfer ramps to silence while the new query is pending.
     pub fn poll(
         &mut self,
         listener: ListenerSample,
         query: &CmAcousticQuery<'_>,
     ) -> Result<HostStatus> {
         self.refresh();
+        if (self.active || self.preparing) && !self.paused {
+            let changed_scene = self
+                .desired
+                .is_none_or(|target| target.identity != query.identity());
+            let changed_pose = self
+                .desired
+                .is_none_or(|target| target.listener != listener);
+            if changed_scene
+                || (changed_pose && self.clock().next_device_frame >= self.next_update_frame)
+            {
+                self.admit_target(listener, query)?;
+            }
+        }
+        if let Some(completed) = self.worker.poll() {
+            self.accept_result(completed)?;
+        }
         if self.active && !self.paused {
             self.publish_pending()?;
-            let status = self.clock();
-            if !self.paused
-                && status.next_device_frame >= self.next_update_frame
-                && (self.last_listener != Some(listener)
-                    || self.last_identity != Some(query.identity()))
-            {
-                let pose = listener.pose(self.mapping.anchor_cm())?;
-                self.next_update_frame = status
-                    .next_device_frame
-                    .checked_add(self.update_interval())
-                    .ok_or(ClockError::Overflow)?;
-                let paths = self.trace_paths(listener.position, query)?;
-                let id = self
-                    .schedule
-                    .expect("an active event retains its common schedule")
-                    .id;
-                let description = self
-                    .control
-                    .motion_description(id)
-                    .ok_or(AudioHostError::MissingDescription)?;
-                let update = MotionUpdate::prepare_description(
-                    description,
-                    self.mapping.emissions(),
-                    pose,
-                    moving_config(),
-                    &self.transfers[..self.mapping.emissions().len()],
-                    self.initial_rate.div_ceil(20),
-                )?;
-                self.pending = Some(PendingMotion {
-                    update,
-                    listener,
-                    identity: query.identity(),
-                    paths,
-                });
-                self.publish_pending()?;
-            }
         }
         self.refresh();
         Ok(self.status())
+    }
+
+    /// Deterministic manual capture only: finish all admitted work before PCM advances.
+    /// This may execute bounded geometry on the caller or wait for the worker.
+    pub fn poll_offline(
+        &mut self,
+        listener: ListenerSample,
+        query: &CmAcousticQuery<'_>,
+    ) -> Result<HostStatus> {
+        if !matches!(self.backend, Backend::Manual(_)) {
+            return Err(AudioHostError::NotManual);
+        }
+        loop {
+            let status = self.poll(listener, query)?;
+            if !self.worker.is_pending() {
+                return Ok(status);
+            }
+            self.worker.wait_ready_offline();
+        }
+    }
+
+    fn admit_target(
+        &mut self,
+        listener: ListenerSample,
+        query: &CmAcousticQuery<'_>,
+    ) -> Result<()> {
+        listener.pose(self.mapping.anchor_cm())?;
+        let generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(AudioHostError::Generations)?;
+        let pose_generation = if self
+            .desired
+            .is_none_or(|target| target.listener != listener)
+        {
+            self.pose_generation
+                .checked_add(1)
+                .ok_or(AudioHostError::Generations)?
+        } else {
+            self.pose_generation
+        };
+        let next_update_frame = self
+            .clock()
+            .next_device_frame
+            .checked_add(self.update_interval())
+            .ok_or(ClockError::Overflow)?;
+        let target = Target {
+            generation,
+            pose_generation,
+            event_id: if self.preparing {
+                self.next_id
+            } else {
+                self.schedule
+                    .expect("an active event retains its common schedule")
+                    .id
+            },
+            listener,
+            identity: query.identity(),
+        };
+        let changed_scene = self
+            .desired
+            .is_none_or(|previous| previous.identity != target.identity);
+        self.generation = generation;
+        self.pose_generation = pose_generation;
+        self.desired = Some(target);
+        self.ready_start = None;
+        self.pending = None;
+        self.next_update_frame = next_update_frame;
+        self.paths.pending = true;
+        self.paths.generation = generation;
+        if changed_scene {
+            self.transfers = [MUTED; MAX_COMPONENTS];
+            self.paths = PathStatus {
+                muted: self.mapping.emissions().len(),
+                pending: true,
+                generation,
+                ..PathStatus::default()
+            };
+            if self.active {
+                self.queue_motion(target, self.paths)?;
+            }
+        }
+        self.worker.request(target, query);
+        Ok(())
+    }
+
+    fn accept_result(&mut self, completed: worker::Completion) -> Result<()> {
+        let report = completed.report;
+        self.counters.path_updates = self.counters.path_updates.saturating_add(1);
+        self.counters.path_queries = self
+            .counters
+            .path_queries
+            .saturating_add(report.path_queries);
+        self.counters.tree_probes = self.counters.tree_probes.saturating_add(report.tree_probes);
+        self.counters.unavailable_queries = self
+            .counters
+            .unavailable_queries
+            .saturating_add(report.unavailable_queries);
+        self.counters.cache_hits = self.counters.cache_hits.max(report.cache_hits);
+        self.counters.cache_misses = self.counters.cache_misses.max(report.cache_misses);
+        let target = completed.target();
+        if self.desired != Some(target) || self.paused || (!self.active && !self.preparing) {
+            self.counters.acoustic_stale_results =
+                self.counters.acoustic_stale_results.saturating_add(1);
+            return Ok(());
+        }
+        let targets = completed.result?;
+        self.transfers = targets.transfers;
+        if self.preparing {
+            self.ready_start = Some(targets);
+            self.paths = targets.paths;
+        } else {
+            self.queue_motion(target, targets.paths)?;
+        }
+        // `completed` returns the snapshot/table owner to this control-side drop.
+        Ok(())
+    }
+
+    fn queue_motion(&mut self, target: Target, paths: PathStatus) -> Result<()> {
+        let description = self
+            .control
+            .motion_description(target.event_id)
+            .ok_or(AudioHostError::MissingDescription)?;
+        let update = MotionUpdate::prepare_description(
+            description,
+            self.mapping.emissions(),
+            target.listener.pose(self.mapping.anchor_cm())?,
+            moving_config(),
+            &self.transfers[..self.mapping.emissions().len()],
+            self.initial_rate.div_ceil(20),
+        )?;
+        self.pending = Some(PendingMotion {
+            update,
+            target,
+            paths,
+        });
+        Ok(())
     }
 
     fn publish_pending(&mut self) -> Result<()> {
         let Some(pending) = self.pending.take() else {
             return Ok(());
         };
-        let id = self
-            .schedule
-            .expect("pending motion belongs to an active schedule")
-            .id;
-        match self.control.update_motion(id, pending.update) {
+        if self.desired != Some(pending.target) {
+            return Ok(());
+        }
+        match self
+            .control
+            .update_motion(pending.target.event_id, pending.update)
+        {
             Ok(()) => {
-                self.last_listener = Some(pending.listener);
-                self.last_identity = Some(pending.identity);
                 self.paths = pending.paths;
                 self.counters.motion_updates = self.counters.motion_updates.saturating_add(1);
             }
@@ -374,46 +390,6 @@ impl AudioHost {
             Err(error) => return Err(error.into()),
         }
         Ok(())
-    }
-
-    fn trace_paths(
-        &mut self,
-        listener: CmAcousticPoint,
-        query: &CmAcousticQuery<'_>,
-    ) -> Result<PathStatus> {
-        self.cache.retain_identity(query.identity());
-        let mut budget =
-            CmAcousticBudget::new(self.mapping.emissions().len(), MAX_COMPONENTS * 4096, 4096)?;
-        let mut status = PathStatus::default();
-        for index in 0..self.mapping.emissions().len() {
-            let source = self.source_points[index]
-                .expect("every admitted emission has a prepared Q12 source point");
-            match self.cache.trace(query, listener, source, &mut budget) {
-                Ok(path) => {
-                    self.transfers[index] = path.path.transfer;
-                    status.known += 1;
-                }
-                Err(reason) => {
-                    self.transfers[index] = MUTED;
-                    status.muted += 1;
-                    status.first_unavailable.get_or_insert(reason);
-                }
-            }
-        }
-        self.counters.path_updates = self.counters.path_updates.saturating_add(1);
-        self.counters.path_queries = self
-            .counters
-            .path_queries
-            .saturating_add(budget.paths_used() as u64);
-        self.counters.tree_probes = self
-            .counters
-            .tree_probes
-            .saturating_add(budget.probes_charged() as u64);
-        self.counters.unavailable_queries = self
-            .counters
-            .unavailable_queries
-            .saturating_add(status.muted as u64);
-        Ok(status)
     }
 
     /// Advance only explicit manual output; its actual Kira cursor must agree exactly.
@@ -443,17 +419,27 @@ impl AudioHost {
         while let Some(completion) = self.control.poll_completion() {
             self.active = false;
             self.pending = None;
+            self.desired = None;
+            self.ready_start = None;
+            self.worker.cancel_pending();
+            self.paths.pending = false;
             self.completion = Some(completion);
             self.counters.completions = self.counters.completions.saturating_add(1);
         }
         let clock = self.clock();
-        if clock.rate_revision != self.initial_revision
+        if self.paused
+            || clock.rate_revision != self.initial_revision
             || clock.sample_rate_hz != Some(self.initial_rate)
             || !clock.ready
             || !clock.reset_acknowledged
         {
             self.paused = true;
+            self.preparing = false;
+            self.ready_start = None;
+            self.desired = None;
             self.pending = None;
+            self.worker.cancel_pending();
+            self.paths.pending = false;
         }
     }
 
@@ -488,6 +474,7 @@ impl AudioHost {
             },
             schedule: self.schedule(),
             active: self.active,
+            preparing: self.preparing && !paused,
             completion: self.completion,
             paths: self.paths,
         }
@@ -495,7 +482,7 @@ impl AudioHost {
 
     /// Reservations remain busy through completion until a host poll retires them.
     pub fn is_busy(&self) -> bool {
-        self.control.budget().reserved_events != 0
+        self.preparing || self.worker.is_pending() || self.control.budget().reserved_events != 0
     }
 
     /// Current voice accounting, including completed owners awaiting retirement.
@@ -506,12 +493,17 @@ impl AudioHost {
     /// Snapshot cumulative work without allocation; bank bytes are inside voice bytes.
     pub fn report(&self) -> AudioReport {
         let budget = self.control.budget();
+        let worker = self.worker.report();
         AudioReport {
-            cache_hits: self.cache.hits(),
-            cache_misses: self.cache.misses(),
-            cache_bytes: self.cache.allocated_bytes(),
+            cache_bytes: self.worker.cache_bytes(),
             voice_bytes: budget.total_bytes(),
             reserved_events: budget.reserved_events,
+            acoustic_requested: worker.requested,
+            acoustic_submitted: worker.submitted,
+            acoustic_completed: worker.completed,
+            acoustic_coalesced: worker.coalesced,
+            acoustic_poll_contention: worker.poll_contention,
+            acoustic_payload_bytes: self.worker.payload_bytes(),
             ..self.counters
         }
     }
@@ -548,3 +540,7 @@ fn moving_config() -> PropagationConfig {
 #[cfg(test)]
 #[path = "audio/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "audio/async_tests.rs"]
+mod async_tests;

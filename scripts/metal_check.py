@@ -49,6 +49,7 @@ RQ_ALIASES = {"trace_backend.wgsl": "trace_rq.wgsl"}
 CM_MODULES = {
     "cm": ("cm_snapshot.wgsl", "cm_trace.wgsl"),
     "cm_q12": ("cm_snapshot.wgsl", "cm_trace_q12.wgsl"),
+    "cm_storm": ("cm_snapshot.wgsl", "cm_trace_q12.wgsl", "cm_storm.wgsl"),
 }
 CM_PARTS = {name for parts in CM_MODULES.values() for name in parts}
 
@@ -138,10 +139,16 @@ def main():
                 return 2
             jobs += [(parts[-1], variant) for variant, parts in CM_MODULES.items()]
         jobs += [(n, "rq") for n in RQ_VARIANTS]
+        # Standalone exact-adapter hardware acceptance shader, outside runtime shaders.
+        jobs.append(("cm_rtx_fixture.wgsl", "example"))
         for name, variant in jobs:
             if variant == "rq":
                 src = RQ_PRELUDE + compose(shaders, name, RQ_ALIASES)
                 label = f"{name} (rq)"
+            elif variant == "example":
+                with open(os.path.join(shaders, "..", "examples", "support", name)) as f:
+                    src = f.read()
+                label = f"{name} (hardware acceptance)"
             elif name == "cm_surface.wgsl":
                 src = compose(shaders, f"cm_surface_{variant}.wgsl") + compose(shaders, name)
                 label = f"{name} ({variant})"
@@ -159,7 +166,7 @@ def main():
                 f.write(src)
             # Ray queries require MSL 2.4 and native 64-bit integers require
             # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
-            version = {"rq": "2.4", "int64": "2.3"}.get(variant, "2.0")
+            version = {"rq": "2.4", "example": "2.4", "int64": "2.3"}.get(variant, "2.0")
             extra = ["--metal-version", version]
             r = subprocess.run([NAGA, *extra, wgsl, msl], capture_output=True, text=True)
             if r.returncode != 0:

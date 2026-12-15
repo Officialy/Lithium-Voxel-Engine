@@ -1,6 +1,170 @@
 # Atmosphere development — next steps and session handoff
 
-## Current checkpoint: R07 synchronized storm viewer
+## Current checkpoint: R08 physical storms, bounded transport and replay
+
+This is the current implementation checkpoint for 15 December 2026. R08 source
+is present in the working tree on the existing feature branch; it has **not yet
+been published**. Local workspace, release and capture evidence is complete. The remaining
+publication fields will record the actual implementation SHA and hosted run.
+Native target observations remain separate from these software-Vulkan results.
+
+| Item | State |
+|---|---|
+| Branch | `feat/atmosphere-lightning` |
+| Starting published revision | [`602ab6e`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/602ab6e37429fa0d508e060a0bd33575afaf301f) |
+| R08 implementation commit | **PENDING_R08_IMPLEMENTATION_COMMIT** — working-tree implementation, not published |
+| Exact checked source tree | **PENDING_R08_CHECKED_SOURCE_TREE** — record after the final gate and capture build |
+| Publication | **PENDING_R08_PUBLICATION** — final source/gate evidence is not yet closed |
+| Session | 15 December 2026 |
+| Integration contract | [R08 storm integration](atmosphere/storm-integration-r08.md) |
+| Physical growth and replay contracts | [Physical growth](atmosphere/physical-growth-r08.md), [event records and schedules](atmosphere/event-records-r08.md) |
+| Runtime and transport contracts | [Asynchronous acoustics](atmosphere/async-acoustics-r08.md), [bounded storm transport](cm-storm-transport.md) |
+| Target-machine entry point | [Windows/RTX acceptance](atmosphere/target-acceptance-r08.md) |
+| Source direction | User-selected B sound synthesis, source identities and resampler retained; no new listening verdict |
+
+### Outcomes across the five R07 workstreams
+
+1. **Physical candidate admission and richer branching are implemented.** The
+   atmosphere crate's generic segment contract classifies every driven admitted
+   candidate before random selection or graph mutation. The centimetre host uses
+   an immutable snapshot and an independently bound electrical material profile.
+   Missing geometry, unbound electrical materials, identity changes and exhausted
+   query work refuse the complete frontier. The grounded fixture places its
+   electrical bottom sample at 10 cm, inside the 0–12 cm floor, and retains the
+   actual surface contact separately. The complete attached conductor must
+   converge before an attachment-root return pulse is published. Opt-in Cubic26
+   directions normalize drive by physical length; the original axial/all-clear
+   reference remains available. The new `--intracloud` viewer mode uses the
+   floating dipole with Cubic26 and the same voxel constraints, preserving broad
+   cloud topology without inserting artificial branches. Its factory rejects
+   unknown or under-budget geometry instead of publishing that partial event.
+
+2. **Runtime work is reduced under explicit ownership and bounds.** Conservative
+   bounds over each physical edge skip plasma closest-point work while retaining
+   canonical image accumulation and the R07 surface term. Acoustic material-path
+   traversal runs on the shared Background lane. One submitted request and one
+   coalesced replacement bound pending work; complete event/pose/scene/snapshot/
+   registry/profile identity rejects stale results. Ordinary live polling does
+   not wait for geometry work. Explicit device-free capture can drain the lane
+   deterministically. Existing source cursors, initial unknown-path muting,
+   motion ramps and off-callback retirement remain part of the audio contract.
+
+3. **Cloud emission and voxel-occluded surface light are implemented.** An
+   admitted transport tier gathers all physical-edge exposures into bounded
+   emitter bins, caches an irradiance grid and integrates an authored cloud
+   density with fixed work. Exact Q12 snapshot traversal supplies secondary
+   visibility. Unknown, exhausted and invalid queries contribute no guessed
+   light and retain uncertainty status. Exposure-only frames reuse visibility;
+   camera, snapshot and resource changes follow explicit invalidation rules.
+   This is pulse-driven isotropic single scattering, with a spatial sampling
+   approximation; it is not a complete independently lit weather cloud or
+   multiple-scattering solver.
+
+4. **GPU electrical work and hardware ray-query acceptance have separate
+   prototypes.** `storm_field` admits a normalized-f32 weighted-Jacobi job with
+   prescribed boundaries and one floating conductor, then checks the original
+   binary64 SI equations, boundary error and surface charge after readback.
+   Nonfinite verification arithmetic is refused. The binary64 CPU solver still
+   controls leader selection and final attachment convergence. A separate
+   feature-gated AABB BLAS/TLAS ray-query fixture requires an explicitly named
+   discrete Vulkan adapter for hardware acceptance. The storm compositor still
+   uses compute Q12 traversal; the fixture does not establish a production RTX
+   lighting backend or measured RTX speedup.
+
+5. **Scheduling, persistence and target-acceptance tooling are implemented;
+   native acceptance remains unexecuted.** `AcceptedEvent` stores accepted graph
+   geometry, canonical pulses and their roots, stable lineage/serial identity,
+   preparation seed and caller-owned provenance in a checked versioned record.
+   The viewer builds both visual and sound preparation from the decoded record,
+   with no regrowth. `StormSchedule` uses integer microseconds, deterministic
+   interval jitter and preparation seeds, bounded FIFO catch-up and a checked
+   save/load continuation. The sequential fixture schedules two replay intents
+   and restores its schedule before the second. The Windows acceptance helper
+   pins automated GPU stages to one exact discrete adapter and retains results;
+   physical window/audio observations remain separate manual evidence. These
+   are orchestration and persistence foundations, not network replication,
+   production world-save integration or automatic weather charge evolution.
+
+### Executed local evidence and publication closeout
+
+The previous R07 hosted workflow is now closed: [run
+49226057489](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49226057489),
+for source
+[`9c34e139`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9c34e139dff37f3292b4cddb94e2063e628c0d24),
+**succeeded in both standalone and integrated jobs**. This supersedes the
+historical R07 “running” statements below; it is not CI evidence for R08 source.
+
+| Gate | Current state |
+|---|---|
+| R08 focused atmosphere lightning tests | Passed: 136 tests, including constrained dipole refusal, contact convergence, directional fixtures, record validation and schedule continuation |
+| R08 GPU-field CPU/oracle tests | Passed: 3 tests; the exclusive GPU test was ignored in that focused invocation |
+| R08 shader-to-Metal translation | Passed for the updated shader gate; generated MSL is not Apple runtime execution |
+| Complete `scripts/check.sh` | Passed: **2,000 tests**, zero failed, 103 ignored; formatting, strict all-target Clippy and default-pack load passed. Final-source Clippy repeated after the validation-wrapper fix. |
+| Final full release build | Passed: `cargo build --release --locked` and all three release acceptance/viewer examples |
+| Final software-Vulkan acceptance and release capture matrix | Passed: grounded, intracloud and R07, each **840 frames / 672,000 PCM frames / 460,800 CPU–GPU geometry pairs**; five exclusive software-Vulkan regressions and all three release GPU-field fixtures passed |
+| Independent capture verification, replay and B preservation hashes | Passed: accepted records, schedule restore, causal PCM, 24,000-frame replay prefixes, unavailable-path silence and both event retirements. R07 image/timeline/graph hashes preserved; see the explicit wall-insertion PCM delta below. |
+| R08 hosted CI | **NOT RUN — PENDING_R08_PUBLICATION_AND_CI** |
+| Native Windows window/DPI/minimize/recovery | Not run |
+| Physical RTX execution and timing | Not run |
+| Physical audio device, listening pass and DAC/display timing | Not run |
+
+Focused counts overlap the eventual workspace total. The preserved frozen axial
+unit oracle is the 9³/seed-41, 24-node case from `602ab6e`: 23 unit edges, six
+branch points and a converged final solve. It is distinct from the full
+19³/192-node R07 viewer regression. The release captures used llvmpipe / LLVM 19.1.7 / Mesa 25.0.7 Vulkan CPU.
+Grounded mode retained 24 physical edges, six branch points, 96 visual segments
+and 14 acoustic components; intracloud retained 191 edges, 51 branch points,
+764 segments and 30 components. Both use eight emitter bins and a 16³ grid,
+retaining **11,035,120 additional logical GPU bytes** for transport.
+
+R07 preservation compares the saved R07 PCM directly, not just a new render.
+The raw image, timeline and physical graph remain byte-identical. Exactly 3,908
+stereo frames differ, all within frames 120,801–125,411 (2.5166875–2.6127292 s),
+around the inserted wall. Every sample outside that interval, including the
+complete second replay, matches. Scene identity changes now bypass the 20 Hz
+pose cadence: wall insertion is admitted at frame 150 / device frame 120,800,
+whereas R07 waited until frame 151 / device frame 121,600. The 800-sample earlier
+target starts the first differing ramp sample at 120,801; its filter state then
+settles. Offline muting and the completed replacement drain at the same callback
+boundary. The selected B synthesis is unchanged.
+The whole R07 compatibility WAV therefore has a new hash and must not be called
+byte-identical. Its current SHA-256 is
+`b61bc3cf48a94c71d3d3c5783b3556aae03ba783ff6300b353c30fe3137b3f60`.
+
+The actual software BLAS/TLAS fixture executed eight queries: five hits,
+three misses, five candidates and zero CPU parameter error. The 19³ / 1 MV
+GPU field fixture differed by at most 1.7456474 V (1.7456474×10⁻⁶ of scale),
+with 0.15894572 V residual and 1.6328179×10⁻¹² C charge error. No GPU timestamp
+or native performance claim follows from software execution.
+
+### Boundaries and next concrete actions
+
+The ordinary application retains its legacy voxel density and renderer; R08 is
+the separate finite centimetre inspection path. Cubic26 remains a cubic lattice
+with a conservative no-merger rule. Exact surface contact does not remesh the
+electrical operator at that surface, and voxel blockers do not yet provide a
+complete heterogeneous dielectric field. CPU growth and the blocking GPU field
+prototype remain preparation work, not an established frame-time budget.
+
+B synthesis is unchanged. Its native source remains 22.05 kHz/PCM16-equivalent;
+48 kHz/PCM24 export does not create additional source bandwidth. The new graph,
+transport and asynchronous ownership paths require their own acceptance evidence
+and eventual user listening feedback.
+
+Close the implementation SHA/hosted workflow fields, then execute the separate
+Windows/RTX/audio acceptance entry point on the target machine. Next production
+work should connect current world/snapshot authority to event admission, add
+resolution and source-budget tiers beyond this 320×240 inspection viewer, and
+introduce a weather-state owner that prepares distinct bounded events. Incremental
+GPU field/growth work needs CPU-oracle comparisons; full cloud rendering needs
+background extinction and independently lit density. Native measurements should
+guide the first frame-time budgets.
+
+The R07 and older records below preserve their historical observations and
+superseded plans. Their pending checks and implementation boundaries describe
+those checkpoints, not the current R08 working tree.
+
+## R07 historical checkpoint: synchronized storm viewer
 
 | Item | State |
 |---|---|

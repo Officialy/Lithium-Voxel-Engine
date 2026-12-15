@@ -5,7 +5,93 @@ chat response should state the next concrete steps and point to this page.
 Record completed work and its evidence before listing the next task, so a
 later session can continue from the actual implementation boundary.
 
-## Current workstream checkpoint: R07 synchronized storm viewer
+## Current workstream checkpoint: R08 physical storms and accepted-event replay
+
+Development on 15 December 2026 is present in the working tree of
+`feat/atmosphere-lightning`, based on
+[`602ab6e`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/602ab6e37429fa0d508e060a0bd33575afaf301f).
+R08 implementation is **not yet published**. The full local workspace, release
+and three-mode capture matrix passed; source/publication and hosted CI fields
+will be closed after the verified implementation is pushed.
+
+| Closeout field | Current state |
+|---|---|
+| R08 implementation commit | **PENDING_R08_IMPLEMENTATION_COMMIT** |
+| Exact checked source tree | **PENDING_R08_CHECKED_SOURCE_TREE** |
+| Full workspace gate | Passed: **2,000 tests**, zero failed, 103 ignored; formatting, strict all-target Clippy and default-pack load passed |
+| Final release build | Passed: `cargo build --release --locked` and all three release acceptance/viewer examples |
+| Release captures, independent checkers and preservation hashes | Passed: all three 14-second modes; decoded records, resumed schedule, CPU/GPU geometry, replay and silence checks. R07 image/timeline/graph unchanged; audio differs only around the newly conservative wall-insertion handoff (see atmosphere handoff). |
+| Publication and R08 hosted CI | **PENDING_R08_PUBLICATION_AND_CI** |
+
+The [R08 integration contract](atmosphere/storm-integration-r08.md) and current
+[atmosphere handoff](atmosphere-next-steps.md) own the complete implementation,
+resource limits, evidence and source identities. The five previous workstreams
+have the following implemented outcomes:
+
+1. **Physical attachment and branching:** bounded whole-segment queries against
+   immutable centimetre snapshots and an explicit electrical profile precede
+   random selection. Unknown data, missing bindings and budget exhaustion refuse
+   the frontier. The grounded fixture retains exact surface contact separately
+   from its field target and requires final convergence before an attachment-root
+   pulse. Cubic26 normalizes drive by segment length. The new `--intracloud` mode
+   uses constrained floating Cubic26 growth; the axial/all-clear R07 path remains
+   available. See [physical growth](atmosphere/physical-growth-r08.md).
+2. **Runtime work:** conservative physical-edge bounds reduce plasma work while
+   preserving the reference image policy. Acoustic geometry traversal moves to
+   a bounded shared Background lane with one submitted request, one coalesced
+   replacement and complete stale-result identity checks. Live polling does not
+   wait for queries; deterministic draining belongs to device-free capture.
+   See [asynchronous acoustics](atmosphere/async-acoustics-r08.md).
+3. **Cloud and surface transport:** admitted pulse-driven cloud irradiance and
+   voxel-occluded surface flash use the exact Q12 snapshot decoder. Unknown or
+   exhausted secondary queries retain uncertainty and add no guessed light.
+   Cached visibility has explicit invalidation. This remains a bounded authored
+   single-scattering tier; see [storm transport](cm-storm-transport.md).
+4. **GPU electrical and ray-query prototypes:** a normalized-f32 field job is
+   independently checked against original binary64 SI equations and charge.
+   CPU growth remains authoritative. A separate explicit-adapter BLAS/TLAS
+   fixture exercises the hardware ray-query API when run on suitable hardware;
+   the storm compositor continues using compute Q12 traversal.
+5. **Orchestration and target tooling:** versioned accepted-event records retain
+   graph/pulse authority, preparation seed and stable identities; the viewer
+   constructs both media from decoded records. Integer-time storm scheduling
+   provides deterministic jitter, bounded catch-up and saved continuation.
+   A [Windows/RTX acceptance helper](atmosphere/target-acceptance-r08.md) records
+   automated results and separate manual observations. See [event records and
+   schedules](atmosphere/event-records-r08.md). Native target acceptance has not
+   been executed, and production weather ecology/network replication is outside
+   this slice.
+
+Focused R08 atmosphere verification passed 136 lightning tests. The GPU-field
+CPU/oracle slice passed three tests, with its exclusive GPU test ignored in that
+invocation. The updated shader-to-Metal gate passed. These focused results overlap the complete
+2,000-test workspace pass. Five exclusive software-Vulkan regressions and three
+release GPU-field fixtures also passed; generated MSL is translation evidence.
+
+The previous R07 [hosted workflow
+49226057489](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49226057489),
+for source
+[`9c34e139`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9c34e139dff37f3292b4cddb94e2063e628c0d24),
+**succeeded in both standalone and integrated jobs**. Its historical pending
+status below is superseded; those results validate R07, not current R08 changes.
+
+B source synthesis, identities and resampling are untouched; there is no new
+listening verdict. The ordinary application retains its legacy voxel density.
+R08 does not establish native Windows window/DPI/minimize/recovery behavior,
+physical RTX execution/timing, a physical audio-device run, DAC/display latency
+or target-device performance. Those remain **not run**.
+
+Next: close publication and hosted CI fields, then run native target acceptance.
+Production integration needs current world/snapshot binding, distinct weather
+event admission, resolution/source-budget tiers, and incremental field work
+checked against the CPU oracle. The inspection viewer remains capped at
+320×240 internally; resizing its window does not establish native-resolution
+performance. Preserve caller-owned world/provenance validation beyond this viewer.
+
+The R07 and older sections below retain historical evidence and superseded plans.
+Their “pending” states describe those recorded sessions.
+
+## R07 historical workstream checkpoint: synchronized storm viewer
 
 Development on 14 December 2026 is published on `feat/atmosphere-lightning` at
 [`2345322`](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2345322e7655ed3d551657ead052d540e475e6f6).

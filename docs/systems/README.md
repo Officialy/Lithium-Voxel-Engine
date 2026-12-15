@@ -26,7 +26,7 @@ the engine.
 | Wind | [wind.md](wind.md) | [wind-math.md](wind-math.md) | One seeded wind field for foliage, objects, clouds, water, fire and sound |
 | Simulation (ticks) | [simulation.md](simulation.md) | [simulation-math.md](simulation-math.md) | Deterministic sparse ticks for fire, grass and time of day, frozen outside the loaded window |
 | Sky (voxel clouds) | [sky.md](sky.md) | [sky-math.md](sky-math.md) | Voxel clouds drifting with the wind, the cloud shadow map, god rays and reflections |
-| Atmosphere and lightning (experimental) | [atmosphere.md](atmosphere.md) | [atmosphere-math.md](atmosphere-math.md) | Field-driven channels, current-derived thunder, bounded engine voice and movement, exact centimetre propagation and a separate GPU visibility composite |
+| Atmosphere and lightning (experimental) | [atmosphere.md](atmosphere.md) | [atmosphere-math.md](atmosphere-math.md) | Constrained channels, current-derived thunder, asynchronous centimetre paths, bounded cloud flash, GPU reference comparisons and saved storm events |
 | Heat and reactions | [heat.md](heat.md) | [heat-math.md](heat-math.md) | A sparse per-brick temperature field and the content pack's data-driven material reactions |
 | Characters | [characters.md](characters.md) | [characters-math.md](characters-math.md) | The player entity: `player.toml`, the walker controller, entity commands and saves |
 | Audio | [audio.md](audio.md) | [audio-math.md](audio-math.md) | Voxel-driven ambience, ray-traced reverb and occlusion, event sounds and procedural voices |

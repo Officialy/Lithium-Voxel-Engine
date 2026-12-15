@@ -139,6 +139,7 @@ pub enum CmAcousticError {
 /// Each row is pressure transmission through one metre at representative low,
 /// mid and high bands. The host maps persisted material names to this registry's
 /// byte IDs explicitly. Unbound non-air rows remain unavailable.
+#[derive(Clone)]
 pub struct CmAcousticTable {
     registry: RegistryKey,
     profile_revision: u64,
@@ -330,6 +331,33 @@ pub struct CmAcousticQuery<'a> {
     identity: CmAcousticIdentity,
 }
 
+/// Owned immutable query inputs for a bounded worker request.
+///
+/// Retention increments the snapshot's shared owner and copies the fixed material
+/// table. It allocates no heap storage and preserves the complete scene identity.
+/// Keep this owner on the host/worker side; an audio callback needs only transfers.
+pub struct CmAcousticScene {
+    snapshot: TreeSnapshot,
+    table: CmAcousticTable,
+    identity: CmAcousticIdentity,
+}
+
+impl CmAcousticScene {
+    /// Borrow the exact snapshot, table and identity validated before retention.
+    pub fn query(&self) -> CmAcousticQuery<'_> {
+        CmAcousticQuery {
+            snapshot: &self.snapshot,
+            table: &self.table,
+            identity: self.identity,
+        }
+    }
+
+    /// Identity includes world, immutable geometry, registry and authored profile.
+    pub fn identity(&self) -> CmAcousticIdentity {
+        self.identity
+    }
+}
+
 impl<'a> CmAcousticQuery<'a> {
     /// Check registry identity before any trace. `scene_id` distinguishes worlds
     /// and table replacements that can legitimately have equal revision numbers.
@@ -356,6 +384,15 @@ impl<'a> CmAcousticQuery<'a> {
     /// Complete immutable query identity for host wake-up and cache invalidation.
     pub fn identity(&self) -> CmAcousticIdentity {
         self.identity
+    }
+
+    /// Retain immutable worker inputs without allocating or traversing geometry.
+    pub fn retain(&self) -> CmAcousticScene {
+        CmAcousticScene {
+            snapshot: self.snapshot.clone(),
+            table: self.table.clone(),
+            identity: self.identity,
+        }
     }
 
     /// Query an exact half-open listener-to-source segment under the shared budget.

@@ -14,6 +14,7 @@ use bytemuck::Zeroable;
 use color_present::ColorPresenter;
 use lithium_core::cm_tree::TreeSnapshot;
 use lithium_render::cm_gpu::{CmGpuError, CmMaterialTable, CmRayQ12, Q12TraceReceipt, SnapshotGpu};
+use lithium_render::cm_lightning::storm::{StormAdmission, StormTransportConfig};
 use lithium_render::cm_lightning::{
     CmLightningPass, LightningEnergy, LightningError, PreparedLightning,
 };
@@ -41,6 +42,7 @@ struct Replacement {
 /// submitted before this owner can be reused; ordinary frames never read back.
 pub(super) struct VisualFrame {
     prepared: Arc<PreparedLightning>,
+    transport: Option<StormTransportConfig>,
     snapshot: TreeSnapshot,
     upload: SnapshotGpu,
     table: CmMaterialTable,
@@ -60,6 +62,7 @@ pub(super) struct VisualFrame {
 impl VisualFrame {
     /// Prepare one view. The first `submit` traces before any image is exposed.
     /// Packet storage reserves 2×48×76,800 bytes once, independently of resize.
+    #[cfg(test)]
     pub fn new(
         device: &Device,
         format: TextureFormat,
@@ -67,6 +70,21 @@ impl VisualFrame {
         snapshot: TreeSnapshot,
         table: CmMaterialTable,
         initial: View,
+    ) -> Result<Self> {
+        Self::new_with_transport(device, format, prepared, snapshot, table, initial, None)
+    }
+
+    /// Opt-in fixed cloud and shadowed-surface resources follow every replacement.
+    // The single construction boundary binds the accepted view and both resource owners.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_transport(
+        device: &Device,
+        format: TextureFormat,
+        prepared: Arc<PreparedLightning>,
+        snapshot: TreeSnapshot,
+        table: CmMaterialTable,
+        initial: View,
+        transport: Option<StormTransportConfig>,
     ) -> Result<Self> {
         admit_view(&prepared, initial, &device.limits())?;
         check_registry(&table, &snapshot)?;
@@ -86,18 +104,11 @@ impl VisualFrame {
         energy.resize(prepared.edge_count(), LightningEnergy::zeroed());
         let packed = scene::pack(&snapshot, initial.window)?;
         let upload = SnapshotGpu::new(device, &packed)?;
-        let pass = CmLightningPass::new(
-            device,
-            &upload,
-            &table,
-            initial.size,
-            PIXELS,
-            SEGMENT_TESTS,
-            &prepared,
-        )?;
+        let pass = make_pass(device, &upload, &table, initial.size, &prepared, transport)?;
         let presenter = ColorPresenter::new(device, format, pass.color_view())?;
         Ok(Self {
             prepared,
+            transport,
             snapshot,
             upload,
             table,
@@ -251,14 +262,13 @@ impl VisualFrame {
                 Ok::<_, Box<dyn std::error::Error>>(self.upload.with_snapshot(device, &packed)?)
             })
             .transpose()?;
-        let pass = CmLightningPass::new(
+        let pass = make_pass(
             device,
             upload.as_ref().unwrap_or(&self.upload),
             &self.table,
             next.size,
-            PIXELS,
-            SEGMENT_TESTS,
             &self.prepared,
+            self.transport,
         )?;
         let presenter = self.presenter.with_image(device, pass.color_view())?;
         Ok(Some(Replacement {
@@ -278,6 +288,16 @@ impl VisualFrame {
         self.presenter.record(&mut encoder, target);
         queue.submit([encoder.finish()]);
         self.counts.submitted(Work::Present, true);
+    }
+
+    /// Declared bounded transport work and retained storage, when enabled.
+    pub fn transport_admission(&self) -> Option<StormAdmission> {
+        self.pass.transport_admission()
+    }
+
+    /// Per-pixel secondary-ray uncertainty; offline captures may read it explicitly.
+    pub fn transport_status_buffer(&self) -> Option<&wgpu::Buffer> {
+        self.pass.transport_status_buffer()
     }
 
     /// Last submitted trace identity; this is not a GPU completion signal.
@@ -350,4 +370,27 @@ fn check_exposure(exposure: &[LightningEnergy], count: usize) -> Result<()> {
         return Err(LightningError::Invalid.into());
     }
     Ok(())
+}
+
+fn make_pass(
+    device: &Device,
+    upload: &SnapshotGpu,
+    table: &CmMaterialTable,
+    size: glam::UVec2,
+    prepared: &PreparedLightning,
+    transport: Option<StormTransportConfig>,
+) -> Result<CmLightningPass> {
+    Ok(match transport {
+        Some(config) => CmLightningPass::new_with_transport(
+            device,
+            upload,
+            table,
+            size,
+            PIXELS,
+            SEGMENT_TESTS,
+            prepared,
+            config,
+        )?,
+        None => CmLightningPass::new(device, upload, table, size, PIXELS, SEGMENT_TESTS, prepared)?,
+    })
 }

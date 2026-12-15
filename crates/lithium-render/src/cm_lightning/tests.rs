@@ -221,6 +221,7 @@ fn wgsl_validates_with_baseline_features_and_matches_struct_sizes() {
         ("LightningSegment", 48),
         ("LightningEnergy", 16),
         ("LightningUniform", 32),
+        ("LightningEdgeBounds", 48),
     ] {
         let span = module
             .types
@@ -229,6 +230,75 @@ fn wgsl_validates_with_baseline_features_and_matches_struct_sizes() {
             .unwrap();
         assert!(matches!(span, naga::TypeInner::Struct { span, .. } if *span == expected));
     }
+}
+
+#[test]
+fn conservative_edge_culling_matches_baseline_and_reduces_closest_tests() {
+    use crate::cm_gpu::{CmHit, CmRayQ12, CmStatus, surface_point};
+    let prepared = prepare(&graph(), &[pulse()], 4);
+    let energy = vec![
+        LightningEnergy {
+            value: 0.5,
+            reserved: [0; 3]
+        };
+        prepared.edge_count()
+    ];
+    let mut closest = 0u64;
+    let mut baseline = 0u64;
+    for y in (1..500).step_by(7) {
+        for z in (1..500).step_by(11) {
+            for face in [false, true] {
+                let ray = CmRayQ12 {
+                    cell: [0, y, z],
+                    fraction_q12: [2048; 3],
+                    displacement_q12: [450 * 4096, 0, 0],
+                    work: 8192,
+                    ..CmRayQ12::zeroed()
+                };
+                let hit = if face {
+                    CmHit {
+                        status: CmStatus::Hit as u32,
+                        material: 1,
+                        t_num: 799,
+                        t_den: 900,
+                        cell: [400, y, z],
+                        normal: [-1, 0, 0],
+                        ..CmHit::zeroed()
+                    }
+                } else {
+                    CmHit {
+                        status: CmStatus::Miss as u32,
+                        t_den: 1,
+                        ..CmHit::zeroed()
+                    }
+                };
+                let point = surface_point(ray, hit);
+                let input = [12, 23, 34, if face { 255 } else { 0 }];
+                let flat = lightning_pixel(
+                    input,
+                    ray,
+                    hit,
+                    point,
+                    prepared.segments(),
+                    &energy,
+                    prepared.style(),
+                );
+                let (fast, visits) =
+                    lightning_pixel_accelerated(input, ray, hit, point, &prepared, &energy);
+                assert_eq!(fast, flat, "y={y} z={z} face={face}");
+                closest += u64::from(visits.closest_segments);
+                baseline += prepared.segments().len() as u64;
+                if face {
+                    assert_eq!(visits.surface_segments as usize, prepared.segments().len());
+                }
+            }
+        }
+    }
+    eprintln!("R08 conservative culling: {closest} closest-point tests / {baseline} baseline");
+    assert!(
+        closest * 4 < baseline,
+        "culling must save real primitive work"
+    );
 }
 
 #[test]

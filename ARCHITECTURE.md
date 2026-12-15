@@ -150,18 +150,34 @@ queries complete material thickness through an immutable centimetre snapshot,
 with explicit missing-data/budget outcomes and registry/profile identities.
 `lithium_render::cm_lightning` consumes the same graph/pulses in a bounded
 compute composite over exact Q12 visibility. Zero energy preserves the base
-image. Channel cores are depth clipped; its surface-light proxy is unshadowed.
-These adapters do not install authoritative weather, cloud-volume emission,
-voxel impacts or a serialized event format. The opt-in `--thunder-demo` prepares
-one strike on the shared Background pool before the app frame loop and steers
-it from camera motion. The separate `cm_storm_viewer` shares one physical event,
-accepted Q12 camera, immutable snapshot and actual rendered-sample epoch between
-sound and GPU presentation. It precomputes a bounded 100-microsecond cumulative
-exposure table and uses the same owner for sequential headless capture. Material
-queries remain bounded control-thread work; hardware DAC timing and an
-asynchronous acoustic query lane are not implemented by that example. See the
-[R07 viewer contract](docs/atmosphere/storm-viewer-r07.md),
-[R06 integration contract](docs/atmosphere/thunder-integration-r06.md), and the [implemented atmosphere reference](docs/systems/atmosphere.md)
+image. Channel cores are depth clipped; the retained R07 mode keeps its
+unshadowed proxy. The R08 transport mode adds bounded canonical emitter bins,
+a retained irradiance grid, exact Q12 secondary visibility and authored
+single-scattering cloud light. Conservative physical-edge bounds cull plasma
+closest-point work without truncating the R07 surface sum.
+
+`lithium_render::cm_electrical` binds explicit electrical profiles and immutable
+centimetre geometry to the atmosphere crate's candidate constraint interface.
+Cubic26 growth uses length-normalized drive; accepted surface contact and its
+field sample retain separate authority. Final contact convergence gates the
+attachment-root pulse. `storm_field` is a separately checked normalized-f32 GPU
+solver prototype; CPU growth remains authoritative. Accepted-event records and
+integer-time schedules are independent atmosphere data APIs, not ordinary
+world-save/network commands or weather ecology.
+
+The opt-in `--thunder-demo` still prepares one strike before the app loop. The
+separate `cm_storm_viewer` shares a decoded accepted graph/pulse record, Q12
+camera, immutable snapshot and rendered-sample epoch between sound and GPU
+presentation. It precomputes bounded 100-microsecond cumulative exposure.
+Acoustic paths run on a bounded Background lane through a sleeping submission
+dispatcher; the live poll never waits for geometry. Explicit offline capture
+alone drains work and exercises saved schedule continuation. Hardware DAC timing
+remains a target validation task. A separate `cm_rtx_check` builds/query-checks
+procedural BLAS/TLAS data only on an explicitly selected suitable adapter; it
+does not switch the storm's Q12 transport backend. See the
+[R08 integration contract](docs/atmosphere/storm-integration-r08.md), the retained
+[R07 viewer contract](docs/atmosphere/storm-viewer-r07.md), and the
+[implemented atmosphere reference](docs/systems/atmosphere.md)
 and [its numerical contract](docs/systems/atmosphere-math.md); the
 [R0.2 specification](docs/atmosphere/specification-r0.2.md) is the broader proposed
 design, not evidence of completed runtime integration.

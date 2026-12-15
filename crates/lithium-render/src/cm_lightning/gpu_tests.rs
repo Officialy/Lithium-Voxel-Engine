@@ -14,7 +14,7 @@ use lithium_core::{
     cm_tree::{CellBox, ExportLimits, TreeLimits, TreeWorld},
 };
 
-fn software() -> (wgpu::Device, wgpu::Queue) {
+pub(super) fn software() -> (wgpu::Device, wgpu::Queue) {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(descriptor);

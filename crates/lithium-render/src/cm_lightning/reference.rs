@@ -1,6 +1,9 @@
 //! Independent CPU pixel oracle for the bounded compute composite.
 
-use super::{LightningEnergy, LightningSegment, LightningStyle};
+use super::{
+    LightningEdgeBounds, LightningEnergy, LightningSegment, LightningStyle, LightningVisitCounts,
+    PreparedLightning,
+};
 use crate::cm_gpu::{CmHit, CmRayQ12, CmStatus, CmSurfaceKind, CmSurfacePoint};
 use glam::Vec3;
 
@@ -18,12 +21,52 @@ pub fn lightning_pixel(
     energy: &[LightningEnergy],
     style: LightningStyle,
 ) -> [u8; 4] {
+    pixel(rgba, ray, hit, point, segments, energy, style, None).0
+}
+
+/// Same R07 oracle, with conservative finite plasma culling and work counts.
+/// The infinite-falloff surface sum and canonical floating-point accumulation
+/// order remain unchanged. This is a reference for the accelerated GPU pass.
+pub fn lightning_pixel_accelerated(
+    rgba: [u8; 4],
+    ray: CmRayQ12,
+    hit: CmHit,
+    point: CmSurfacePoint,
+    prepared: &PreparedLightning,
+    energy: &[LightningEnergy],
+) -> ([u8; 4], LightningVisitCounts) {
+    pixel(
+        rgba,
+        ray,
+        hit,
+        point,
+        prepared.segments(),
+        energy,
+        prepared.style(),
+        Some(prepared.edge_bounds()),
+    )
+}
+
+// Both public oracle forms share the original packet inputs; the optional
+// immutable bounds must not change the baseline accumulation implementation.
+#[allow(clippy::too_many_arguments)]
+fn pixel(
+    rgba: [u8; 4],
+    ray: CmRayQ12,
+    hit: CmHit,
+    point: CmSurfacePoint,
+    segments: &[LightningSegment],
+    energy: &[LightningEnergy],
+    style: LightningStyle,
+    bounds: Option<&[LightningEdgeBounds]>,
+) -> ([u8; 4], LightningVisitCounts) {
+    let mut visits = LightningVisitCounts::default();
     if !matches!(hit.kind(), Some(CmStatus::Miss | CmStatus::Hit))
         || matches!(point.kind(), CmSurfaceKind::Malformed)
         || point.status != hit.status
         || point != crate::cm_gpu::surface_point(ray, hit)
     {
-        return rgba;
+        return (rgba, visits);
     }
     let origin = Vec3::from_array(std::array::from_fn(|i| {
         ray.cell[i] as f32 + ray.fraction_q12[i] as f32 / 4096.0
@@ -31,7 +74,7 @@ pub fn lightning_pixel(
     let delta = Vec3::from_array(ray.displacement_q12.map(|d| d as f32 / 4096.0));
     let limit = if hit.kind() == Some(CmStatus::Hit) {
         if hit.t_den == 0 {
-            return rgba;
+            return (rgba, visits);
         }
         hit.t_num as f32 / hit.t_den as f32
     } else {
@@ -43,9 +86,10 @@ pub fn lightning_pixel(
     let mut light = 0.0f32;
     let mut physical_edge = u32::MAX;
     let mut core = 0.0f32;
+    let mut core_visible = true;
     for segment in segments {
         let Some(power) = energy.get(segment.edge as usize) else {
-            return rgba;
+            return (rgba, visits);
         };
         if power.value <= 0.0 {
             continue;
@@ -54,17 +98,28 @@ pub fn lightning_pixel(
             light += core;
             core = 0.0;
             physical_edge = segment.edge;
+            if let Some(bounds) = bounds {
+                let Some(bound) = bounds.get(segment.edge as usize) else {
+                    return (rgba, visits);
+                };
+                visits.edge_bounds += 1;
+                core_visible = bound.intersects(origin, delta, limit);
+            }
         }
         let a = Vec3::from_slice(&segment.start_radius_cm[..3]);
         let b = Vec3::from_slice(&segment.end_fraction_cm[..3]);
         let radius = segment.start_radius_cm[3];
-        let (s, distance_squared) = closest(origin, delta, a, b, limit);
-        if s < limit && distance_squared <= 16.0 * radius * radius {
-            // One physical edge is one luminous curve. Overlapping end caps
-            // of its visual subdivisions must not multiply brightness.
-            core = core.max(power.value * (-2.0 * distance_squared / (radius * radius)).exp());
+        if core_visible {
+            visits.closest_segments += 1;
+            let (s, distance_squared) = closest(origin, delta, a, b, limit);
+            if s < limit && distance_squared <= 16.0 * radius * radius {
+                // One physical edge is one luminous curve. Overlapping end caps
+                // of its visual subdivisions must not multiply brightness.
+                core = core.max(power.value * (-2.0 * distance_squared / (radius * radius)).exp());
+            }
         }
         if single_face && style.surface_gain_cm2 > 0.0 {
+            visits.surface_segments += 1;
             let to_light = (a + b) * 0.5 - surface;
             let d2 = to_light.length_squared().max(radius * radius);
             let lambert = normal.dot(to_light / d2.sqrt()).max(0.0);
@@ -74,7 +129,7 @@ pub fn lightning_pixel(
     }
     light += core;
     if light == 0.0 {
-        return rgba;
+        return (rgba, visits);
     }
     let mut result = rgba;
     for channel in 0..3 {
@@ -95,7 +150,7 @@ pub fn lightning_pixel(
     if hit.kind() == Some(CmStatus::Miss) {
         result[3] = 255;
     }
-    result
+    (result, visits)
 }
 
 fn closest(origin: Vec3, delta: Vec3, a: Vec3, b: Vec3, limit: f32) -> (f32, f32) {

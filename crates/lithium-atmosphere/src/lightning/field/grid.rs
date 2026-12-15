@@ -66,6 +66,11 @@ impl FieldGrid {
         Ok(grid)
     }
 
+    /// Validated placement, physical scales and allocation limit of this grid.
+    pub fn config(&self) -> FieldConfig {
+        self.config
+    }
+
     /// Node counts, including all six outer faces.
     pub fn dimensions(&self) -> [usize; 3] {
         self.config.dimensions
@@ -95,6 +100,16 @@ impl FieldGrid {
     /// Read the most recent potential, which may be unconverged until solved.
     pub fn potential_v(&self, cell: Cell) -> Result<f64, FieldError> {
         Ok(self.potential[self.index(cell)?])
+    }
+
+    /// Authored volume charge density in C/m^3, dormant at conductor nodes.
+    pub fn charge_density_c_per_m3(&self, cell: Cell) -> Result<f64, FieldError> {
+        Ok(self.charge[self.index(cell)?])
+    }
+
+    /// Requested floating-conductor charge in coulombs, not its measured flux.
+    pub fn floating_charge_target_c(&self) -> f64 {
+        self.floating_target_c
     }
 
     /// Read a node's electrical boundary semantics.

@@ -12,6 +12,7 @@ import csv
 import hashlib
 import json
 import math
+import struct
 from pathlib import Path
 import wave
 
@@ -53,8 +54,35 @@ def check(directory):
     require(report["video_frames"] == len(rows) == 840, "incomplete sequential video")
     block = rate // fps
     event = report["event"]
+    model = report["model"]
+    require(model in ("lithium-storm-viewer-r07", "lithium-storm-viewer-r08"), "unknown capture contract")
+    r08 = model.endswith("r08")
+    require(event["mode"] in (("grounded", "intracloud") if r08 else ("r07",)), "capture mode does not match its model")
+    grounded = event["mode"] == "grounded"
+    wav_name = "Lithium_Storm_Viewer_R08.wav" if r08 else "Lithium_Storm_Viewer_R07.wav"
     starts = {start["id"]: start for start in event["starts"]}
     require(list(starts) == [1, 2], "expected two ordered event identities")
+    require([start["serial"] for start in starts.values()] == [0, 1], "persistent schedule serials are not distinct")
+    require(len({start["lineage"] for start in starts.values()}) == 1, "storm lineage changed")
+    require([start["intent_time_us"] for start in starts.values()] == [0, 7_000_000], "weather intent timing changed")
+    require(event["runtime_used_decoded_record"] and event["schedule_restored_before_replay"], "saved event/schedule path was bypassed")
+    accepted = (directory / event["record_file"]).read_bytes()
+    require(len(accepted) == event["accepted_record_bytes"] and accepted[:10] == b"LSTORM\0\0\1\0", "invalid accepted record header")
+    require(struct.unpack_from("<QQ", accepted, 12) == (starts[1]["lineage"], 0), "accepted template identity changed")
+    nodes, pulses = struct.unpack_from("<II", accepted, 92)
+    require(nodes == event["physical_edges"] + 1 and pulses == 2, "stored topology/pulse count differs")
+    require(len(accepted) == 100 + 44 * nodes + 88 * pulses, "accepted record length differs")
+    with (directory / "channel.csv").open(newline="") as stream:
+        stored_graph = list(csv.DictReader(stream))
+    require(len(stored_graph) == nodes, "record and channel export differ")
+    for index, node in enumerate(stored_graph):
+        serial, parent, x, y, z, birth = struct.unpack_from("<IIdddQ", accepted, 100 + 44 * index)
+        expected_parent = int(node["parent"]) if node["parent"] else 0xFFFFFFFF
+        require(serial == int(node["node"]) == index and parent == expected_parent, "stored graph topology changed")
+        require([x, y, z] == [float(node[a]) for a in ("x_m", "y_m", "z_m")] and birth == int(node["birth_us"]), "stored graph geometry/time changed")
+    snapshot = (directory / "schedule-resume.storm-schedule").read_bytes()
+    require(len(snapshot) == 80 and snapshot[:10] == b"LSCHED\0\0\1\0", "invalid schedule snapshot")
+    require(struct.unpack_from("<QQ", snapshot, 56) == (1, 7_000_000), "saved continuation differs")
     require(starts[2]["device_frame"] - starts[1]["device_frame"] == 7 * rate, "replay must receive its own future origin")
     for start in starts.values():
         expected = (start["simulation_us"] * rate + 999_999) // 1_000_000
@@ -82,8 +110,12 @@ def check(directory):
             require(int(row["exposure_end_us"]) > first_onset and int(row["exposure_start_us"]) < last_onset + 20_000, "light outside finite pulse support")
         if row["missing"] == "true":
             require(int(row["target_muted_paths"]) > 0 and int(row["target_known_paths"]) == 0, "unknown geometry became an acoustic air path")
-    require({36, 39, 456, 459}.issubset(flash_frames), "primary or restrike exposure was dropped")
-    require(all(float(rows[i]["energy_sum"]) == 0 for i in [0, 35, 59, 300, 455, 500, 839]), "quiet intervals retain stale light")
+    primary_frames = [(starts[1]["device_frame"] * 1_000_000 // rate + onset) * fps // 1_000_000 for onset in event["pulse_onsets_us"]]
+    expected_flashes = primary_frames + [frame + 420 for frame in primary_frames]
+    require(set(expected_flashes).issubset(flash_frames), "primary or restrike exposure was dropped")
+    if not r08:
+        require(expected_flashes == [36, 39, 456, 459], "R07 onset fixture changed")
+    require(all(float(rows[i]["energy_sum"]) == 0 for i in ([0, 59, 300, 500, 839] if r08 else [0, 35, 59, 300, 455, 500, 839])), "quiet intervals retain stale light")
     require(all(rows[i]["rgba_fnv1a64"] == rows[300]["rgba_fnv1a64"] for i in range(301, 450)), "unchanged camera/scene did not restore the same image")
 
     frame_bytes = width * height * 4
@@ -96,15 +128,15 @@ def check(directory):
         for index in range(len(rows)):
             raw = stream.read(frame_bytes)
             frame_digests.append(hashlib.sha256(raw).hexdigest())
-            if index in [0, 36, 39, 100, 150, 180, 210, 300, 456, 459, 839]:
+            if index in [0, 36, 39, 100, 150, 180, 210, 300, 456, 459, 839] + expected_flashes:
                 fnv = 0xCBF29CE484222325
                 for value in raw:
                     fnv = ((fnv ^ value) * 0x100000001B3) & ((1 << 64) - 1)
                 require(f"{fnv:016x}" == rows[index]["rgba_fnv1a64"], "captured frame checksum differs")
     require(frame_digests[0] == frame_digests[300] == frame_digests[839], "exact baseline recovery failed")
-    require(frame_digests[36] == frame_digests[456] and frame_digests[39] == frame_digests[459], "same physical event replays a different image")
+    require(all(frame_digests[f] == frame_digests[f+420] for f in primary_frames), "same physical event replays a different image")
 
-    frames, samples = pcm24(directory / "Lithium_Storm_Viewer_R07.wav")
+    frames, samples = pcm24(directory / wav_name)
     require(frames == report["audio_frames"] == len(rows) * block, "PCM and video durations differ")
     peak = max(abs(value) for value in samples)
     require(0.81999 < peak / 8_388_607 < 0.82001, "PCM shared export scale differs")
@@ -128,15 +160,36 @@ def check(directory):
     points = {point["frame"]: point for point in report["checkpoints"]}
     require(all(point["composite_equals_presented"] for point in points.values()), "presenter lost emission")
     require(points[180]["pending_pixels"] == width * height, "unavailable pixels were hidden")
-    require(all(points[index]["changed_pixels"] > 0 for index in [36, 39, 456, 459]), "flash did not alter a presented image")
+    require(all(points[index]["changed_pixels"] > 0 for index in expected_flashes), "flash did not alter a presented image")
+    require(audio["worker_requested"] >= audio["worker_completed"] > 0, "acoustic worker was bypassed")
+    require(audio["worker_submitted"] == audio["worker_completed"], "acoustic work remains outstanding")
+    require(audio["worker_payload_bytes"] > 0, "worker storage accounting missing")
+    if r08:
+        require(event["physical_validation"]["final_converged"], "physical event was not converged")
+        provenance = struct.unpack_from("<QQQQ", accepted, 36)
+        require(provenance == (8, 0x7474747474747474, event["physical_validation"]["snapshot_revision"], 1 if grounded else 2), "accepted record lost the physical scene provenance")
+        require(report["transport"]["voxel_occluded_surface_flash"], "shadowed transport was not enabled")
+    if grounded:
+        attachment = event["attachment"]
+        require(attachment["final_converged"], "return pulse used an unconverged field")
+        require(attachment["graph_node"] == attachment["return_pulse_root"], "return pulse is not rooted at contact")
+        require(attachment["entry_faces"][1] == 1, "fixture did not reach the floor's upper face")
+        require(attachment["position_m"][1] == 0.12 and attachment["voxel_cm"][1] == 11, "floor contact lost exact geometry")
+        require(attachment["field_cell"][1] == 0, "attachment field target is not the grounded boundary")
+        with (directory / "channel.csv").open(newline="") as stream:
+            graph = list(csv.DictReader(stream))
+        contact = graph[attachment["graph_node"]]
+        require([float(contact[a]) for a in ("x_m", "y_m", "z_m")] == attachment["position_m"], "graph endpoint differs from voxel receipt")
+        require(report["transport"]["voxel_occluded_surface_flash"], "shadowed transport was not enabled")
+        require(report["transport"]["emitters"] <= 32 and report["transport"]["retained_gpu_bytes"] <= 64 << 20, "transport admission exceeded")
     return {
-        "passed": True, "sequential_frames": len(rows), "pcm_frames": frames,
+        "passed": True, "model": model, "voxel_attachment_verified": grounded, "accepted_record_verified": True, "schedule_resume_verified": True, "sequential_frames": len(rows), "pcm_frames": frames,
         "first_pcm_nonzero_frame": onset, "flash_frames": flash_frames,
         "replay_pcm_prefix_identical_frames": length,
         "geometry_pairs": report["work"]["checked_cpu_gpu_ray_point_pairs"],
         "unknown_interval_silent": True, "retired_events": audio["completions"],
-        "raw_rgba_sha256": digest(raw_path), "wav_sha256": digest(directory / "Lithium_Storm_Viewer_R07.wav"),
-        "timeline_sha256": digest(directory / "timeline.csv"), "graph_sha256": digest(directory / "channel.csv"),
+        "raw_rgba_sha256": digest(raw_path), "wav_sha256": digest(directory / wav_name),
+        "timeline_sha256": digest(directory / "timeline.csv"), "graph_sha256": digest(directory / "channel.csv"), "accepted_record_sha256": digest(directory / event["record_file"]),
     }
 
 

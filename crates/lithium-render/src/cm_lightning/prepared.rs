@@ -1,6 +1,6 @@
 //! Worker-side physical pulse allocation and immutable presentation packets.
 
-use super::LightningError;
+use super::{LightningEdgeBounds, LightningError};
 use bytemuck::{Pod, Zeroable};
 use lithium_atmosphere::lightning::{
     graph::ChannelGraph,
@@ -79,7 +79,8 @@ pub struct LightningStyle {
     /// A² s per unit of frame-integrated brightness, positive and finite.
     pub exposure_a2_s: f64,
     /// Surface irradiance-proxy scale in square centimetres, in `[0, 1e6]`.
-    /// This first tier is unshadowed direct light; the channel itself is depth clipped.
+    /// The baseline constructor uses unshadowed direct light; the opt-in storm
+    /// tier uses voxel visibility. The channel itself is always depth clipped.
     pub surface_gain_cm2: f32,
 }
 
@@ -106,6 +107,7 @@ pub struct PreparedLightning {
     window: ExportWindow,
     style: LightningStyle,
     segments: Vec<LightningSegment>,
+    bounds: Vec<LightningEdgeBounds>,
     pulses: Vec<MappingPulse>,
     edges: Vec<PulseEdge>,
     edge_count: usize,
@@ -152,7 +154,7 @@ impl PreparedLightning {
         // reroot vectors. Count bounds above keep the products representable.
         let preparation_bytes = size_of::<Self>()
             + segment_count * (size_of::<LightningSegment>() + 192)
-            + edge_count * 256
+            + edge_count * (256 + size_of::<LightningEdgeBounds>())
             + pulses.len() * (size_of::<MappingPulse>() + edge_count * size_of::<PulseEdge>());
         if preparation_bytes > limits.max_bytes {
             return Err(LightningError::Budget);
@@ -161,11 +163,13 @@ impl PreparedLightning {
             window,
             style,
             segments: Vec::new(),
+            bounds: Vec::new(),
             pulses: Vec::new(),
             edges: Vec::new(),
             edge_count,
         };
         reserve(&mut result.segments, segment_count)?;
+        reserve(&mut result.bounds, edge_count)?;
         reserve(&mut result.pulses, pulses.len())?;
         reserve(&mut result.edges, pulses.len() * edge_count)?;
         for (index, pulse) in pulses.iter().enumerate() {
@@ -207,6 +211,7 @@ impl PreparedLightning {
             return Err(LightningError::Binding);
         }
         for (index, edge) in refined.edges().iter().enumerate() {
+            let first = result.segments.len();
             let points = &refined.points()[edge.point_range()];
             for pair in points.windows(2) {
                 let local = |position: [f64; 3]| -> Result<[f32; 3], LightningError> {
@@ -234,6 +239,11 @@ impl PreparedLightning {
                     reserved: [0; 3],
                 });
             }
+            result.bounds.push(LightningEdgeBounds::new(
+                first,
+                &result.segments[first..],
+                index,
+            ));
         }
         if result.allocated_bytes() > limits.max_bytes {
             return Err(LightningError::Budget);
@@ -350,6 +360,11 @@ impl PreparedLightning {
     pub fn segments(&self) -> &[LightningSegment] {
         &self.segments
     }
+
+    /// Conservative plasma support bounds in canonical physical-edge order.
+    pub fn edge_bounds(&self) -> &[LightningEdgeBounds] {
+        &self.bounds
+    }
     /// Exposure slot count, independent of visual detail.
     pub fn edge_count(&self) -> usize {
         self.edge_count
@@ -366,6 +381,7 @@ impl PreparedLightning {
     pub fn allocated_bytes(&self) -> usize {
         size_of::<Self>()
             + self.segments.capacity() * size_of::<LightningSegment>()
+            + self.bounds.capacity() * size_of::<LightningEdgeBounds>()
             + self.pulses.capacity() * size_of::<MappingPulse>()
             + self.edges.capacity() * size_of::<PulseEdge>()
     }

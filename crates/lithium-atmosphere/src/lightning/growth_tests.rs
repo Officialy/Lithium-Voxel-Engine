@@ -1,7 +1,7 @@
 use super::*;
 use crate::lightning::field::FieldConfig;
 
-fn field(size: usize) -> FieldGrid {
+pub(super) fn field(size: usize) -> FieldGrid {
     FieldGrid::new(FieldConfig {
         dimensions: [size; 3],
         spacing_m: 1.0,
@@ -12,7 +12,7 @@ fn field(size: usize) -> FieldGrid {
     .unwrap()
 }
 
-fn config(size: usize) -> GrowthConfig {
+pub(super) fn config(size: usize) -> GrowthConfig {
     GrowthConfig {
         seed_cell: [size / 2; 3],
         random_seed: 41,
@@ -35,7 +35,7 @@ fn config(size: usize) -> GrowthConfig {
     }
 }
 
-fn linear_field(size: usize) -> FieldGrid {
+pub(super) fn linear_field(size: usize) -> FieldGrid {
     let mut field = field(size);
     for z in 0..size {
         for y in 0..size {
@@ -80,6 +80,49 @@ fn same_seed_produces_the_same_persistent_branched_tree() {
     assert_eq!(first.stopped(), Some(&GrowthStop::NodeBudget));
     assert_eq!(first.graph(), &snapshot);
     assert!(first.allocated_bytes() >= first.field().allocated_bytes());
+}
+
+#[test]
+fn axial_graph_matches_the_frozen_r07_reference() {
+    // Captured by compiling the unmodified 602ab6e growth implementation in an
+    // isolated crate. This checks legacy topology, rather than comparing two
+    // entry points which now happen to share the new implementation.
+    let expected = [
+        (None, [4, 4, 4]),
+        (Some(0), [3, 4, 4]),
+        (Some(1), [2, 4, 4]),
+        (Some(0), [4, 3, 4]),
+        (Some(2), [2, 4, 3]),
+        (Some(4), [2, 4, 2]),
+        (Some(4), [2, 3, 3]),
+        (Some(5), [2, 5, 2]),
+        (Some(0), [4, 4, 5]),
+        (Some(6), [1, 3, 3]),
+        (Some(2), [2, 4, 5]),
+        (Some(3), [4, 2, 4]),
+        (Some(10), [1, 4, 5]),
+        (Some(5), [1, 4, 2]),
+        (Some(6), [2, 2, 3]),
+        (Some(12), [1, 3, 5]),
+        (Some(2), [2, 5, 4]),
+        (Some(7), [2, 6, 2]),
+        (Some(14), [2, 2, 2]),
+        (Some(11), [3, 2, 4]),
+        (Some(17), [3, 6, 2]),
+        (Some(20), [4, 6, 2]),
+        (Some(7), [2, 5, 1]),
+        (Some(13), [1, 4, 1]),
+    ];
+    let mut growth = SequentialGrowth::new(field(9), config(9)).unwrap();
+    assert_eq!(growth.run().unwrap(), GrowthStop::NodeBudget);
+    for (node, (parent, cell)) in growth.graph().nodes().iter().zip(expected) {
+        assert_eq!(node.parent, parent.map(NodeId));
+        assert_eq!(node.position_m, cell.map(f64::from));
+        assert_eq!(node.birth_time_us, 500 + 20 * u64::from(node.id.0));
+    }
+    let report = growth.solve_current_field().unwrap();
+    assert_eq!(report.iterations, 91);
+    assert!((report.residual_v - 9.207_827_059_154_461e-8).abs() < 1e-18);
 }
 
 #[test]

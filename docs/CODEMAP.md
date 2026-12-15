@@ -170,7 +170,15 @@ known/wall/unavailable variants; `frame.rs` owns accepted GPU state and direct
 presentation; `audio.rs` owns clocked playback, cache and retirement;
 `exposure.rs` supplies bounded precomputed integrals and transactional cursors;
 `host.rs` couples accepted state; `live.rs` and `capture.rs` use the same owner.
-The [R07 contract](atmosphere/storm-viewer-r07.md) records budgets and controls.
+The [R08 contract](atmosphere/storm-integration-r08.md) records current budgets,
+controls and the retained [R07 mode](atmosphere/storm-viewer-r07.md). `audio/worker.rs`
+and `audio/worker/` own asynchronous queries; `cm_electrical.rs` binds exact voxel
+contacts and electrical profiles. `cm_lightning/storm/` and `shaders/cm_storm.wgsl`
+own retained bounded flash transport and its CPU oracle. `storm_field.rs` plus
+`storm_field/` and `shaders/storm_field.wgsl` own the normalized-f32 field prototype.
+`cm_rtx_check`/`support/cm_rtx_fixture` isolate procedural BLAS/TLAS acceptance.
+`lightning/record/` and `lightning/schedule/` retain accepted-event and schedule
+continuation formats, exercised by the same capture owner.
 `scripts/atmosphere/check_storm_viewer.py` checks sequential image/PCM evidence.
 
 **lithium-audio** (`crates/lithium-audio`). The sound engine
@@ -182,7 +190,7 @@ null, capture), `sounds.toml`, samples. No GPU; its tests need no audio device.
 **lithium-atmosphere** (`crates/lithium-atmosphere`). Independent experimental
 CPU models: homogeneous RGB transport (`transport.rs`), bounded Poisson field
 and floating conductor (`lightning/field/`), persistent channel tree and
-sequential six-neighbour growth (`graph.rs`, `growth.rs`), normalized current
+sequential Axial6/Cubic26 constrained growth (`graph.rs`, `growth.rs`, `growth/`), normalized current
 pulses (`pulse.rs`), stable bounded presentation curves (`refinement.rs`) and
 distributed random-access sound (`thunder.rs`). The refinement integration tests
 exercise exact nested detail, append stability, physical measure and budgets.
@@ -213,7 +221,8 @@ state. The independent crate has no device, window or engine dependency; its
 consumer `lithium_audio::thunder` connects to the real mixer, and the app's
 `audio/thunder_demo.rs` installs an opt-in camera-driven event. The GPU consumer
 lives in `lithium_render::cm_lightning`. No authoritative weather clock, world
-mutation, serialized save/network event or content-pack schema is installed. Its reference tests run
+mutation, ordinary world-save/network integration or weather content-pack schema
+is installed. Bounded standalone event records and scheduler snapshots now exist. Its reference tests run
 headlessly. See [atmosphere.md](systems/atmosphere.md).
 
 **lithium-app** (`crates/lithium-app`). A library (`lib.rs`: every module,

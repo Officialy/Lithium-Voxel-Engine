@@ -144,6 +144,12 @@ impl SnapshotGpu {
         self.window
     }
 
+    // Exact immutable storage identity for crate-owned composed Q12 queries.
+    // No writable or raw-word snapshot constructor is exposed to applications.
+    pub(crate) fn storage_buffer(&self) -> &wgpu::Buffer {
+        &self.buffer
+    }
+
     /// Registry metadata belonging to these exact owned GPU buffers.
     pub fn registry(&self) -> RegistryKey {
         self.registry

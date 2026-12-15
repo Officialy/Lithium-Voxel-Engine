@@ -88,6 +88,13 @@ jobs:
           cargo test --locked -p lithium-render cm_gpu::gpu_tests -- --ignored --nocapture --test-threads=1
           # Exact visibility, zero-exposure identity and CPU lightning oracle.
           cargo test --locked -p lithium-render --lib cm_lightning::gpu_tests -- --ignored --nocapture --test-threads=1
+          # Bounded cloud transport and exact occlusion/status CPU oracles.
+          cargo test --locked -p lithium-render --lib cm_lightning::storm::gpu_tests -- --ignored --nocapture --test-threads=1
+          # Independent f64 equation checks for normalized-f32 compute fields.
+          cargo test --locked -p lithium-render --lib storm_field::tests::gpu_field -- --ignored --nocapture --test-threads=1
+          cargo run --locked -p lithium-render --example storm_field_check -- --software > "${RUNNER_TEMP}/storm-field-r08.json"
+          # Actual BLAS/TLAS + query correctness under an explicitly software-only test.
+          cargo test --locked -p lithium-render --example cm_rtx_check software_only_aabb_ray_queries_match_cpu -- --ignored --test-threads=1 --nocapture
           # Shared storm owner: direct presentation, rollback, resize and snapshot identity.
           cargo test --locked -p lithium-render --example cm_storm_viewer -- --ignored --nocapture --test-threads=1
           # Require actual 64-bit integer support in addition to the baseline run.
@@ -113,8 +120,12 @@ jobs:
           printf '%s  %s\n' '4c1199a686c01e7dfb86aed2a6515b2cb0df2c220612650e1e01cbdeff63cfa8' "${RUNNER_TEMP}/cm-perspective.png" | sha256sum --check
           printf '%s  %s\n' '9e294412dc439dcee14e8922d0775ad92d4817132f56900479465942eb7ae5f7' "${RUNNER_TEMP}/cm-orthographic.png" | sha256sum --check
           # The same owner records actual Kira samples and GPU images from one cursor.
-          cargo run --locked -p lithium-render --example cm_storm_viewer -- --capture "${RUNNER_TEMP}/storm-r07" --software
+          cargo run --locked -p lithium-render --example cm_storm_viewer -- --capture "${RUNNER_TEMP}/storm-r07" --software --r07
           python3 scripts/atmosphere/check_storm_viewer.py "${RUNNER_TEMP}/storm-r07"
+          cargo run --locked -p lithium-render --example cm_storm_viewer -- --capture "${RUNNER_TEMP}/storm-r08" --software
+          python3 scripts/atmosphere/check_storm_viewer.py "${RUNNER_TEMP}/storm-r08"
+          cargo run --locked -p lithium-render --example cm_storm_viewer -- --capture "${RUNNER_TEMP}/storm-r08-intracloud" --software --intracloud
+          python3 scripts/atmosphere/check_storm_viewer.py "${RUNNER_TEMP}/storm-r08-intracloud"
       - name: Capture the real thunder mixer and centimetre propagation
         shell: bash
         run: |

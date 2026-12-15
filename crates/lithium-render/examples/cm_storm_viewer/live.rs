@@ -210,7 +210,7 @@ impl Viewer {
             range: view.range_cm,
             key: self.host.key(),
             captured: self.captured,
-            busy: status.active,
+            busy: status.active || status.preparing,
             muted: status.paths.muted,
             ready: status.readiness,
             work: view.work,
@@ -300,11 +300,13 @@ impl Viewer {
             self.draw_accepted(&target)?;
         }
         if self.request_strike {
-            match self.host.trigger()? {
+            let outcome = self.host.trigger()?;
+            match outcome {
                 StartOutcome::Started(schedule) => eprintln!(
                     "Strike {} scheduled at device frame {} ({} Hz)",
                     schedule.id, schedule.start_device_frame, schedule.sample_rate_hz
                 ),
+                StartOutcome::Preparing => {}
                 StartOutcome::Busy => {
                     eprintln!("Strike still active; replay is available after retirement.")
                 }
@@ -315,7 +317,7 @@ impl Viewer {
                     return Err("strike publication unexpectedly backpressured".into());
                 }
             }
-            self.request_strike = false;
+            self.request_strike = matches!(outcome, StartOutcome::Preparing);
         }
         self.update_title();
         self.window.pre_present_notify();

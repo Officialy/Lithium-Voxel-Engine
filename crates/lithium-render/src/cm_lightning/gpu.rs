@@ -1,5 +1,6 @@
 //! Retained GPU resources and ordering for one centimetre lightning view.
 
+use super::storm::{PreparedStormTransport, StormAdmission, StormTransport, StormTransportConfig};
 use super::{LightningEnergy, LightningError, PreparedLightning, shader_source};
 use crate::cm_gpu::{CmMaterialPass, CmMaterialTable, CmRayQ12, Q12TraceReceipt, SnapshotGpu};
 use crate::{passes::storage_entry, shader::validated};
@@ -40,11 +41,12 @@ pub struct CmLightningPass {
     traced: Option<Q12TraceReceipt>,
     has_output: bool,
     extra_bytes: u64,
+    transport: Option<StormTransport>,
 }
 
 impl CmLightningPass {
     /// Allocate one exact image and the admitted immutable event's GPU packets.
-    /// Additional logical GPU bytes are `4*pixels + 48*segments + 16*edges + 32`.
+    /// Additional logical GPU bytes are `4*pixels + 48*segments + 64*edges + 32`.
     /// The private material image adds its documented `136*pixels + 1024` bytes.
     /// `max_segment_tests` bounds pixels times segments, with a hard ceiling of
     /// 2^30. Reject an expensive view before allocating any image resources.
@@ -57,6 +59,71 @@ impl CmLightningPass {
         max_segment_tests: u64,
         prepared: &PreparedLightning,
     ) -> Result<Self, LightningError> {
+        Self::allocate(
+            device,
+            snapshot,
+            table,
+            size,
+            max_pixels,
+            max_segment_tests,
+            prepared,
+            true,
+        )
+    }
+
+    /// Allocate opt-in single-scattering cloud illumination and voxel-occluded
+    /// surface flash. All emitter-bin, volume, memory and work approximations
+    /// are explicit in `config`; zero exposure still copies material bytes.
+    // Keep the established image-owner inputs explicit; transport is one
+    // additional opt-in policy instead of changing the existing constructor.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_with_transport(
+        device: &wgpu::Device,
+        snapshot: &SnapshotGpu,
+        table: &CmMaterialTable,
+        size: UVec2,
+        max_pixels: usize,
+        max_segment_tests: u64,
+        prepared: &PreparedLightning,
+        config: StormTransportConfig,
+    ) -> Result<Self, LightningError> {
+        let transport = PreparedStormTransport::new(prepared, size, config)?;
+        let mut pass = Self::allocate(
+            device,
+            snapshot,
+            table,
+            size,
+            max_pixels,
+            max_segment_tests,
+            prepared,
+            false,
+        )?;
+        let transport = StormTransport::new(
+            device,
+            snapshot,
+            &pass.material,
+            &pass.view,
+            &pass.energy,
+            transport,
+        )?;
+        pass.extra_bytes += transport.admission().gpu_bytes;
+        pass.transport = Some(transport);
+        Ok(pass)
+    }
+
+    // Shared constructor retains the public image-owner arguments plus its
+    // private surface-mode switch; no independently mutable options are stored.
+    #[allow(clippy::too_many_arguments)]
+    fn allocate(
+        device: &wgpu::Device,
+        snapshot: &SnapshotGpu,
+        table: &CmMaterialTable,
+        size: UVec2,
+        max_pixels: usize,
+        max_segment_tests: u64,
+        prepared: &PreparedLightning,
+        unshadowed_surface: bool,
+    ) -> Result<Self, LightningError> {
         if snapshot.window() != prepared.window() {
             return Err(LightningError::Binding);
         }
@@ -68,14 +135,18 @@ impl CmLightningPass {
         }
         let segment_bytes = std::mem::size_of_val(prepared.segments()) as u64;
         let energy_bytes = (prepared.edge_count() * size_of::<LightningEnergy>()) as u64;
+        let bounds_bytes = std::mem::size_of_val(prepared.edge_bounds()) as u64;
         let limits = device.limits();
-        if [segment_bytes, energy_bytes].into_iter().any(|bytes| {
-            bytes == 0
-                || bytes > limits.max_storage_buffer_binding_size
-                || bytes > limits.max_buffer_size
-        }) || size.x.div_ceil(8) > limits.max_compute_workgroups_per_dimension
+        if [segment_bytes, energy_bytes, bounds_bytes]
+            .into_iter()
+            .any(|bytes| {
+                bytes == 0
+                    || bytes > limits.max_storage_buffer_binding_size
+                    || bytes > limits.max_buffer_size
+            })
+            || size.x.div_ceil(8) > limits.max_compute_workgroups_per_dimension
             || size.y.div_ceil(8) > limits.max_compute_workgroups_per_dimension
-            || limits.max_storage_buffers_per_shader_stage < 5
+            || limits.max_storage_buffers_per_shader_stage < 6
         {
             return Err(LightningError::DeviceLimit);
         }
@@ -116,6 +187,7 @@ impl CmLightningPass {
                         },
                         count: None,
                     },
+                    storage_entry(9, true, 48),
                 ],
             });
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -146,6 +218,11 @@ impl CmLightningPass {
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
+            let bounds = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("cm lightning conservative edge bounds"),
+                contents: bytemuck::cast_slice(prepared.edge_bounds()),
+                usage: wgpu::BufferUsages::STORAGE,
+            });
             let style = prepared.style();
             let uniform = LightningUniform {
                 counts: [
@@ -158,7 +235,11 @@ impl CmLightningPass {
                     style.tint[0],
                     style.tint[1],
                     style.tint[2],
-                    style.surface_gain_cm2,
+                    if unshadowed_surface {
+                        style.surface_gain_cm2
+                    } else {
+                        0.0
+                    },
                 ],
             };
             let settings = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -197,6 +278,7 @@ impl CmLightningPass {
                     view_entry(6, material.color_view()),
                     view_entry(7, material.status_view()),
                     view_entry(8, &view),
+                    buffer_entry(9, &bounds, bounds_bytes),
                 ],
             });
             (output, view, pipeline, group, energy)
@@ -211,7 +293,8 @@ impl CmLightningPass {
             last_energy,
             traced: None,
             has_output: false,
-            extra_bytes: 4 * count + segment_bytes + energy_bytes + 32,
+            extra_bytes: 4 * count + segment_bytes + energy_bytes + bounds_bytes + 32,
+            transport: None,
         })
     }
 
@@ -228,6 +311,9 @@ impl CmLightningPass {
         let receipt = self.material.write_and_record(queue, encoder, rays)?;
         self.traced = Some(receipt.clone());
         self.has_output = false;
+        if let Some(transport) = &mut self.transport {
+            transport.camera_changed();
+        }
         self.record_exposure(queue, encoder, exposure)?;
         Ok(receipt)
     }
@@ -253,6 +339,9 @@ impl CmLightningPass {
                 self.output.as_image_copy(),
                 self.output.size(),
             );
+            if let Some(transport) = &self.transport {
+                transport.zero(encoder, self.material.color_texture());
+            }
         } else {
             queue.write_buffer(&self.energy, 0, bytemuck::cast_slice(exposure));
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -266,6 +355,10 @@ impl CmLightningPass {
                 self.material.size().y.div_ceil(8),
                 1,
             );
+            drop(pass);
+            if let Some(transport) = &mut self.transport {
+                transport.record(encoder);
+            }
         }
         self.last_energy.copy_from_slice(exposure);
         self.has_output = true;
@@ -288,11 +381,15 @@ impl CmLightningPass {
 
     /// Composite RGBA8 output. Read only after recording in submission order.
     pub fn color_texture(&self) -> &wgpu::Texture {
-        &self.output
+        self.transport
+            .as_ref()
+            .map_or(&self.output, StormTransport::color_texture)
     }
     /// Sampleable composite output for a downstream presenter.
     pub fn color_view(&self) -> &wgpu::TextureView {
-        &self.view
+        self.transport
+            .as_ref()
+            .map_or(&self.view, StormTransport::color_view)
     }
     /// Unmodified registry-bound material image, paired with the composite.
     pub fn material_texture(&self) -> &wgpu::Texture {
@@ -318,9 +415,25 @@ impl CmLightningPass {
     pub fn extra_gpu_bytes(&self) -> u64 {
         self.extra_bytes
     }
+
+    /// Optional per-pixel transport uncertainty, one u32 in row-major order.
+    /// Bits are documented by `storm::StormStatus`; the primary status remains
+    /// unchanged. The buffer is cleared on exact zero-exposure copies.
+    pub fn transport_status_buffer(&self) -> Option<&wgpu::Buffer> {
+        self.transport.as_ref().map(StormTransport::status_buffer)
+    }
+
+    /// Explicit retained memory, secondary-ray and probe admission for the
+    /// configured transport tier. This is not a measured GPU timing.
+    pub fn transport_admission(&self) -> Option<StormAdmission> {
+        self.transport.as_ref().map(StormTransport::admission)
+    }
 }
 
-fn texture_entry(binding: u32, sample_type: wgpu::TextureSampleType) -> wgpu::BindGroupLayoutEntry {
+pub(super) fn texture_entry(
+    binding: u32,
+    sample_type: wgpu::TextureSampleType,
+) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,
@@ -332,7 +445,11 @@ fn texture_entry(binding: u32, sample_type: wgpu::TextureSampleType) -> wgpu::Bi
         count: None,
     }
 }
-fn buffer_entry(binding: u32, buffer: &wgpu::Buffer, bytes: u64) -> wgpu::BindGroupEntry<'_> {
+pub(super) fn buffer_entry(
+    binding: u32,
+    buffer: &wgpu::Buffer,
+    bytes: u64,
+) -> wgpu::BindGroupEntry<'_> {
     wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
@@ -342,7 +459,7 @@ fn buffer_entry(binding: u32, buffer: &wgpu::Buffer, bytes: u64) -> wgpu::BindGr
         }),
     }
 }
-fn view_entry(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+pub(super) fn view_entry(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::TextureView(view),

@@ -299,7 +299,7 @@ fn validate_palette(palette: SourcePalette<'_>) -> Result<(), MappingError> {
     Ok(())
 }
 
-fn validate_pulse(
+pub(super) fn validate_pulse(
     graph: &ChannelGraph,
     pulse: MappingPulse,
     latest_birth: u64,

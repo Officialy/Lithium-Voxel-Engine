@@ -1,4 +1,4 @@
-//! Sequential, six-neighbour dielectric-breakdown reference growth.
+//! Bounded sequential dielectric-breakdown growth with optional host constraints.
 //!
 //! This CPU laboratory model re-solves after each accepted cell. It is not a
 //! real-time GPU implementation or a validated full leader/plasma model.
@@ -6,6 +6,15 @@
 use super::field::{Boundary, Cell, FieldError, FieldGrid, SolveConfig, SolveReport};
 use super::graph::{ChannelGraph, GraphError, LeaderPolarity, NodeId};
 use thiserror::Error;
+
+mod constraints;
+mod frontier;
+mod neighborhood;
+pub use constraints::{
+    AcceptedAttachment, AllClear, AttachmentContact, CandidateConstraint, CandidateSegment,
+    ConstraintFailure, ConstraintIdentity, SegmentDecision,
+};
+pub use neighborhood::CandidateNeighborhood;
 
 /// Electrical boundary policy for the connected channel.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,6 +73,17 @@ pub enum GrowthStop {
     Stalled,
     /// All positively driven candidates lie on unadmitted prescribed boundaries.
     BoundaryLimited,
+    /// No candidate remains after known host obstructions are removed.
+    GeometryBlocked,
+    /// A whole frontier was refused before random selection or graph mutation.
+    ConstraintRefused {
+        /// Explicit missing-data, capacity, identity or contact-contract failure.
+        reason: ConstraintFailure,
+        /// Candidate parent, or the seed when identity failed before scanning.
+        parent: NodeId,
+        /// Candidate field cell, or the seed when identity failed before scanning.
+        cell: Cell,
+    },
     /// Growth was refused because its field solve did not reach tolerance.
     FieldNotConverged {
         /// Iterations actually performed by the final attempted solve.
@@ -117,14 +137,14 @@ struct Candidate {
     parent: NodeId,
     polarity: LeaderPolarity,
     log_weight: f64,
-    attachment_potential_v: Option<f64>,
+    contact: Option<AttachmentContact>,
 }
 
 /// Owns a bounded field, persistent tree and reusable frontier scratch storage.
 ///
 /// All randomness is local and integer seeded. Floating-point field solves and
 /// logarithms are not promised bit-identical across architectures: persist the
-/// accepted graph for authoritative replay. Six-neighbour growth is grid-biased.
+/// accepted graph for authoritative replay. Both directional modes are grid models.
 pub struct SequentialGrowth {
     field: FieldGrid,
     config: GrowthConfig,
@@ -133,6 +153,10 @@ pub struct SequentialGrowth {
     occupied: Vec<Option<NodeId>>,
     attachment: Vec<bool>,
     candidates: Vec<Candidate>,
+    neighborhood: CandidateNeighborhood,
+    constraint_identity: Option<ConstraintIdentity>,
+    accepted_attachment: Option<AcceptedAttachment>,
+    last_constraint_queries: usize,
     rng: SplitMix64,
     stopped: Option<GrowthStop>,
     last_solve: Option<SolveReport>,
@@ -141,7 +165,16 @@ pub struct SequentialGrowth {
 
 impl SequentialGrowth {
     /// Validates and installs one connected seed into an otherwise unowned field.
-    pub fn new(mut field: FieldGrid, config: GrowthConfig) -> Result<Self, GrowthError> {
+    pub fn new(field: FieldGrid, config: GrowthConfig) -> Result<Self, GrowthError> {
+        Self::new_with_neighborhood(field, config, CandidateNeighborhood::Axial6)
+    }
+
+    /// Installs one seed with an explicit, immutable candidate neighbourhood.
+    pub fn new_with_neighborhood(
+        mut field: FieldGrid,
+        config: GrowthConfig,
+        neighborhood: CandidateNeighborhood,
+    ) -> Result<Self, GrowthError> {
         validate_config(&config)?;
         if field.boundary(config.seed_cell)? != Boundary::Free {
             return Err(GrowthError::InvalidConfig(
@@ -204,7 +237,14 @@ impl SequentialGrowth {
                 field.set_boundary(config.seed_cell, Boundary::FloatingConductor)?;
             }
         }
-        let candidates = reserved_vec(config.max_nodes.saturating_mul(6).min(count))?;
+        // The tree-adjacency guard gives each unoccupied target at most one
+        // parent, and only one polarity can have positive drive at that parent.
+        let candidates = reserved_vec(
+            config
+                .max_nodes
+                .saturating_mul(neighborhood.count())
+                .min(count),
+        )?;
         let rng = SplitMix64(config.random_seed);
         Ok(Self {
             field,
@@ -214,6 +254,10 @@ impl SequentialGrowth {
             occupied,
             attachment,
             candidates,
+            neighborhood,
+            constraint_identity: None,
+            accepted_attachment: None,
+            last_constraint_queries: 0,
             rng,
             stopped: None,
             last_solve: None,
@@ -236,8 +280,8 @@ impl SequentialGrowth {
 
     /// Last bounded solve report, including the post-attachment solve if present.
     ///
-    /// An accepted attachment and electrical convergence are separate results:
-    /// post-attachment relaxation may exhaust its budget while status is Attached.
+    /// `Attached` is published only after this report covers the terminal node
+    /// and converges. A refused final solve may still retain a contact receipt.
     pub fn last_solve(&self) -> Option<&SolveReport> {
         self.last_solve.as_ref()
     }
@@ -276,6 +320,36 @@ impl SequentialGrowth {
             + self.config.attachment_cells.capacity() * size_of::<Cell>()
     }
 
+    /// Immutable directional sampling selected at construction.
+    pub fn neighborhood(&self) -> CandidateNeighborhood {
+        self.neighborhood
+    }
+
+    /// Reserved frontier capacity; no frontier push reallocates during growth.
+    pub fn candidate_capacity(&self) -> usize {
+        self.candidates.capacity()
+    }
+
+    /// Upper bound on candidate-segment queries in one step.
+    pub fn candidate_query_limit(&self) -> usize {
+        self.config
+            .max_nodes
+            .saturating_mul(self.neighborhood.count())
+            .min(self.occupied.len())
+    }
+
+    /// Actual candidate queries in the last attempted frontier scan.
+    pub fn last_constraint_queries(&self) -> usize {
+        self.last_constraint_queries
+    }
+
+    /// Physical contact receipt, separate from the terminal field sample.
+    ///
+    /// A receipt alone does not authorize a pulse: require an `Attached` stop.
+    pub fn attachment(&self) -> Option<&AcceptedAttachment> {
+        self.accepted_attachment.as_ref()
+    }
+
     /// Terminal state, or `None` while another bounded step is allowed.
     pub fn stopped(&self) -> Option<&GrowthStop> {
         self.stopped.as_ref()
@@ -283,12 +357,35 @@ impl SequentialGrowth {
 
     /// Performs one field solve and admits at most one new macro node.
     pub fn step(&mut self) -> Result<GrowthStep, GrowthError> {
+        self.step_constrained(&mut AllClear)
+    }
+
+    /// Solve and classify the entire driven frontier before drawing randomness.
+    ///
+    /// A refusal leaves graph and RNG untouched. Numerical field relaxation and
+    /// the host's own bounded query counters may already have advanced.
+    pub fn step_constrained(
+        &mut self,
+        constraint: &mut impl CandidateConstraint,
+    ) -> Result<GrowthStep, GrowthError> {
         if let Some(reason) = &self.stopped {
             return Ok(GrowthStep::Stopped(reason.clone()));
         }
         if self.graph.nodes().len() == self.config.max_nodes {
             return Ok(self.stop(GrowthStop::NodeBudget));
         }
+        let identity = constraint.identity();
+        if self
+            .constraint_identity
+            .is_some_and(|bound| bound != identity)
+        {
+            return Ok(self.stop(GrowthStop::ConstraintRefused {
+                reason: ConstraintFailure::IdentityChanged,
+                parent: NodeId(0),
+                cell: self.config.seed_cell,
+            }));
+        }
+        self.constraint_identity = Some(identity);
         let solve = self.solve_current_field()?;
         let unconverged = (!solve.converged).then_some(GrowthStop::FieldNotConverged {
             iterations: solve.iterations,
@@ -297,38 +394,49 @@ impl SequentialGrowth {
         if let Some(reason) = unconverged {
             return Ok(self.stop(reason));
         }
-        let boundary_limited = self.collect_frontier()?;
-        if self.candidates.is_empty() {
-            return Ok(self.stop(if boundary_limited {
-                GrowthStop::BoundaryLimited
-            } else {
-                GrowthStop::Stalled
-            }));
+        if let Some(reason) = self.collect_frontier(constraint)? {
+            return Ok(self.stop(reason));
         }
         let selected = self.select_candidate()?;
         let birth_time_us =
             self.config.seed_time_us + self.graph.nodes().len() as u64 * self.config.step_time_us;
         let id = self.graph.append(
             selected.parent,
-            self.field.position_m(selected.cell)?,
+            match selected.contact {
+                Some(contact) => contact.position_m,
+                None => self.field.position_m(selected.cell)?,
+            },
             birth_time_us,
             selected.polarity,
         )?;
         self.cells.push(selected.cell);
         self.occupied[cell_index(selected.cell, self.field.dimensions())] = Some(id);
-        if let Some(potential_v) = selected.attachment_potential_v {
+        if let Some(contact) = selected.contact {
+            let potential_v = contact.potential_v;
+            self.accepted_attachment = Some(AcceptedAttachment {
+                node: id,
+                cell: selected.cell,
+                constraint_identity: identity,
+                contact,
+            });
             self.field.set_floating_charge_c(0.0)?;
             for &cell in &self.cells {
                 self.field
                     .set_boundary(cell, Boundary::FixedPotential(potential_v))?;
             }
-            let terminal = self.stop(GrowthStop::Attached {
-                node: id,
-                cell: selected.cell,
-                potential_v,
-            });
-            self.solve_current_field()?;
-            return Ok(terminal);
+            let final_solve = self.solve_current_field()?;
+            return Ok(self.stop(if final_solve.converged {
+                GrowthStop::Attached {
+                    node: id,
+                    cell: selected.cell,
+                    potential_v,
+                }
+            } else {
+                GrowthStop::FieldNotConverged {
+                    iterations: final_solve.iterations,
+                    residual_v: final_solve.residual_v,
+                }
+            }));
         }
         let boundary = match self.config.conductor {
             ConductorMode::FixedPotential { potential_v, .. } => {
@@ -342,8 +450,16 @@ impl SequentialGrowth {
 
     /// Runs the bounded event to an explicit stopping reason.
     pub fn run(&mut self) -> Result<GrowthStop, GrowthError> {
+        self.run_constrained(&mut AllClear)
+    }
+
+    /// Run a bounded event using one immutable host binding for all candidates.
+    pub fn run_constrained(
+        &mut self,
+        constraint: &mut impl CandidateConstraint,
+    ) -> Result<GrowthStop, GrowthError> {
         loop {
-            if let GrowthStep::Stopped(reason) = self.step()? {
+            if let GrowthStep::Stopped(reason) = self.step_constrained(constraint)? {
                 return Ok(reason);
             }
         }
@@ -352,69 +468,6 @@ impl SequentialGrowth {
     fn stop(&mut self, reason: GrowthStop) -> GrowthStep {
         self.stopped = Some(reason.clone());
         GrowthStep::Stopped(reason)
-    }
-
-    fn collect_frontier(&mut self) -> Result<bool, GrowthError> {
-        self.candidates.clear();
-        let dimensions = self.field.dimensions();
-        let mut blocked = false;
-        for node in self.graph.nodes() {
-            let cell = self.cells[node.id.index()];
-            let potential = self.field.potential_v(cell)?;
-            for next in self.field.neighbors6(cell)? {
-                let next_index = cell_index(next, dimensions);
-                if self.occupied[next_index].is_some() {
-                    continue;
-                }
-                // Reject physical conductor loops/mergers in this tree reference.
-                let adjacent = self
-                    .field
-                    .neighbors6(next)?
-                    .filter(|&n| self.occupied[cell_index(n, dimensions)].is_some())
-                    .count();
-                if adjacent != 1 {
-                    continue;
-                }
-                for polarity in [LeaderPolarity::Positive, LeaderPolarity::Negative] {
-                    if !self.allows_polarity(node.polarity, polarity) {
-                        continue;
-                    }
-                    let drive = polarity.sign() * (potential - self.field.potential_v(next)?)
-                        / self.field.spacing_m()
-                        - self.config.threshold_v_per_m;
-                    if !drive.is_finite() {
-                        return Err(GrowthError::NonFiniteWeight);
-                    }
-                    if drive <= 0.0 {
-                        continue;
-                    }
-                    let attachment_potential_v = match self.field.boundary(next)? {
-                        Boundary::Free => None,
-                        Boundary::FixedPotential(potential_v) if self.attachment[next_index] => {
-                            Some(potential_v)
-                        }
-                        Boundary::FixedPotential(_) => {
-                            blocked = true;
-                            continue;
-                        }
-                        Boundary::FloatingConductor => continue,
-                    };
-                    let log_weight = self.config.exponent
-                        * (drive.ln() - self.config.reference_field_v_per_m.ln());
-                    if !log_weight.is_finite() {
-                        return Err(GrowthError::NonFiniteWeight);
-                    }
-                    self.candidates.push(Candidate {
-                        cell: next,
-                        parent: node.id,
-                        polarity,
-                        log_weight,
-                        attachment_potential_v,
-                    });
-                }
-            }
-        }
-        Ok(blocked)
     }
 
     fn allows_polarity(&self, branch: Option<LeaderPolarity>, sign: LeaderPolarity) -> bool {
@@ -527,3 +580,11 @@ impl SplitMix64 {
 #[cfg(test)]
 #[path = "growth_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "growth/constraint_tests.rs"]
+mod constraint_tests;
+
+#[cfg(test)]
+#[path = "growth/neighborhood_tests.rs"]
+mod neighborhood_tests;

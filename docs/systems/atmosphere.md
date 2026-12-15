@@ -22,7 +22,10 @@ these implemented adapters from the remaining production integration gates.
 The opt-in [R07 storm viewer](../atmosphere/storm-viewer-r07.md) now presents the
 composite and drives the voice from one accepted camera/snapshot/sample-clock
 owner, including a sequential device-free capture mode. It does not replace the
-ordinary application renderer.
+ordinary application renderer. The [R08 integration](../atmosphere/storm-integration-r08.md)
+adds grounded and constrained intracloud Cubic26 fixtures, asynchronous acoustic
+queries, bounded cloud/occluded surface light, accepted-event/schedule persistence
+and separate GPU-field/ray-query acceptance prototypes.
 
 The user rejected R02's thunder and preferred B in the
 [R03 listening comparison](../atmosphere/thunder-audition-r03.md), describing A
@@ -67,29 +70,36 @@ the model does not claim to conserve a storm's charge reservoirs.
 `SequentialGrowth` owns the whole channel it installs into a field. It supports
 a prescribed-potential leader or a floating bidirectional seed. A stable seeded
 integer random stream selects from a polarity-aware frontier. The reference
-uses six axis neighbours, rejects prospective loop/merger cells and exposes
-its grid orientation bias. This is a stochastic engineering reference, not a
+defaults to six axis neighbours; an explicit Cubic26 mode adds length-normalized
+diagonals. Both reject prospective loop/merger cells in their selected neighbourhood
+and retain a declared cubic-grid orientation bias. This is a stochastic engineering reference, not a
 streamer/plasma simulation or a real-time growth implementation.
 
 Only explicitly supplied fixed-potential target cells are eligible for
 attachment. Reaching one converts the owned channel to that target potential
-and performs a bounded field solve. A laboratory attachment is not an
-authoritative voxel impact. A later engine adapter must validate exact geometry,
-availability, revision and material before issuing any world command.
+and performs a bounded field solve. The `CandidateConstraint` interface validates driven candidate geometry before
+selection. `lithium_render::cm_electrical` supplies exact voxel traversal,
+registry-bound electrical roles and retained contact cell/face/position receipts.
+Physical contact remains separate from the field sample. These inspections issue
+no world mutation; a production host must validate persistent authority before
+issuing an impact command.
 
 Stopping reasons distinguish node budget, zero driving weights, excluded domain
 boundaries, insufficient solver convergence and accepted attachment. Adding a
 node changes the conductor after the preceding solve; compare
 `last_solve_node_count()` with the graph length. `solve_current_field()` explicitly
-solves the final graph for diagnostics. An attachment can be accepted while its
-subsequent field solve remains unconverged; inspect both results.
+solves the final graph for diagnostics. A geometric contact receipt may exist after an exhausted solve, but `Attached`
+now requires convergence of the full final graph. `GroundedDischarge` exposes its
+attachment-root pulse only after that gate passes.
 
 Node serials survive appends, and `distances_from()` derives arclength from a
 chosen pulse origin without rewriting topology. A return pulse can therefore
 start at an attachment rather than at the initiating seed. Floating-point field
 solves and transcendental functions are not promised bit-identical across
 architectures. Persist an accepted graph for authoritative replay; the current
-CSV is a diagnostic export, not a versioned persistence or network schema.
+CSV remains diagnostic. AcceptedEvent provides a separately validated versioned
+graph/pulse record; StormSchedule provides bounded integer-time continuation.
+These formats are not the ordinary engine world-save/network protocol.
 
 ## Continuous presentation geometry
 
@@ -269,7 +279,9 @@ explicit unavailable outcomes. Neither snapshots nor traversal enter callbacks.
 The independent GPU pass composites refined channel cores and glow against
 actual Q12 voxel hit depth. It preserves unresolved base pixels and status, copies
 zero-energy frames exactly and sleeps when unchanged. Its surface flash is an
-unshadowed authored approximation. Clouds, RTX queries and field solving are
+unshadowed authored approximation in the R07 mode. R08 adds a separate bounded
+cloud/occluded-light mode and separately checked field/ray-query prototypes.
+The original R06 path's clouds, RTX queries and field solving are
 not part of this first compute consumer.
 
 Pipeline defaults are 16 events, 32 commands, 64 MiB and 2,048 scratch frames.
@@ -410,7 +422,31 @@ user feedback. See
 [the session handoff](../atmosphere-next-steps.md) for executed verification and
 remaining work. Repository-wide acceptance also requires `scripts/check.sh`.
 
-Future work must separately establish a bounded GPU field/growth implementation,
-cloud-volume light integration, accelerated large-scene channel visibility,
-windowed synchronized presentation and production weather-event scheduling. Preserve the reference models as
-oracles and record approximation/fallback behaviour when adding those paths.
+The inspection paths below now provide bounded GPU field computation,
+cloud-volume flash transport, synchronized presentation and persisted event
+scheduling. Production work still needs GPU-assisted leader growth, large-world
+admission, independently lit weather clouds and a weather-state owner. Preserve
+the reference models as oracles and record each approximation and refusal path
+when extending those implementations.
+
+## R08 execution and replay boundaries
+
+The full [R08 contract](../atmosphere/storm-integration-r08.md) specifies the current
+viewer paths. The atmosphere crate remains engine/device-independent. Host voxel
+constraints, GPU field compute and flash transport live in lithium-render; exact
+material acoustics remain in lithium-audio. A sleeping dispatcher feeds a bounded
+Background lane so ordinary accepted-view polling performs no traversal or wait.
+Explicit offline capture alone drains worker results before advancing PCM.
+
+The viewer serializes and decodes its accepted graph/pulses before building both
+consumers. Capture schedules two repeat-template intents, saves/reloads scheduler
+continuation before the second, and checks distinct persisted serials and a common
+fresh device-frame origin. Source generation, geometry validation and graph growth
+stay outside rendering and audio callbacks. B source synthesis is unchanged.
+
+Cloud flash uses authored single scattering and trilinearly sampled retained
+irradiance, with bounded canonical emitter bins and exact Q12 shadow queries.
+The GPU field prototype reads back for an independent binary64 residual/charge
+check; CPU growth remains authoritative. A separate procedural-AABB ray-query
+fixture exercises Vulkan acceleration structures without replacing the storm
+transport backend. Native presentation/audio and RTX timing require target runs.

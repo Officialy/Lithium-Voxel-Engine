@@ -58,8 +58,12 @@ examples exercise moving listeners, centimetre material paths and a Vulkan
 lightning image. The [synchronized storm viewer](docs/atmosphere/storm-viewer-r07.md)
 runs with `cargo run --release -p lithium-render --example cm_storm_viewer`.
 It shares the accepted camera, voxel snapshot and rendered-sample clock between
-lightning and thunder; Space triggers a strike. Cloud-volume lighting remains
-in development.
+lightning and thunder; Space triggers a strike. The
+[R08 mode](docs/atmosphere/storm-integration-r08.md) adds voxel-grounded Cubic26
+attachment, asynchronous acoustics, bounded cloud flash and occluded surface
+lighting, plus saved event/schedule replay. Use `--r07` for the retained prior
+fixture. Target hardware acceptance and production weather orchestration remain
+separate integration gates.
 
 Start at [docs/README.md](docs/README.md). Each system has an overview
 page and a maths page in [docs/systems/](docs/systems/README.md), and
