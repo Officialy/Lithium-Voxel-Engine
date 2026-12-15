@@ -5,7 +5,7 @@
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90), tree `98978a0091d373b136d262027108a39b8b19306a` (exact B01 orbit lens), then the B01 CPU work counts (`cm_b01 --measure`) |
+| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90), tree `98978a0091d373b136d262027108a39b8b19306a` (exact B01 orbit lens), then [589e8b4](https://github.com/Officialy/Lithium-Voxel-Engine/commit/589e8b4), tree `0d892349bd98243b404f49435c8340de530cd755` (B01 CPU work counts, `cm_b01 --measure`) |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
 | Evidence | [First RTX 3070 Ti runs](1cm-rtx-checkpoint.md), [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806), [hosted workflow for d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49563841061), [hosted workflow for 56d4881](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49590838254) (exact lens; printed the pinned digest on hosted Linux) |
 | Workspace | No uncommitted changes remain. Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
@@ -117,11 +117,13 @@ adapters and results.
   camera yaw one ulp apart. The exact lens removed that difference.
 - `cm_b01 --measure` gives the B01 benchmark metrics as CPU work
   counts at both anchors: minimal tree probes against flat 1 cm,
-  32 cm and 512 cm walks, the export payload by level, and the exposed
-  surface against the top cells the orbit reaches. Its probe totals
+  32 cm and 512 cm walks, the export payload by level, and the
+  extractable exposed surface against the top cells the orbit reaches. Its probe totals
   equal the GPU totals. Each probe replaces 87, 274 and 453 unit-cell
   steps at 2, 10 and 50 m. Windows and WSL print identical output. See
-  [B01 work counts](1cm-b01.md#cpu-work-counts).
+  [B01 work counts](1cm-b01.md#cpu-work-counts). `scripts/check.sh` on
+  an LF archive of tree `0d89234` passed 1,778 tests with 0 failed and
+  103 ignored, plus the pack check. No workflow step runs `--measure`.
 - The RTX B05 suite reproduced all three checksums in 30 runs. Leaf
   reuse cut pooled device time by 14.66% on the checkerboard and
   16.23% on the sparse band, in every round, and left random layers
