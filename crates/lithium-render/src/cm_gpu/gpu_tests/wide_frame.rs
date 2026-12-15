@@ -5,20 +5,20 @@ use super::frame::capture::{HitReadback, destination, read_bytes};
 use super::*;
 use lithium_core::cm_ray::{ExactRay, RayOrigin};
 
-const LIMITS: ExportLimits = ExportLimits {
+pub(super) const LIMITS: ExportLimits = ExportLimits {
     roots: 24,
     branches: 16,
     child_refs: 1024,
     leaves: 4,
     leaf_bytes: 4096,
 };
-const WORDS: usize = 1 << 16;
+pub(super) const WORDS: usize = 1 << 16;
 // Local cell of the single mixed leaf's solid voxel.
 const LEAF: [i32; 3] = [5000, 100, 100];
 
 // A 24-root X row: air everywhere, solid root 20, unknown root 22 and
 // one voxel of `leaf` material in root 9.
-fn row(grid: ExportWindow, leaf: u8) -> TreeSnapshot {
+pub(super) fn row(grid: ExportWindow, leaf: u8) -> TreeSnapshot {
     let mut tree = TreeWorld::new(
         RegistryKey([0x2b; 32]),
         TreeLimits {
@@ -36,7 +36,7 @@ fn row(grid: ExportWindow, leaf: u8) -> TreeSnapshot {
     tree.snapshot()
 }
 
-fn packets(grid: ExportWindow) -> Vec<WideRayQ12> {
+pub(super) fn packets(grid: ExportWindow) -> Vec<WideRayQ12> {
     let segment = |cell: [i32; 3], fraction: [f64; 3], delta: [f64; 3], work| {
         let origin = RayOrigin::new(point(grid, cell), fraction).unwrap();
         let exact = ExactRay::segment(origin, delta).unwrap();

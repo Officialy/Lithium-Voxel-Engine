@@ -133,6 +133,9 @@ def main():
         if ("cm_surface.wgsl", None) in jobs:
             jobs.remove(("cm_surface.wgsl", None))
             jobs.extend(("cm_surface.wgsl", variant) for variant in ("int64", "fallback", "int64_wide"))
+        # WideMaterialPass compiles the same material module with its extent.
+        if ("cm_material.wgsl", None) in jobs:
+            jobs.append(("cm_material.wgsl", "wide"))
         if any(os.path.exists(os.path.join(shaders, name)) for name in CM_PARTS):
             try:
                 cm_sources = centimetre_sources(shaders, tmp)
@@ -157,7 +160,7 @@ def main():
                 label = f"{name} ({variant})"
             else:
                 src = compose(shaders, name)
-                label = name
+                label = name if variant is None else f"{name} ({variant})"
             if not re.search(r"@(compute|vertex|fragment)", src):
                 continue
             wgsl = os.path.join(tmp, name if variant is None else f"{variant}_{name}")
@@ -173,6 +176,8 @@ def main():
                 extra.extend(["--override", "CM_REUSE_LAST_LEAF=1"])
             if variant == "int64_wide":
                 extra.extend(["--override", "CM_SURFACE_EXTENT=12288"])
+            if name == "cm_material.wgsl" and variant == "wide":
+                extra.extend(["--override", "CM_MATERIAL_EXTENT=12288"])
             r = subprocess.run([NAGA, *extra, wgsl, msl], capture_output=True, text=True)
             if r.returncode != 0:
                 print(f"{label}: naga failed\n{r.stderr[-800:]}")

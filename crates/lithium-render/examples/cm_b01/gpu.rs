@@ -1,8 +1,48 @@
-//! Explicit CPU-Vulkan parity, including first failing probe allowances.
+//! Explicit native-Int64 parity, including first failing probe allowances,
+//! on a CPU Vulkan adapter or one exactly named discrete adapter.
 
-use super::{Result, Scene, Segment, WORK, cm_software};
+use super::{Result, Scene, Segment, WORK, cm_discrete, cm_software};
 use lithium_core::cm_tree::{Query, SnapshotExport};
 use lithium_render::cm_gpu::{CmHit, CmStatus, WideRayQ12, WideSnapshotGpu};
+
+/// Where wide GPU work runs. Neither choice falls back to the other.
+#[derive(Debug, PartialEq)]
+pub(super) enum Target {
+    /// An isolated CPU Vulkan adapter, enabling `SHADER_INT64` if offered.
+    Software,
+    /// The single discrete Vulkan adapter with exactly this name. The
+    /// device must enable `SHADER_INT64`.
+    Hardware(String),
+}
+
+impl Target {
+    pub fn device(&self) -> Result<(wgpu::Device, wgpu::Queue)> {
+        let required = wgpu::Features::SHADER_INT64;
+        match self {
+            Self::Software => cm_software::software_device(required),
+            Self::Hardware(name) => {
+                let adapter = cm_discrete::adapter(name)?;
+                let (device, queue) =
+                    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                        label: Some("B01/B09 native hardware parity"),
+                        required_features: required,
+                        ..Default::default()
+                    }))?;
+                if !device.features().contains(required) {
+                    return Err("SHADER_INT64 was not enabled on the device".into());
+                }
+                let limits = device.limits();
+                eprintln!(
+                    "Device limits: storage binding {} bytes, buffer {} bytes, dispatch {} workgroups",
+                    limits.max_storage_buffer_binding_size,
+                    limits.max_buffer_size,
+                    limits.max_compute_workgroups_per_dimension,
+                );
+                Ok((device, queue))
+            }
+        }
+    }
+}
 
 pub(super) struct Pair {
     device: wgpu::Device,
@@ -12,8 +52,13 @@ pub(super) struct Pair {
 }
 
 impl Pair {
-    pub fn new(a: &SnapshotExport, b: &SnapshotExport, words: usize) -> Result<Self> {
-        let (device, queue) = cm_software::software_device(wgpu::Features::SHADER_INT64)?;
+    pub fn new(
+        target: &Target,
+        a: &SnapshotExport,
+        b: &SnapshotExport,
+        words: usize,
+    ) -> Result<Self> {
+        let (device, queue) = target.device()?;
         let near = WideSnapshotGpu::new(&device, a, words)?;
         let far = WideSnapshotGpu::new(&device, b, words)?;
         for (gpu, cpu) in [(&near, a), (&far, b)] {

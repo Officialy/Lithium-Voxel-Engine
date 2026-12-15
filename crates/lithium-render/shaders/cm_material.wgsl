@@ -23,6 +23,9 @@ struct CmSurfacePoint {
 const TICKS: i32 = 4096;
 const HIT: u32 = 1u;
 const INVALID_RAY: u32 = 5u;
+// Window extent in cm per axis. The default is the V1 window. Only the
+// native wide pass overrides it, with 12,288; twin of material_pixel's bound.
+override CM_MATERIAL_EXTENT: u32 = 1024u;
 const UNKNOWN: u32 = 255u;
 const FACE_SHIFT: u32 = 8u;
 const INITIAL: u32 = 1u << 14u;
@@ -41,10 +44,10 @@ fn surface_flags(hit: CmHit, point: CmSurfacePoint) -> u32 {
     let n = point.normal;
     if point.status != HIT || point.material != hit.material || any(n != hit.normal) ||
        point.material == 0u || point.material > 255u || hit.pad != 0u ||
-       hit.t_num >= hit.t_den || hit.t_den > 1024u * u32(TICKS) ||
+       hit.t_num >= hit.t_den || hit.t_den > CM_MATERIAL_EXTENT * u32(TICKS) ||
        (all(n == zero) != (hit.t_num == 0u)) ||
        any(n < vec3<i32>(-1)) || any(n > vec3<i32>(1)) ||
-       any(hit.cell < zero) || any(hit.cell >= vec3<i32>(1024)) {
+       any(hit.cell < zero) || any(hit.cell >= vec3<i32>(i32(CM_MATERIAL_EXTENT))) {
         return HIT | MALFORMED;
     }
     let lo = hit.cell * TICKS;

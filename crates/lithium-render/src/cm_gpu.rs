@@ -43,7 +43,8 @@ pub use dispatch::{Q12Traversal, SnapshotGpu};
 pub use layout::{CmHit, CmRay, CmStatus};
 pub use material::{
     CmImageBatch, CmIndexedOutput, CmMaterialOutput, CmMaterialPass, CmMaterialTable,
-    MATERIAL_ID_SHIFT, material_pixel, material_shader_source,
+    MATERIAL_ID_SHIFT, WideMaterialPass, material_pixel, material_shader_source,
+    wide_material_pixel,
 };
 pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
 pub use snapshot::PackedSnapshot;

@@ -67,7 +67,7 @@ pub(super) struct BatchSource {
 }
 
 impl SnapshotGpu {
-    fn source(&self) -> BatchSource {
+    pub(super) fn source(&self) -> BatchSource {
         BatchSource {
             buffer: self.buffer.clone(),
             layout: self.layout.clone(),

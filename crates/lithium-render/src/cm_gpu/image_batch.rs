@@ -211,13 +211,19 @@ impl ImageTrace {
         max_pixels: usize,
         count: usize,
     ) -> Result<Self, CmGpuError> {
-        Ok(Self {
-            batch: Q12Batch::new(device, snapshot, count, count)?,
+        Q12Batch::new(device, snapshot, count, count)
+            .map(|batch| Self::from_batch(batch, size, max_pixels))
+    }
+
+    // Wrap a batch whose active count equals the admitted pixel count.
+    pub(super) fn from_batch(batch: Q12Batch, size: UVec2, max_pixels: usize) -> Self {
+        Self {
+            batch,
             size,
             max_pixels,
             traced: None,
             needs_points: false,
-        })
+        }
     }
 
     pub(super) fn resize(
@@ -245,11 +251,20 @@ impl ImageTrace {
         device: &wgpu::Device,
         snapshot: &SnapshotGpu,
     ) -> Result<(), CmGpuError> {
-        self.batch.rebind_snapshot(device, snapshot)?;
+        self.rebind_source(device, snapshot.source())
+    }
+
+    pub(super) fn rebind_source(
+        &mut self,
+        device: &wgpu::Device,
+        source: BatchSource,
+    ) -> Result<(), CmGpuError> {
+        let buffer = source.buffer.clone();
+        self.batch.rebind_source(device, source)?;
         if self
             .traced
             .as_ref()
-            .is_some_and(|r| !r.belongs_to(snapshot))
+            .is_some_and(|r| *r.snapshot_buffer() != buffer)
         {
             self.traced = None;
         }

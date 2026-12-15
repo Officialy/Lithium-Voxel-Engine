@@ -1,13 +1,16 @@
-//! Full B01/B09 wide preview on CPU Vulkan. Every orbit view is traced
-//! through two retained native-Int64 batches and surface passes, one per
-//! anchor. Every pixel is compared with the CPU tree before images are saved.
+//! Full B01/B09 wide preview. Every orbit view is traced through two
+//! retained native-Int64 material passes and diagnostic images, one per
+//! anchor. Every record, point and pixel is compared across anchors and with
+//! the CPU references before the GPU images are saved.
 
-use super::{Result, Scene, WORK, cm_software, rays};
+use super::gpu::Target;
+use super::{Prepared, Result, Scene, WORK, rays};
 use glam::UVec2;
-use image::{ImageFormat, Rgb, RgbImage};
-use lithium_core::cm_tree::{Query, SnapshotExport};
+use image::{ImageFormat, RgbaImage};
+use lithium_core::cm_tree::Query;
 use lithium_render::cm_gpu::{
-    CmHit, CmStatus, CmSurfacePoint, WideQ12Batch, WideRayQ12, WideSnapshotGpu, WideSurfacePass,
+    CmDiagnostic, CmHit, CmMaterialTable, CmStatus, CmSurfacePoint, DiagnosticPalette,
+    WideMaterialPass, WideRayQ12, WideSnapshotGpu, diagnostic_pixel, wide_material_pixel,
     wide_surface_point,
 };
 use std::path::Path;
@@ -15,32 +18,68 @@ use std::path::Path;
 // Six times the 33 × 19 verification views; 22,572 rays per view.
 const SIZE: UVec2 = UVec2::new(198, 114);
 const COUNT: usize = (SIZE.x * SIZE.y) as usize;
+// Texture copies need 256-byte rows: 198 four-byte texels pad to 1,024.
+const ROW_BYTES: u32 =
+    (SIZE.x * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+
+// Opaque colours for the plane's three layers; ID 3 is the grass top.
+fn colors() -> DiagnosticPalette {
+    let mut colors = [[255, 0, 255, 255]; 256];
+    colors[0] = [0; 4];
+    colors[1] = [161, 120, 82, 255];
+    colors[2] = [125, 139, 96, 255];
+    colors[3] = [118, 182, 92, 255];
+    colors
+}
+
+/// One view's records and both images, read back from one lane.
+#[derive(Default, PartialEq)]
+struct View {
+    hits: Vec<CmHit>,
+    points: Vec<CmSurfacePoint>,
+    material: Vec<[u8; 4]>,
+    material_flags: Vec<u32>,
+    diagnostic: Vec<[u8; 4]>,
+    diagnostic_flags: Vec<u32>,
+}
 
 /// One anchor's retained GPU state and explicit capture buffers.
 struct Lane {
-    batch: WideQ12Batch,
-    pass: WideSurfacePass,
-    hits: wgpu::Buffer,
-    points: wgpu::Buffer,
+    pass: WideMaterialPass,
+    diagnostic: CmDiagnostic,
+    captures: [wgpu::Buffer; 6],
 }
 
 impl Lane {
-    fn new(device: &wgpu::Device, snapshot: &WideSnapshotGpu) -> Result<Self> {
-        let batch = WideQ12Batch::new(device, snapshot, COUNT, COUNT)?;
-        let pass = WideSurfacePass::new(device, &batch)?;
-        let capture = |label, bytes| {
+    fn new(
+        device: &wgpu::Device,
+        snapshot: &WideSnapshotGpu,
+        table: &CmMaterialTable,
+    ) -> Result<Self> {
+        let pass = WideMaterialPass::new(device, snapshot, table, SIZE, COUNT)?;
+        let diagnostic =
+            CmDiagnostic::new(device, pass.hits_buffer(), COUNT, SIZE, &colors(), COUNT)?;
+        let image = u64::from(ROW_BYTES) * u64::from(SIZE.y);
+        let sizes = [
+            48 * COUNT as u64,
+            32 * COUNT as u64,
+            image,
+            image,
+            image,
+            image,
+        ];
+        let captures = sizes.map(|size| {
             device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes,
+                label: Some("B01 preview capture"),
+                size,
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             })
-        };
+        });
         Ok(Self {
-            batch,
             pass,
-            hits: capture("B01 hit capture", COUNT as u64 * 48),
-            points: capture("B01 point capture", COUNT as u64 * 32),
+            diagnostic,
+            captures,
         })
     }
 
@@ -50,51 +89,88 @@ impl Lane {
         encoder: &mut wgpu::CommandEncoder,
         packets: &[WideRayQ12],
     ) -> Result<()> {
-        let receipt = self
-            .pass
-            .write_and_record(&mut self.batch, queue, encoder, packets)?;
+        let receipt = self.pass.write_and_record(queue, encoder, packets)?;
         if receipt.count() != COUNT {
             return Err("wide preview recorded a partial view".into());
         }
-        let (hits, points) = (self.hits.size(), self.points.size());
-        encoder.copy_buffer_to_buffer(self.batch.hits_buffer(), 0, &self.hits, 0, hits);
-        encoder.copy_buffer_to_buffer(self.pass.points_buffer(), 0, &self.points, 0, points);
+        self.diagnostic.record(encoder, COUNT)?;
+        let [hits, points, images @ ..] = &self.captures;
+        encoder.copy_buffer_to_buffer(self.pass.hits_buffer(), 0, hits, 0, hits.size());
+        encoder.copy_buffer_to_buffer(self.pass.points_buffer(), 0, points, 0, points.size());
+        let textures = [
+            self.pass.color_texture(),
+            self.pass.status_texture(),
+            self.diagnostic.color_texture(),
+            self.diagnostic.status_texture(),
+        ];
+        for (texture, buffer) in textures.into_iter().zip(images) {
+            encoder.copy_texture_to_buffer(
+                texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(ROW_BYTES),
+                        rows_per_image: Some(SIZE.y),
+                    },
+                },
+                texture.size(),
+            );
+        }
         Ok(())
     }
 
-    // Copy into caller-owned vectors, reusing their storage across views.
-    fn read(
-        &self,
-        device: &wgpu::Device,
-        hits: &mut Vec<CmHit>,
-        points: &mut Vec<CmSurfacePoint>,
-    ) -> Result<()> {
-        for buffer in [&self.hits, &self.points] {
+    // Copy into a caller-owned view, reusing its storage across views.
+    fn read(&self, device: &wgpu::Device, view: &mut View) -> Result<()> {
+        for buffer in &self.captures {
             buffer.map_async(wgpu::MapMode::Read, .., |_| {});
         }
         device.poll(wgpu::PollType::wait_indefinitely())?;
-        hits.clear();
-        points.clear();
-        let view = self.hits.slice(..).get_mapped_range()?;
-        hits.extend(
-            view.as_chunks::<48>()
-                .0
-                .iter()
-                .map(|bytes| bytemuck::pod_read_unaligned::<CmHit>(bytes)),
-        );
-        drop(view);
-        let view = self.points.slice(..).get_mapped_range()?;
-        points.extend(
-            view.as_chunks::<32>()
-                .0
-                .iter()
-                .map(|bytes| bytemuck::pod_read_unaligned::<CmSurfacePoint>(bytes)),
-        );
-        drop(view);
-        self.hits.unmap();
-        self.points.unmap();
+        let [
+            hits,
+            points,
+            material,
+            material_flags,
+            diagnostic,
+            diagnostic_flags,
+        ] = &self.captures;
+        read_records(hits, &mut view.hits)?;
+        read_records(points, &mut view.points)?;
+        read_rows(material, &mut view.material)?;
+        read_rows(material_flags, &mut view.material_flags)?;
+        read_rows(diagnostic, &mut view.diagnostic)?;
+        read_rows(diagnostic_flags, &mut view.diagnostic_flags)?;
+        for buffer in &self.captures {
+            buffer.unmap();
+        }
         Ok(())
     }
+}
+
+fn read_records<T: bytemuck::Pod>(buffer: &wgpu::Buffer, out: &mut Vec<T>) -> Result<()> {
+    let view = buffer.slice(..).get_mapped_range()?;
+    out.clear();
+    out.extend(
+        view.chunks_exact(size_of::<T>())
+            .map(bytemuck::pod_read_unaligned::<T>),
+    );
+    Ok(())
+}
+
+// Four-byte texels from padded rows, in row-major pixel order.
+fn read_rows<T: bytemuck::Pod>(buffer: &wgpu::Buffer, out: &mut Vec<T>) -> Result<()> {
+    let view = buffer.slice(..).get_mapped_range()?;
+    out.clear();
+    for row in view.as_chunks::<{ ROW_BYTES as usize }>().0 {
+        out.extend(
+            row[..4 * SIZE.x as usize]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|texel| bytemuck::pod_read_unaligned::<T>(texel)),
+        );
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -161,69 +237,33 @@ fn verify_pixel(scene: &Scene, packet: WideRayQ12, hit: CmHit, totals: &mut Tota
     Ok(())
 }
 
-fn shade(hit: CmHit) -> Rgb<u8> {
-    let palette = [[0, 0, 0], [161, 120, 82], [125, 139, 96], [118, 182, 92]];
-    match hit.kind() {
-        Some(CmStatus::Hit) => {
-            let light = match hit.normal {
-                [_, 1, _] => 1.0,
-                [0, 0, 0] => 0.9,
-                [x, _, z] => 0.55 + 0.15 * f64::from(-x.min(0)) + 0.1 * f64::from(-z.min(0)),
-            };
-            let base = palette
-                .get(hit.material as usize)
-                .copied()
-                .unwrap_or([255, 0, 255]);
-            Rgb(base.map(|c| (f64::from(c) * light).round() as u8))
-        }
-        Some(CmStatus::Miss) => Rgb([150, 190, 230]),
-        _ => Rgb([255, 0, 255]),
-    }
-}
-
-// Signed faces: X red, Y green, Z blue; minimum faces are darker.
-fn diagnostic(hit: CmHit) -> Rgb<u8> {
-    if hit.kind() != Some(CmStatus::Hit) {
-        return Rgb([0, 0, 0]);
-    }
-    let channel = |n: i32| match n {
-        1 => 255,
-        -1 => 120,
-        _ => 0,
-    };
-    let [x, y, z] = hit.normal.map(channel);
-    if [x, y, z] == [0; 3] {
-        Rgb([255, 255, 255])
-    } else {
-        Rgb([x, y, z])
-    }
-}
-
-/// Render and verify all prescribed views, then save two sheets per radius.
-pub(super) fn run(
-    near: &Scene,
-    far: &Scene,
-    a: &SnapshotExport,
-    b: &SnapshotExport,
-    words: usize,
-    out: &Path,
-) -> Result<()> {
+/// Render and verify all prescribed views on `target`, then save the GPU
+/// material and diagnostic sheets per radius.
+pub(super) fn run(target: &Target, prepared: &Prepared, out: &Path) -> Result<()> {
+    let Prepared {
+        near,
+        far,
+        a,
+        b,
+        words,
+    } = prepared;
     std::fs::create_dir_all(out)?;
-    let (device, queue) = cm_software::software_device(wgpu::Features::SHADER_INT64)?;
-    let near_gpu = WideSnapshotGpu::new(&device, a, words)?;
-    let far_gpu = near_gpu.with_snapshot(&device, b, words)?;
+    let (device, queue) = target.device()?;
+    let near_gpu = WideSnapshotGpu::new(&device, a, *words)?;
+    let far_gpu = near_gpu.with_snapshot(&device, b, *words)?;
+    let table = CmMaterialTable::new(a.registry(), colors());
+    let palette = colors();
     let mut lanes = [
-        Lane::new(&device, &near_gpu)?,
-        Lane::new(&device, &far_gpu)?,
+        Lane::new(&device, &near_gpu, &table)?,
+        Lane::new(&device, &far_gpu, &table)?,
     ];
     let mut packets = Vec::with_capacity(COUNT);
     let mut far_packets = Vec::with_capacity(COUNT);
-    let (mut hits, mut points) = (Vec::with_capacity(COUNT), Vec::with_capacity(COUNT));
-    let (mut far_hits, mut far_points) = (Vec::with_capacity(COUNT), Vec::with_capacity(COUNT));
+    let (mut view, mut far_view) = (View::default(), View::default());
     let mut views = 0;
     for radius in [200, 1000, 5000] {
-        let mut shaded = RgbImage::new(4 * SIZE.x, 2 * SIZE.y);
-        let mut faces = RgbImage::new(4 * SIZE.x, 2 * SIZE.y);
+        let mut material = RgbaImage::new(4 * SIZE.x, 2 * SIZE.y);
+        let mut faces = RgbaImage::new(4 * SIZE.x, 2 * SIZE.y);
         let mut totals = Totals::default();
         for (index, azimuth) in rays::AZIMUTHS.into_iter().enumerate() {
             let cameras = [near, far].map(|s| rays::perspective(s.window, radius, azimuth, SIZE));
@@ -246,20 +286,34 @@ pub(super) fn run(
                 lane.record(&queue, &mut encoder, &packets)?;
             }
             queue.submit([encoder.finish()]);
-            lanes[0].read(&device, &mut hits, &mut points)?;
-            lanes[1].read(&device, &mut far_hits, &mut far_points)?;
-            if hits != far_hits || points != far_points {
-                return Err("B09 changed wide records or points".into());
+            lanes[0].read(&device, &mut view)?;
+            lanes[1].read(&device, &mut far_view)?;
+            if view != far_view || view.hits.len() != COUNT || view.material.len() != COUNT {
+                return Err("B09 changed wide records, points or images".into());
             }
-            for (i, (&packet, &hit)) in packets.iter().zip(&hits).enumerate() {
-                if points[i] != wide_surface_point(packet, hit) {
-                    return Err(format!("wide point differs at {i}: {:?}", points[i]).into());
+            for (i, (&packet, &hit)) in packets.iter().zip(&view.hits).enumerate() {
+                let pixel = UVec2::new(i as u32 % SIZE.x, i as u32 / SIZE.x);
+                let point = view.points[i];
+                if point != wide_surface_point(packet, hit) {
+                    return Err(format!("wide point differs at {i}: {point:?}").into());
+                }
+                let expected = wide_material_pixel(hit, point, &table);
+                if (view.material[i], view.material_flags[i])
+                    != (expected.rgba, expected.status_flags)
+                {
+                    return Err(format!("wide material differs at {i}: {hit:?}").into());
+                }
+                let expected = diagnostic_pixel(hit, pixel, &palette);
+                if (view.diagnostic[i], view.diagnostic_flags[i])
+                    != (expected.rgba, expected.status_flags)
+                {
+                    return Err(format!("wide diagnostic differs at {i}: {hit:?}").into());
                 }
                 verify_pixel(near, packet, hit, &mut totals)?;
-                let x = (index as u32 % 4) * SIZE.x + i as u32 % SIZE.x;
-                let y = (index as u32 / 4) * SIZE.y + i as u32 / SIZE.x;
-                shaded.put_pixel(x, y, shade(hit));
-                faces.put_pixel(x, y, diagnostic(hit));
+                let x = (index as u32 % 4) * SIZE.x + pixel.x;
+                let y = (index as u32 / 4) * SIZE.y + pixel.y;
+                material.put_pixel(x, y, image::Rgba(view.material[i]));
+                faces.put_pixel(x, y, image::Rgba(view.diagnostic[i]));
             }
             views += 1;
         }
@@ -272,12 +326,12 @@ pub(super) fn run(
             totals.probes,
             totals.max_probes
         );
-        shaded.save_with_format(
-            out.join(format!("b01-r{radius}-shaded.png")),
+        material.save_with_format(
+            out.join(format!("b01-r{radius}-material.png")),
             ImageFormat::Png,
         )?;
         faces.save_with_format(
-            out.join(format!("b01-r{radius}-faces.png")),
+            out.join(format!("b01-r{radius}-diagnostic.png")),
             ImageFormat::Png,
         )?;
     }

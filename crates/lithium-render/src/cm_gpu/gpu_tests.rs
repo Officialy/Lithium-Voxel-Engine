@@ -26,6 +26,8 @@ mod surface;
 mod wide;
 #[path = "gpu_tests/wide_frame.rs"]
 mod wide_frame;
+#[path = "gpu_tests/wide_material.rs"]
+mod wide_material;
 
 struct Software {
     device: wgpu::Device,

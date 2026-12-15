@@ -7,7 +7,7 @@ use lithium_core::cm_store::RegistryKey;
 use lithium_core::cm_tree::ExportWindow;
 
 impl WideSnapshotGpu {
-    fn source(&self) -> BatchSource {
+    pub(super) fn source(&self) -> BatchSource {
         BatchSource {
             buffer: self.buffer.clone(),
             layout: self.layout.clone(),
@@ -24,7 +24,7 @@ impl WideSnapshotGpu {
 /// Recording metadata, not a completion signal. Keeping a receipt
 /// retains the snapshot buffer; registry plus revision alone is not identity.
 #[derive(Clone, Debug)]
-pub struct WideTraceReceipt(Q12TraceReceipt);
+pub struct WideTraceReceipt(pub(super) Q12TraceReceipt);
 
 impl WideTraceReceipt {
     /// Integer window that interprets this trace's local cells and packets.

@@ -7,8 +7,9 @@ use super::{
 };
 use lithium_core::centimetres::REGION_EDGE_CM;
 
-// Twin of the CM_SURFACE_EXTENT override that only this pass sets.
-const WIDE_EXTENT_CM: u32 = ROOT_LIMIT * REGION_EDGE_CM as u32;
+// Twin of the CM_SURFACE_EXTENT and CM_MATERIAL_EXTENT overrides that
+// only the wide passes set.
+pub(super) const WIDE_EXTENT_CM: u32 = ROOT_LIMIT * REGION_EDGE_CM as u32;
 
 /// Reconstruct a point from a matched wide packet and its trace result.
 ///

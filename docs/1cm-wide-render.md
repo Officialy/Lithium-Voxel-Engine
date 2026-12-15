@@ -1,8 +1,8 @@
 # Reusable wide Q12 rendering
 
 The [B01/B09 fixture](1cm-b01.md) needs windows of up to 24 roots per
-axis. The V1 batch, surface and camera types remain limited to two
-roots. Three separately typed wrappers reuse their machinery for the
+axis. The V1 batch, surface, material and camera types remain limited
+to two roots. Separately typed wrappers reuse their machinery for the
 [native wide V2 query](1cm-b01.md#native-wide-v2-query). None accepts
 a V1 snapshot or packet, and no V1 type accepts a wide one.
 
@@ -12,6 +12,8 @@ a V1 snapshot or packet, and no V1 type accepts a wide one.
 | `WideTraceReceipt` | `Q12TraceReceipt` | `belongs_to(&WideSnapshotGpu)` |
 | [`WideSurfacePass`](../crates/lithium-render/src/cm_gpu/wide_surface.rs) | `CmSurfacePass` layout, rounding and point ABI | 12,288 cm extent override, native Int64 only |
 | `wide_surface_point` | `surface_point` | CPU reference with the wide bounds |
+| [`WideMaterialPass`](../crates/lithium-render/src/cm_gpu/wide_material.rs) | `CmMaterialPass` image trace, table binding and RGBA8/R32Uint targets | Wide batch and surface, 12,288 cm material bounds, native Int64 only |
+| `wide_material_pixel` | `material_pixel` | CPU reference with the wide bounds |
 | [`WidePerspectiveQ12`](../crates/lithium-render/src/cm_camera.rs) | `PerspectiveQ12` quantization | 1–24 roots, range up to 12,288 cm, `WideRayQ12` samples |
 
 `WideSnapshotGpu::with_snapshot` uploads another export on the same
@@ -35,6 +37,25 @@ without `SHADER_INT64`. Count changes and growth require an explicit
 `rebind`; until then recording returns `SurfaceBinding`. Growth discards
 uploaded packets. Submit each recorded encoder before writing the same
 batch again, as for V1. Recording performs no readback or wait.
+
+## Material and diagnostic images
+
+`WideMaterialPass` owns one image's wide batch, surface points and
+material targets with the [V1 material contract](1cm-materials.md):
+128 bytes per slot, eight bytes per pixel and a 1,024-byte table. It
+compiles the surface and material shaders with
+`CM_SURFACE_EXTENT = CM_MATERIAL_EXTENT = 12288`. The table must match
+the upload's registry. `update_table` resolves the retained hits and
+points again without tracing. `rebind_snapshot` takes an upload and
+table together; a changed window needs a fresh packet upload.
+`record_uploaded` retraces after a same-window edit.
+
+The material checks need no 64-bit arithmetic: cells and tick
+positions stay below 12,288 × 4,096 = 50,331,648, well inside i32.
+The pass still requires `SHADER_INT64`, because its traces and points
+do. `CmDiagnostic` reads only hit statuses, normals and materials and
+has no window bound, so it binds `WideMaterialPass::hits_buffer`
+unchanged.
 
 ## Numerical contract
 
@@ -65,6 +86,7 @@ Commands marked WSL run under the Mesa lavapipe ICD with
 | Unit tests | `cargo test --locked -p lithium-render --lib cm_` | Camera equivalence and refusal, wide point bounds, 2⁵¹ products, V1 refusal of wide records |
 | Camera against oracle | `cargo test --locked -p lithium-render --example cm_b01` | At 33 × 19 the wide camera reproduces all 15,048 orbit packets at both anchors |
 | Reuse on CPU Vulkan | `cargo test --release --locked -p lithium-render --lib cm_gpu::gpu_tests::wide_frame -- --ignored` | WSL: seven records, translation, retrace after edit, prefix of 3, growth to 64. SwiftShader: `Int64Required` |
+| Images on CPU Vulkan | `cargo test --release --locked -p lithium-render --lib cm_gpu::gpu_tests::wide_material -- --ignored` | WSL: seven pixels, table change, translation, retrace after edit, resize to three. SwiftShader: `Int64Required` |
 | Full preview | `cargo run --release --locked -p lithium-render --example cm_b01 -- --preview DIR` | WSL: 24 views, 541,728 pixels |
 
 The reuse test traces a 24-root row near the origin and at the world
@@ -72,15 +94,23 @@ edge. Records cover a 20-root air skip to a solid root, a mixed palette
 leaf, a miss, a zero-probe budget, an unknown root, an initial hit and
 negative ownership from an exact plane. Each frame must equal the
 synchronous query and the CPU point reference. A same-window edit must
-change only the edited material.
+change only the edited material. The image test runs the same records
+through `WideMaterialPass` and a `CmDiagnostic` of its hits. Every
+material and diagnostic pixel must equal its CPU reference. A table
+change must leave hits and points untouched. The translated image must
+be byte-identical. A resize to three pixels must keep the wide
+pipelines, refuse a retrace until a fresh upload and match the edited
+image's first three pixels.
 
 `--preview` renders all prescribed orbit views at 198 × 114, six times
 the verification grid in each dimension. Two retained lanes, one per
 anchor, receive the same packets in one submission per view. Each lane
-keeps its batch, surface pass and capture buffers across all views.
-Every pixel must agree at both anchors, match the CPU tree with the
-same minimal probe count and equal `wide_surface_point`. The plane
-oracle must give the same cell and rational parameter.
+keeps its `WideMaterialPass`, `CmDiagnostic` and capture buffers across
+all views. Hits, points and both images must be byte-identical at both
+anchors. Every record must match the CPU tree with the same minimal
+probe count, every point `wide_surface_point`, and every pixel
+`wide_material_pixel` and `diagnostic_pixel`. The plane oracle must
+give the same cell and rational parameter.
 
 On llvmpipe (LLVM 20.1.2, Mesa 25.2.8) with `SHADER_INT64` enabled:
 
@@ -90,20 +120,23 @@ On llvmpipe (LLVM 20.1.2, Mesa 25.2.8) with `SHADER_INT64` enabled:
 | 10 m | 180,576 | 109,152 | 71,424 | 180,576 | 1,084,094 | 9 |
 | 50 m | 180,576 | 109,152 | 71,424 | 180,576 | 3,284,560 | 25 |
 
-The run took 88 s of wall time, mostly CPU verification. This is a
-correctness run, not a timing. The example writes a shaded and a signed
-face sheet per radius. The view geometry and range scale with the
+Under `time cargo run`, the run with material and diagnostic images
+took 40 s of wall time, including Cargo's up-to-date check and CPU
+verification. This is a correctness run, not a timing. The example writes the GPU material and
+diagnostic images of all eight views as one sheet each per radius. The view geometry and range scale with the
 radius and every segment ends inside the footprint, so all three sheets
 show the same top face and range-limited horizon. Images stay outside
 Git.
 
 ## Limits
 
-- No wide diagnostic, material or indexed image pass exists. The
-  preview shades readback records on the host for inspection only.
+- No wide indexed material output or lighting pass exists.
 - The preview reads back every view to verify it. Ordinary rendering
   would keep records on the GPU.
 - Results come from software Vulkan. No physical GPU run or frame
-  timing has been recorded.
+  timing has been recorded. `--hardware NAME` selects only the single
+  discrete Vulkan adapter with that exact name and requires
+  `SHADER_INT64`. It is available for parity and the preview but has
+  not run on hardware.
 - The prescribed B01 views never see a side face. Thin and side
   geometry need other fixtures, such as B03.

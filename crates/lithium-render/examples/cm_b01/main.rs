@@ -1,5 +1,7 @@
 //! Full-size B01/B09 correctness fixture. No performance measurements.
 
+#[path = "../support/cm_discrete.rs"]
+mod cm_discrete;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
 mod fixture;
@@ -9,6 +11,7 @@ mod rays;
 
 use cm_software::Result;
 use glam::UVec2;
+use gpu::Target;
 use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
 use lithium_core::cm_tree::{ExportWindow, Query, SnapshotExport, TreeSnapshot};
 use lithium_render::cm_gpu::{CmGpuError, CmRayQ12, HEADER_WORDS, PackedSnapshot, WideRayQ12};
@@ -170,7 +173,7 @@ fn prepare() -> Result<Prepared> {
     })
 }
 
-fn run(software: bool) -> Result<()> {
+fn run(target: Option<gpu::Target>) -> Result<()> {
     let Prepared {
         near,
         far,
@@ -178,8 +181,8 @@ fn run(software: bool) -> Result<()> {
         b,
         words,
     } = prepare()?;
-    let pair = software
-        .then(|| gpu::Pair::new(&a, &b, words))
+    let pair = target
+        .map(|target| gpu::Pair::new(&target, &a, &b, words))
         .transpose()?;
     let mut native = 0;
     let mut verify = |segments: &[Segment]| -> Result<()> {
@@ -209,33 +212,100 @@ fn run(software: bool) -> Result<()> {
     }
     eprint!("seams ");
     verify(&rays::seams())?;
-    if software {
+    if pair.is_some() {
         eprintln!("B01/B09 native parity: {native} exact pairs and {native} one-probe-short pairs");
     }
     Ok(())
 }
 
-fn main() -> Result<()> {
-    let mut args = std::env::args_os().skip(1);
-    match (args.next(), args.next()) {
-        (None, None) => run(false),
-        (Some(flag), None) if flag == "--software" => run(true),
-        (Some(flag), Some(out)) if flag == "--preview" => {
-            let prepared = prepare()?;
-            preview::run(
-                &prepared.near,
-                &prepared.far,
-                &prepared.a,
-                &prepared.b,
-                prepared.words,
-                std::path::Path::new(&out),
-            )
+const USAGE: &str =
+    "usage: cm_b01 [--software | --hardware NAME | --preview OUTPUT_DIR [--hardware NAME]]";
+
+/// Parsed command line: CPU-only checks, GPU parity or the full preview.
+#[derive(Debug, PartialEq)]
+enum Command {
+    Check(Option<Target>),
+    Preview(std::path::PathBuf, Target),
+}
+
+fn parse(args: &[String]) -> Result<Command> {
+    let hardware = |name: &str| -> Result<Target> {
+        if name.is_empty() || name.starts_with("--") {
+            return Err(USAGE.into());
         }
-        _ => Err("usage: cm_b01 [--software | --preview OUTPUT_DIR]".into()),
+        Ok(Target::Hardware(name.into()))
+    };
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    Ok(match args.as_slice() {
+        [] => Command::Check(None),
+        ["--software"] => Command::Check(Some(Target::Software)),
+        ["--hardware", name] => Command::Check(Some(hardware(name)?)),
+        ["--preview", out] if !out.starts_with("--") => {
+            Command::Preview(out.into(), Target::Software)
+        }
+        ["--preview", out, "--hardware", name] if !out.starts_with("--") => {
+            Command::Preview(out.into(), hardware(name)?)
+        }
+        _ => return Err(USAGE.into()),
+    })
+}
+
+fn main() -> Result<()> {
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string().map_err(|_| USAGE))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    match parse(&args)? {
+        Command::Check(target) => run(target),
+        Command::Preview(out, target) => {
+            let prepared = prepare()?;
+            preview::run(&target, &prepared, &out)
+        }
     }
 }
 
 #[test]
 fn complete_b01_and_b09() -> Result<()> {
-    run(false)
+    run(None)
+}
+
+#[test]
+fn command_line_selects_one_explicit_target() {
+    let parse = |args: &[&str]| parse(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let named = || Target::Hardware("NVIDIA GeForce RTX 3070 Ti".into());
+    assert_eq!(parse(&[]).ok(), Some(Command::Check(None)));
+    assert_eq!(
+        parse(&["--software"]).ok(),
+        Some(Command::Check(Some(Target::Software)))
+    );
+    assert_eq!(
+        parse(&["--hardware", "NVIDIA GeForce RTX 3070 Ti"]).ok(),
+        Some(Command::Check(Some(named())))
+    );
+    assert_eq!(
+        parse(&["--preview", "out"]).ok(),
+        Some(Command::Preview("out".into(), Target::Software))
+    );
+    assert_eq!(
+        parse(&[
+            "--preview",
+            "out",
+            "--hardware",
+            "NVIDIA GeForce RTX 3070 Ti"
+        ])
+        .ok(),
+        Some(Command::Preview("out".into(), named()))
+    );
+    for bad in [
+        &["--hardware"][..],
+        &["--hardware", ""],
+        &["--hardware", "--software"],
+        &["--software", "--hardware", "x"],
+        &["--preview"],
+        &["--preview", "--hardware", "x"],
+        &["--preview", "out", "--software"],
+        &["--hardware", "x", "--preview", "out"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
+    }
 }

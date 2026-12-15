@@ -144,6 +144,10 @@ GPU bytes. Growth replaces storage, shrink preserves it and binds only
 active records. New targets and bindings are staged before swapping.
 Fixed-size recording has no application-owned allocations or readbacks.
 
+`WideMaterialPass` applies this contract to native wide traces with
+cell indices below 12,288 and `t_den` up to 12,288 × 4,096. See
+[wide rendering](1cm-wide-render.md#material-and-diagnostic-images).
+
 ## Verification boundary
 
 This slice addresses G-04, G-07 and R-01 of the [charter](project-bible/architecture/00-charter.md)

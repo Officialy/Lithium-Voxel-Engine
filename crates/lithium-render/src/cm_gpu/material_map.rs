@@ -48,6 +48,17 @@ pub fn material_pixel(
     point: CmSurfacePoint,
     table: &CmMaterialTable,
 ) -> DiagnosticPixel {
+    pixel_within(hit, point, table, 1024)
+}
+
+// Twin of cm_material.wgsl with CM_MATERIAL_EXTENT = `extent_cm`. Cells
+// and tick positions stay below 12,288 * 4,096 < 2^31 for every caller.
+pub(super) fn pixel_within(
+    hit: CmHit,
+    point: CmSurfacePoint,
+    table: &CmMaterialTable,
+    extent_cm: u32,
+) -> DiagnosticPixel {
     let empty = |status_flags| DiagnosticPixel {
         rgba: [0; 4],
         status_flags,
@@ -64,7 +75,7 @@ pub fn material_pixel(
         || point.normal != hit.normal
         || !(1..=255).contains(&hit.material)
         || hit.pad != 0
-        || hit.t_den > 1024 * Q12_TICKS_PER_CM
+        || hit.t_den > extent_cm * Q12_TICKS_PER_CM
         || hit.t_num >= hit.t_den
         || (hit.normal == [0; 3]) != (hit.t_num == 0)
     {
@@ -75,7 +86,7 @@ pub fn material_pixel(
         // A secondary coordinate can round onto either boundary. Only
         // the signed entry axes require equality with a particular plane.
         let cell = hit.cell[axis];
-        if !(0..1024).contains(&cell) {
+        if !(0..extent_cm as i32).contains(&cell) {
             return malformed;
         }
         let ticks = Q12_TICKS_PER_CM as i32;

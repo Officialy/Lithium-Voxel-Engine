@@ -5,6 +5,7 @@ use super::{
     DIAGNOSTIC_FACE_SHIFT, DIAGNOSTIC_INITIAL, DIAGNOSTIC_MALFORMED, DIAGNOSTIC_MULTI,
     DIAGNOSTIC_STATUS_FORMAT, DIAGNOSTIC_UNKNOWN_STATUS, DiagnosticPixel, Q12_TICKS_PER_CM,
     Q12Batch, Q12TraceReceipt, SnapshotGpu,
+    batch::BatchSource,
     diagnostic::{self, Targets, WORKGROUP},
 };
 use crate::{passes::storage_entry, shader::validated};
@@ -20,6 +21,9 @@ pub use indexed::{CmIndexedOutput, MATERIAL_ID_SHIFT};
 #[path = "material_map.rs"]
 mod mapping;
 pub use mapping::{CmMaterialTable, material_pixel};
+#[path = "wide_material.rs"]
+mod wide_material;
+pub use wide_material::{WideMaterialPass, wide_material_pixel};
 #[cfg(test)]
 #[path = "material_tests.rs"]
 mod tests;
@@ -189,8 +193,21 @@ impl CmMaterialOutput {
         table: &CmMaterialTable,
         size: UVec2,
     ) -> Result<Self, CmGpuError> {
+        Self::with_extent(device, batch, table, size, None)
+    }
+
+    // `extent` overrides CM_SURFACE_EXTENT and CM_MATERIAL_EXTENT together,
+    // for the native wide pass only.
+    fn with_extent(
+        device: &wgpu::Device,
+        batch: &Q12Batch,
+        table: &CmMaterialTable,
+        size: UVec2,
+        extent: Option<u32>,
+    ) -> Result<Self, CmGpuError> {
         diagnostic::check_formats(device)?;
-        let surface = CmSurfacePass::new(device, batch)?;
+        let surface = CmSurfacePass::with_extent(device, batch, extent)?;
+        let constants = extent.map(|cm| [("CM_MATERIAL_EXTENT", f64::from(cm))]);
         let (layout, pipeline, targets, palette, group) = validated(device, "cm material", || {
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("cm material"),
@@ -216,7 +233,10 @@ impl CmMaterialOutput {
                 layout: Some(&pipeline_layout),
                 module: &module,
                 entry_point: Some("cm_material_main"),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: constants.as_ref().map_or(&[], |c| c.as_slice()),
+                    ..Default::default()
+                },
                 cache: None,
             });
             let targets = Targets::new(device, size);
