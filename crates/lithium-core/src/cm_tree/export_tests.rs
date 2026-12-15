@@ -3,7 +3,7 @@ use crate::centimetres::WorldVoxel;
 use crate::cm_leaf::{DenseLeaf, LeafCodec};
 use crate::cm_tree::{CellBox, Query, TreeLimits, TreeWorld};
 
-fn limits() -> ExportLimits {
+pub(super) fn limits() -> ExportLimits {
     ExportLimits {
         roots: 64,
         branches: 16_384,
@@ -13,7 +13,7 @@ fn limits() -> ExportLimits {
     }
 }
 
-fn world() -> TreeWorld {
+pub(super) fn world() -> TreeWorld {
     TreeWorld::new(
         RegistryKey([19; 32]),
         TreeLimits {
@@ -26,11 +26,11 @@ fn world() -> TreeWorld {
     )
 }
 
-fn window(min: [i64; 3], regions: [u32; 3]) -> ExportWindow {
+pub(super) fn window(min: [i64; 3], regions: [u32; 3]) -> ExportWindow {
     ExportWindow::new(RegionKey::new(min).unwrap(), regions).unwrap()
 }
 
-fn fill(world: &mut TreeWorld, key: [i64; 3], material: u8) {
+pub(super) fn fill(world: &mut TreeWorld, key: [i64; 3], material: u8) {
     world
         .fill_region(
             world.snapshot().revision(),
@@ -41,7 +41,7 @@ fn fill(world: &mut TreeWorld, key: [i64; 3], material: u8) {
 }
 
 // Interpret only the public neutral records, independently of Node::get.
-fn reference_at(export: &SnapshotExport, point: [i64; 3]) -> ExportRef {
+pub(super) fn reference_at(export: &SnapshotExport, point: [i64; 3]) -> ExportRef {
     let anchor = export.window().anchor_cm();
     let extent = export.window().extent_cm();
     let mut local = std::array::from_fn::<_, 3, _>(|axis| point[axis] - anchor[axis]);
@@ -70,7 +70,7 @@ fn reference_at(export: &SnapshotExport, point: [i64; 3]) -> ExportRef {
     reference
 }
 
-fn material(export: &SnapshotExport, point: [i64; 3]) -> Option<u8> {
+pub(super) fn material(export: &SnapshotExport, point: [i64; 3]) -> Option<u8> {
     match reference_at(export, point) {
         ExportRef::Unknown => None,
         ExportRef::Uniform(material) => Some(material),
@@ -119,7 +119,7 @@ fn unknown_and_known_air_roots_are_distinct_and_x_fast() {
     assert_eq!(export.registry(), RegistryKey([19; 32]));
 }
 
-fn carved_world() -> TreeWorld {
+pub(super) fn carved_world() -> TreeWorld {
     let mut world = world();
     fill(&mut world, [0; 3], 7);
     for index in [0, 31, 32, 63] {
@@ -264,7 +264,7 @@ fn canonical_codec_bytes_survive_and_shared_occurrences_are_copied() {
 }
 
 // Six leaf slots hold five distinct contents: the two binary slots share.
-fn shared_leaf_world() -> TreeWorld {
+pub(super) fn shared_leaf_world() -> TreeWorld {
     let mut world = world();
     fill(&mut world, [0; 3], 0);
     let binary: DenseLeaf = std::array::from_fn(|index| if index % 2 == 0 { 3 } else { 7 });
