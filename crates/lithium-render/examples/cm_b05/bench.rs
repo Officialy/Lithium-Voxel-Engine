@@ -1,6 +1,7 @@
 //! One independently verified, serial B05 run. The Python runner owns
 //! repetitions, process isolation, variant order and aggregate statistics.
 
+#[path = "../support/cm_clock.rs"]
 mod clock;
 
 use crate::fixture::{self, SLAB_DEPTH, SLABS, Scene};

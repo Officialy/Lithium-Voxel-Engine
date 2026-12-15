@@ -1,8 +1,10 @@
-//! Native-Int64 GPU parity for B03 on a CPU Vulkan adapter: the same
-//! packets through every supplied export, wide V2 and optionally V1, at
-//! both anchors.
+//! Native-Int64 GPU parity for B03 on a CPU Vulkan adapter or one exactly
+//! named discrete adapter: the same packets through every supplied
+//! export, wide V2 and optionally V1, at both anchors.
 
+use super::cm_clock;
 use super::cm_compare::compare;
+use super::cm_discrete;
 use super::cm_software::{self, Result};
 use super::cm_walk::Q;
 use super::rays::Segment;
@@ -17,6 +19,51 @@ pub(super) const WORK: u32 = 1 << 16;
 const LANES: usize = 32;
 /// Word cap for every upload: the 128 MiB storage binding.
 pub(super) const MAX_WORDS: usize = 1 << 25;
+
+/// Where GPU work runs. Neither choice falls back to the other.
+#[derive(Debug, PartialEq)]
+pub(super) enum Target {
+    /// An isolated CPU Vulkan adapter with `SHADER_INT64`.
+    Software,
+    /// The single discrete Vulkan adapter with exactly this name, with
+    /// `SHADER_INT64` and, if offered, encoder timestamps.
+    Hardware(String),
+}
+
+impl Target {
+    fn device(&self) -> Result<(wgpu::Device, wgpu::Queue)> {
+        let required = wgpu::Features::SHADER_INT64;
+        let Self::Hardware(name) = self else {
+            return cm_software::software_device(required);
+        };
+        let adapter = cm_discrete::adapter(name)?;
+        let mut features = required;
+        if adapter.features().contains(cm_clock::FEATURES) {
+            features |= cm_clock::FEATURES;
+        }
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("B03 native hardware parity"),
+                required_features: features,
+                ..Default::default()
+            }))?;
+        if !device.features().contains(required) {
+            return Err("SHADER_INT64 was not enabled on the device".into());
+        }
+        Ok((device, queue))
+    }
+}
+
+/// A completed parity check: verified probes, and the device, uploads and
+/// full-budget packets for optional timing.
+pub(super) struct Parity {
+    pub probes: Probes,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub wide: Vec<WideSnapshotGpu>,
+    pub packets: Vec<WideRayQ12>,
+    pub hits: Vec<CmHit>,
+}
 
 /// One anchor's CPU snapshot and the exports of it to upload. Every
 /// export must give identical records.
@@ -72,8 +119,13 @@ fn trace(
 }
 
 /// Check every segment on the GPU and return its verified probe counts.
-pub(super) fn check(anchors: [Anchor; 2], segments: &[Segment], with_v1: bool) -> Result<Probes> {
-    let (device, queue) = cm_software::software_device(wgpu::Features::SHADER_INT64)?;
+pub(super) fn check(
+    target: &Target,
+    anchors: [Anchor; 2],
+    segments: &[Segment],
+    with_v1: bool,
+) -> Result<Parity> {
+    let (device, queue) = target.device()?;
     let mut v1 = Vec::new();
     let mut wide = Vec::new();
     for anchor in &anchors {
@@ -104,6 +156,7 @@ pub(super) fn check(anchors: [Anchor; 2], segments: &[Segment], with_v1: bool) -
         wide_packets.push(packet);
         exact.push(ray);
     }
+    let full = wide_packets.clone();
     let hits = trace(&device, &queue, &v1, &wide, &v1_packets, &wide_packets)?;
     let snapshot = anchors[0].snapshot;
     let mut probes = Vec::with_capacity(hits.len());
@@ -141,7 +194,14 @@ pub(super) fn check(anchors: [Anchor; 2], segments: &[Segment], with_v1: bool) -
     );
     let sizes: Vec<_> = wide.iter().map(WideSnapshotGpu::size_bytes).collect();
     eprintln!("B03 wide upload bytes {sizes:?}");
-    Ok(probes)
+    Ok(Parity {
+        probes,
+        device,
+        queue,
+        wide,
+        packets: full,
+        hits,
+    })
 }
 
 /// Compare one record with the CPU tree at full budget. A hit's rational

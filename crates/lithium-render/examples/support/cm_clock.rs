@@ -1,5 +1,7 @@
-//! Encoder timestamps for one B05 run. Each measured submission owns two
-//! distinct slots so resolution and readback stay outside the timed loop.
+//! Encoder timestamps for one timed run (B05, B03). Each measured
+//! submission owns two distinct slots so resolution and readback stay
+//! outside the timed loop. The including crate supplies `Result` and
+//! `cm_capture` at its root.
 
 use crate::Result;
 
@@ -21,7 +23,9 @@ fn elapsed_ms(pairs: &[[u64; 2]], period_ns: f32) -> Result<Vec<f64>> {
     let mut samples = Vec::with_capacity(pairs.len());
     for (frame, &[start, end]) in pairs.iter().enumerate() {
         if start == 0 || end <= start {
-            return Err(format!("invalid B05 timestamps at frame {frame}: {start}..{end}").into());
+            return Err(
+                format!("invalid trace timestamps at frame {frame}: {start}..{end}").into(),
+            );
         }
         // Subtract on the integer clock before converting large absolute ticks.
         samples.push((end - start) as f64 * f64::from(period_ns) / 1_000_000.0);
@@ -48,7 +52,7 @@ impl Clock {
             return Ok(None);
         }
         let queries = device.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("B05 trace timestamps"),
+            label: Some("cm trace timestamps"),
             ty: wgpu::QueryType::Timestamp,
             count,
         });
@@ -72,7 +76,7 @@ impl Clock {
     pub(super) fn finish(self, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Vec<f64>> {
         let count = self.queries.count();
         let resolved = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("B05 resolved trace timestamps"),
+            label: Some("cm resolved trace timestamps"),
             size: u64::from(count) * u64::from(wgpu::QUERY_SIZE),
             usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,

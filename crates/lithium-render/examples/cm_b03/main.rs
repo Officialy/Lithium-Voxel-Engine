@@ -3,8 +3,14 @@
 //! walk over the integer membership function. Build and export times are
 //! printed for information; no rendering is timed.
 
+#[path = "../support/cm_capture.rs"]
+mod cm_capture;
+#[path = "../support/cm_clock.rs"]
+mod cm_clock;
 #[path = "../support/cm_compare.rs"]
 mod cm_compare;
+#[path = "../support/cm_discrete.rs"]
+mod cm_discrete;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
 #[path = "../support/cm_walk.rs"]
@@ -13,9 +19,11 @@ mod forest;
 mod gpu;
 mod oracle;
 mod rays;
+mod time;
 mod tree;
 
 use cm_software::Result;
+use gpu::Target;
 use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
 use lithium_core::cm_tree::{
     CellBox, ExportLimits, ExportWindow, Query, SnapshotExport, TreeLimits, TreeSnapshot,
@@ -100,7 +108,7 @@ fn same_export(a: &SnapshotExport, b: &SnapshotExport) -> bool {
 
 /// One tree: CPU checks, then GPU parity of the copied and shared exports
 /// through V1 and wide V2 on a CPU Vulkan adapter if asked.
-fn run_tree(software: bool) -> Result<()> {
+fn run_tree(target: Option<Target>) -> Result<()> {
     let mut segments = rays::views(BASE)?;
     segments.extend(rays::seams(BASE));
     let material = |c: [i64; 3]| tree::material_at(std::array::from_fn(|i| c[i] - BASE[i]));
@@ -145,12 +153,12 @@ fn run_tree(software: bool) -> Result<()> {
         segments.len(),
         t.summary()
     );
-    if software {
+    if let Some(target) = target {
         let anchor = |i: usize| gpu::Anchor {
             snapshot: &snapshots[i],
             exports: exports[i].iter().collect(),
         };
-        gpu::check([anchor(0), anchor(1)], &segments, true)?;
+        gpu::check(&target, [anchor(0), anchor(1)], &segments, true)?;
     }
     Ok(())
 }
@@ -158,7 +166,7 @@ fn run_tree(software: bool) -> Result<()> {
 /// The forest: build both anchors, check volume and exports, check every
 /// ray against the brute-force walk, then wide GPU parity of the shared
 /// export on a CPU Vulkan adapter if asked.
-fn run_forest(software: bool) -> Result<()> {
+fn run_forest(target: Option<Target>) -> Result<()> {
     let blocks = forest::TreeBlocks::new();
     let tree_cells = tree::tree_cells();
     let trees = (forest::TREES * forest::TREES) as u128;
@@ -224,12 +232,13 @@ fn run_forest(software: bool) -> Result<()> {
         "B03 forest flat walks 1cm={} 32cm={} 512cm={}",
         flat[0], flat[1], flat[2]
     );
-    if software {
+    if let Some(target) = target {
         let anchor = |i: usize| gpu::Anchor {
             snapshot: &snapshots[i],
             exports: vec![&exports[i]],
         };
-        let probes = gpu::check([anchor(0), anchor(1)], &segments, false)?;
+        let parity = gpu::check(&target, [anchor(0), anchor(1)], &segments, false)?;
+        let probes = &parity.probes;
         let total = probes.total() as f64;
         eprintln!(
             "B03 forest cells_per_probe 1cm={:.2} 32cm={:.2} 512cm={:.3} lane_utilization_proxy={:.3}",
@@ -238,27 +247,95 @@ fn run_forest(software: bool) -> Result<()> {
             flat[2] as f64 / total,
             probes.lane_utilization()
         );
+        if matches!(target, Target::Hardware(_)) {
+            time::run(&parity, &forest_sets(segments.len()))?;
+        }
     }
     Ok(())
 }
 
+/// All forest packets, then each pitch's packets. Views are ordered eye,
+/// yaw, pitch, so a packet's pitch is its view index modulo the pitch
+/// count.
+fn forest_sets(count: usize) -> Vec<time::Set> {
+    let pixels = (rays::SIZE.x * rays::SIZE.y) as usize;
+    let pitches = rays::FOREST_PITCHES.len();
+    let pitch = |p: usize| (0..count).filter(|i| (i / pixels) % pitches == p).collect();
+    vec![
+        time::Set {
+            name: "all",
+            indices: (0..count).collect(),
+        },
+        time::Set {
+            name: "lowered",
+            indices: pitch(0),
+        },
+        time::Set {
+            name: "level",
+            indices: pitch(1),
+        },
+        time::Set {
+            name: "raised",
+            indices: pitch(2),
+        },
+    ]
+}
+
+const USAGE: &str = "usage: cm_b03 [--forest] [--software | --hardware NAME]";
+
+/// Parsed command line: whether to build the forest, and where GPU parity
+/// runs, if anywhere.
+fn parse(args: &[&str]) -> Result<(bool, Option<Target>)> {
+    let (forest, rest) = match args {
+        ["--forest", rest @ ..] => (true, rest),
+        rest => (false, rest),
+    };
+    let target = match rest {
+        [] => None,
+        ["--software"] => Some(Target::Software),
+        ["--hardware", name] if !name.is_empty() && !name.starts_with("--") => {
+            Some(Target::Hardware((*name).into()))
+        }
+        _ => return Err(USAGE.into()),
+    };
+    Ok((forest, target))
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        [] => run_tree(false),
-        ["--software"] => run_tree(true),
-        ["--forest"] => run_forest(false),
-        ["--forest", "--software"] => run_forest(true),
-        _ => Err("usage: cm_b03 [--forest] [--software]".into()),
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match parse(&args)? {
+        (false, target) => run_tree(target),
+        (true, target) => run_forest(target),
+    }
+}
+
+#[test]
+fn arguments_select_scene_and_target_without_fallback() {
+    let hardware = Some(Target::Hardware("NVIDIA GeForce RTX 3070 Ti".into()));
+    assert!(matches!(parse(&[]), Ok((false, None))));
+    assert!(matches!(
+        parse(&["--software"]),
+        Ok((false, Some(Target::Software)))
+    ));
+    assert!(matches!(parse(&["--forest"]), Ok((true, None))));
+    assert_eq!(
+        parse(&["--forest", "--hardware", "NVIDIA GeForce RTX 3070 Ti"]).ok(),
+        Some((true, hardware))
+    );
+    for bad in [
+        &["--hardware"][..],
+        &["--hardware", ""],
+        &["--hardware", "--software"],
+        &["--software", "--forest"],
+        &["--software", "--hardware", "x"],
+        &["--forest", "--forest"],
+    ] {
+        assert!(parse(bad).is_err(), "{bad:?}");
     }
 }
 
 #[test]
 fn one_tree_matches_the_brute_force_walk_at_both_anchors() -> Result<()> {
-    run_tree(false)
+    run_tree(None)
 }

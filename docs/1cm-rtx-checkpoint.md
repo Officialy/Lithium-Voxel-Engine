@@ -163,6 +163,16 @@ Compute 2026.2 is installed, but it profiles CUDA kernels, not these
 Vulkan compute shaders. A Vulkan shader profile needs a tool such as
 Nsight Graphics, which is not installed here.
 
+## B03 tree and forest
+
+`cm_b03 --hardware "NVIDIA GeForce RTX 3070 Ti"` and its `--forest`
+form reproduced the lavapipe records, probe totals and one-probe-short
+budgets exactly: 60,198 records across eight uploads for the tree, and
+45,144 records at both anchors for the forest. Two forest timing runs
+gave a median of 2.21 ms of device time for all 45,144 rays, with
+per-pitch times ordered by each set's longest ray rather than by total
+probes. See [B03 RTX forest timing](1cm-b03.md#rtx-forest-timing).
+
 ## Native Windows viewer
 
 With the user's agreement, the release `cm_viewer` ran on the user's

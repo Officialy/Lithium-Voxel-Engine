@@ -174,6 +174,15 @@ adapters and results.
   traversal. Clocks were unlocked but recorded, and desktop
   applications kept the GPU 21–24% busy before the start. No process
   was stopped.
+- `cm_b03 --hardware NAME` runs the B03 parity on one named discrete
+  adapter; the B05 timestamp clock moved to `examples/support/cm_clock.rs`
+  for both examples. On the RTX the tree and forest reproduced the
+  lavapipe records, probes and budgets exactly. Two
+  [forest timing runs](1cm-b03.md#rtx-forest-timing) gave median device
+  times of 2.21 ms for all 45,144 rays, and 0.19, 1.73 and 1.99 ms for
+  the lowered, level and raised pitches. Those times order with each
+  set's longest ray (167, 1,924 and 2,336 probes), not its total
+  probes. The host conditions matched the B05 repeat suites.
 
 ## Next actions and acceptance
 
@@ -186,20 +195,17 @@ adapters and results.
    profile exists: Nsight Compute does not profile Vulkan compute, so
    register use, spills and active lanes need Nsight Graphics or an
    equivalent, which is not installed. Root traversal stays the
-   default.
+   default. The same profile should measure active lanes on the B03
+   forest, whose timing points to its slowest rays, and set them
+   against its 0.311 CPU lane proxy.
 2. **Add a wide indexed material output** only if a wide consumer needs
    deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
    wraps the raw output, with the same extent override, and require
    byte-equal indexed words at both anchors on lavapipe and the RTX.
-3. **Run the B03 forest on the RTX.** Add `--hardware NAME` to `cm_b03`,
-   as in `cm_b01`, and require the same records, probes and budgets as
-   lavapipe. Then record GPU timestamps for the forest views against the
-   probe counts, and compare the lane-utilization proxy with a profiler's
-   active-lane figure.
-4. **Share identical branches in the export** if forest payload matters:
+3. **Share identical branches in the export** if forest payload matters:
    256 identical trees keep 172,518 branch records. Measure before
    changing the format.
-5. **Time B01 on the RTX** once B05 runs under controlled conditions:
+4. **Time B01 on the RTX** once B05 runs under controlled conditions:
    GPU timestamps for the preview views at each radius, against the
    probe counts above, under the benchmark protocol.
 
