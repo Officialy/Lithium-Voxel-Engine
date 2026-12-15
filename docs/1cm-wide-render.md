@@ -120,13 +120,14 @@ On llvmpipe (LLVM 20.1.2, Mesa 25.2.8) with `SHADER_INT64` enabled:
 | 10 m | 180,576 | 109,152 | 71,424 | 180,576 | 1,084,094 | 9 |
 | 50 m | 180,576 | 109,152 | 71,424 | 180,576 | 3,284,560 | 25 |
 
-Under `time cargo run`, the run with material and diagnostic images
-took 40 s of wall time, including Cargo's up-to-date check and CPU
-verification. This is a correctness run, not a timing. The example writes the GPU material and
-diagnostic images of all eight views as one sheet each per radius. The view geometry and range scale with the
-radius and every segment ends inside the footprint, so all three sheets
-show the same top face and range-limited horizon. Images stay outside
-Git.
+Under `time cargo run` the run with material and diagnostic images
+took 40 s of wall time. Cargo's up-to-date check over the WSL mount
+reported 20 s of that before the example started. This is a
+correctness run, not a timing. The example writes the GPU material and
+diagnostic images of all eight views as one sheet each per radius. The
+view geometry and range scale with the radius and every segment ends
+inside the footprint, so all three sheets show the same top face and
+range-limited horizon. Images stay outside Git.
 
 ## Limits
 
