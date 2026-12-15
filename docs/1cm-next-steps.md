@@ -1,31 +1,32 @@
 # Centimetre development — next steps and session handoff
 
-## Current checkpoint · 14 December 2026
+## Current checkpoint · 15 December 2026
 
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Committed and pushed implementation | [9f7f23671f6c6a5c0fe720d0605ad8d10ad642f6](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9f7f23671f6c6a5c0fe720d0605ad8d10ad642f6), tree `1bd59fe81613df0195febc5f9692b54dc094ae7f` |
+| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), then [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b), tree `712d805da869657226ac9d7453b1a51211171e4b` (wide rendering) |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
-| Evidence | [Indexed viewer comparison](1cm-indexed-checkpoint.md), [hosted workflow](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49266533706), [previous B05 comparison](1cm-leaf-cache-checkpoint.md) |
-| Workspace | The pushed documentation-only follow-up contains this handoff and execution checkpoint. No other changes remain. Logs, build products and raw samples stay outside Git. VoxelFluids is untouched |
+| Evidence | [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806) |
+| Workspace | The pushed documentation-only follow-up contains this handoff and the checkpoint. No other changes remain. Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
 
 ## Completed work
 
-The second [Texel Atlas experiment](1cm-texel-atlas.md) is available
-through `cm_viewer --indexed`. The default diagnostic view and raw
-material output are unchanged. Each indexed material pixel stores
-the checked ID and existing flags in one R32Uint texel. Presentation
-reads the active palette. A palette-only change queues a 1,024-byte
-write and redraws without reconstructing points or resolving the
-image again. The viewer saves 300 KiB at its initial resolution and
-675 KiB at its cap. The [API](1cm-materials.md#indexed-presentation)
-also permits a batch to replace its output kind on a retained trace.
-
-Keep indexed lookup opt-in. It saved four bytes per internal pixel
-and consistently shortened palette changes under CPU Vulkan. The
-moving-frame means were within 0.2% of the raw path. The measurements
-do not establish a hardware frame-time improvement.
+- The [full B01/B09 fixture](1cm-b01.md) builds the 120 × 120 m
+  three-layer plane at the origin and at the world edge. It counts
+  292,608,000 exposed unit faces. A CPU plane oracle checks every
+  entry cell, parameter and distance.
+- The separate [native Int64 V2 query](1cm-b01.md#native-wide-v2-query)
+  admits windows of up to 24 roots per axis and requires
+  `SHADER_INT64`. V1 still admits only two roots and refuses V2 words.
+- [Reusable wide rendering](1cm-wide-render.md) adds `WideQ12Batch`,
+  `WideTraceReceipt`, `WideSurfacePass`, `wide_surface_point` and
+  `WidePerspectiveQ12`. They reuse the V1 machinery without widening
+  any V1 type. `cm_b01 --preview DIR` renders every prescribed orbit
+  view at both anchors and verifies every pixel.
+- The [Texel Atlas notes](1cm-texel-atlas.md#regression-checks-for-b01)
+  record the DDA tie and exposed-face checks adopted from the review.
+  No code was imported.
 
 ## Reproduce
 
@@ -56,78 +57,66 @@ cargo run --locked --release -p lithium-render --example cm_hardware_check -- "N
 See [the paired comparison](1cm-palette-bench.md) for the
 CPU-only release command, output format and driver isolation.
 
-## Verification on `9f7f236`
+## Verification
 
-[Execution details](1cm-indexed-checkpoint.md) include the exact
-commands, limits, captures and measurement protocol.
+[Execution details](1cm-b01-checkpoint.md) list the exact commands,
+adapters and results.
 
-- Windows Git Bash ran `scripts/check.sh` on a byte-verified LF
-  archive of the source tree. All 1,753 workspace tests passed with
-  zero failures and 100 ignored. Formatting, all-target Clippy and
-  the default pack check passed. The initial focused Clippy run
-  flagged three test iterators, corrected before commit.
-- Windows SwiftShader passed four material suites and seven viewer
-  tests. WSL llvmpipe passed eight release viewer tests with native
-  Int64 enabled for the indexed and unlit viewer suites. All four
-  native material suites and the 4,941-result registry fixture passed
-  on Mesa. All 62 Metal checks passed.
-- Two Xvfb window runs of the same release binary passed, one per
-  mode. All 36 deterministic screenshots matched. A previous raw run
-  timed out waiting for a resize title. Both modes passed after the
-  harness checked the actual client sizes. The first cause is unknown.
-- Five clean release runs completed 9,000 pairs on CPU Vulkan.
-  An independent CSV check verified all 18,000 frame times. Mean
-  palette-change time fell from 3.475 to 2.360 ms at 320×240 and
-  from 4.109 to 2.838 ms at 960×720. Moving means rose by 0.08%
-  and 0.16% respectively.
-- Both [hosted jobs](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49266533706) passed on the implementation.
-  The logs confirm 64 standalone passes, 1,755 Linux workspace passes,
-  zero failures, 100 ignored, both indexed arithmetic paths and four
-  unchanged preview hashes.
-- The RTX 3070 Ti showed active encoding in all 48 samples. No
-  physical dispatch, native Windows window or hardware timing ran.
-  No competing client was stopped.
+- Windows Git Bash ran `scripts/check.sh` on byte-verified LF archives
+  of both trees. Formatting, workspace all-target Clippy and the default pack check passed both times. Workspace tests passed 1,760 with 101 ignored on e1e124c and 1,764 with 102 ignored on 0dc1f53, with zero failures.
+- WSL Mesa lavapipe (llvmpipe, LLVM 20.1.2, Mesa 25.2.8) with
+  `SHADER_INT64` enabled matched 15,053 exact and 15,053
+  one-probe-short B01/B09 pairs. The preview matched 541,728 pixels
+  over 24 views at both anchors against the CPU tree, plane oracle
+  and CPU points.
+- Windows SwiftShader passed 17 explicit CPU Vulkan suites. It lacks
+  Int64, so the wide paths only confirm the `Int64Required` refusal.
+- All 64 Metal translation checks passed.
+- Hosted CI passed both jobs on e1e124c and 0dc1f53, including the
+  15,053-pair B01/B09 parity and wide reuse lines. It does not run the
+  preview.
+- The RTX 3070 Ti was busy: NVIDIA encoding at 17–18%, NVIDIA
+  Broadcast on the 3D engine and Stremio decoding. No physical
+  dispatch, viewer run or hardware timing ran. No process was stopped.
 
 ## Next actions and acceptance
 
 1. **Record native RTX correctness during an exclusive interval.** Use
-   the release command above. Capture the exact source revision, adapter,
-   Vulkan backend, driver, enabled `SHADER_INT64`, storage and dispatch
-   limits. Require 4,941 exact results and points, nonzero wide products
-   and 9,882 color/status pairs with unchanged geometry. Keep software
-   and physical results separate.
-2. **Exercise the native Windows viewer.** Check both modes, controls, focus,
-   cursor release, rejected range recovery, V/L/P, F5, minimize/restore
-   and DPI changes where available. Capture diagnostic, unlit and
-   shaded images from the same pose. Require stable silhouettes and
-   unchanged unresolved overlays. A light-only draw must reuse the
-   retained image. Record the surface format and scale factors.
-3. **Measure physical B05 traversal.** With sustained exclusive access
-   and an uncontended host, run the paired protocol on a clean revision.
+   the hardware check command above. Record the revision, adapter,
+   backend, driver, `SHADER_INT64` and limits. Require 4,941 exact
+   results and points and 9,882 color/status pairs. `cm_b01` opens
+   only a CPU Vulkan device today. Add an adapter-name option that
+   selects the named physical adapter, refuses any other and requires
+   `SHADER_INT64`, as `cm_hardware_check` does. Then require 15,053
+   parity pairs and the 24-view, 541,728-pixel preview on the RTX.
+   Exclusive access needs the user to stop the `nvcontainer` encoding
+   session, NVIDIA Broadcast and video playback.
+2. **Exercise the native Windows viewer** as listed in the
+   [viewer checkpoint](1cm-indexed-checkpoint.md): both modes, controls,
+   focus, V/L/P, F5, minimize/restore and DPI where available.
+3. **Measure physical B05 traversal** with the paired protocol on a
+   clean revision and an uncontended host:
 
    ```powershell
    $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
    python -B scripts/cm_b05_bench.py --hardware "NVIDIA GeForce RTX 3070 Ti" --compare-leaf --out D:\Lithium-Build\b05-leaf-rtx
    ```
 
-   Confirm three checksums in both modes, 15 valid pairs, 9,000
-   samples per scene and mode, mean and p99 for wall and device time.
-   Record driver, power, clocks and background workloads. Capture
-   registers, spills and active threads separately where available.
-   Keep root traversal as the default unless repeated hardware runs
-   show a gain across representative scenes with identical records.
-4. **Cover both full residency and native arithmetic together** on
-   a CPU Vulkan adapter supporting both features when available. Check
-   both device feature logs, all 5,120 original records and all 1,152
-   seam hits. Keep B01 and B03 open until larger windows can represent
-   those scenes faithfully.
-5. **Prepare B01 if hardware remains busy.** Quantify the root grid,
-   packet bounds, extra storage and arithmetic required for the
-   [120 × 120 m layered plane](project-bible/validation/15-benchmark.md)
-   at each prescribed camera distance. Prove containment and translated
-   hit equivalence at the world edge before adopting a separate wide
-   query path. Preserve V1 limits and refusals. A cropped plane cannot
-   stand in for the full B01 or B09 fixtures.
+   Require three checksums in both modes, 15 valid pairs and 9,000
+   samples per scene and mode. Keep root traversal the default unless
+   repeated hardware runs show a gain with identical records.
+4. **Add a wide diagnostic or material pass.** Bind `WideSurfacePass`
+   points to the existing material or diagnostic image path through a
+   separately typed wrapper, without widening V1. Require byte-equal
+   images at both B01/B09 anchors on lavapipe with native Int64, and
+   refusal on SwiftShader.
+5. **Measure B01 hierarchy skipping and surface generation.** Record
+   probes per ray at each radius, against a flat root walk, and the
+   cost of the 292,608,000 exposed faces against the traced surface.
+   Report software results as software only.
+6. **Build B03 forest.** The B01 views never see a side face. Thin and
+   side geometry need a fixture with trunks and leaves, checked against
+   a CPU oracle in both V1 and wide windows.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.
