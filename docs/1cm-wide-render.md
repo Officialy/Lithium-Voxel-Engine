@@ -134,10 +134,16 @@ range-limited horizon. Images stay outside Git.
 - No wide indexed material output or lighting pass exists.
 - The preview reads back every view to verify it. Ordinary rendering
   would keep records on the GPU.
-- Results come from software Vulkan. No physical GPU run or frame
-  timing has been recorded. `--hardware NAME` selects only the single
-  discrete Vulkan adapter with that exact name and requires
-  `SHADER_INT64`. It is available for parity and the preview but has
-  not run on hardware.
+- `--hardware NAME` selects only the single discrete Vulkan adapter
+  with that exact name and requires `SHADER_INT64`. On the RTX 3070 Ti
+  the parity and preview passed with the results above. See the
+  [RTX checkpoint](1cm-rtx-checkpoint.md). No frame timing has been
+  recorded.
+- The host camera derives its basis from `f32` angles. On the same
+  revision, `f32::atan2(-3, -4)` differs by one ulp between the
+  Windows and Linux builds, so view 5's packets differ across
+  platforms. Each platform's GPU output matched its own CPU references.
+  Cross-platform image hashes of that view are therefore not
+  comparable.
 - The prescribed B01 views never see a side face. Thin and side
   geometry need other fixtures, such as B03.

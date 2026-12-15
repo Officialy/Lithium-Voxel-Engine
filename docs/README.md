@@ -64,4 +64,6 @@ separate native Int64 V2 query for windows of up to 24 roots per axis.
 [Reusable wide rendering](1cm-wide-render.md) adds a wide batch, surface
 pass and camera, and renders every B01 orbit view at both anchors.
 The [B01/B09 checkpoint](1cm-b01-checkpoint.md) records the local,
-CPU Vulkan and hosted results.
+CPU Vulkan and hosted results. The [RTX checkpoint](1cm-rtx-checkpoint.md)
+records the first physical RTX 3070 Ti correctness runs and the B05
+last-leaf comparison.

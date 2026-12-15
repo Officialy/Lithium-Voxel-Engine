@@ -7,7 +7,7 @@
 | Branch | `hard-fork/1cm-foundation` |
 | Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`) |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
-| Evidence | [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806), [hosted workflow for d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49563841061) |
+| Evidence | [First RTX 3070 Ti runs](1cm-rtx-checkpoint.md), [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806), [hosted workflow for d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49563841061) |
 | Workspace | The pushed documentation-only follow-up contains this handoff and the checkpoint. No other changes remain. Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
 
 ## Completed work
@@ -33,6 +33,10 @@
   only the single discrete Vulkan adapter with that exact name and
   require `SHADER_INT64`. Verified only by refusal with the SwiftShader
   ICD; never run on the RTX.
+- The first physical RTX 3070 Ti runs, on revision 86494ac, passed
+  the native Q12/material fixture, B01/B09 parity and the full preview.
+  The B05 last-leaf comparison ran on the same device. See the
+  [RTX checkpoint](1cm-rtx-checkpoint.md).
 - The [Texel Atlas notes](1cm-texel-atlas.md#regression-checks-for-b01)
   record the DDA tie and exposed-face checks adopted from the review.
   No code was imported.
@@ -87,48 +91,43 @@ adapters and results.
   15,053-pair B01/B09 parity and wide reuse lines. Both jobs also passed on d13829d, including the wide material line and
   the unchanged V1 material preview hash. It
   does not run the preview.
-- The RTX 3070 Ti was busy: NVIDIA encoding at 17–18%, NVIDIA
-  Broadcast on the 3D engine and Stremio decoding. No physical
-  dispatch, viewer run or hardware timing ran. No process was stopped.
+- On the RTX 3070 Ti (Vulkan, NVIDIA 621.47, `SHADER_INT64` enabled)
+  the hardware check matched 4,941 results and points and 9,882
+  color/status pairs. `cm_b01 --hardware` matched 15,053 exact and
+  15,053 one-probe-short pairs. The RTX preview matched all 541,728
+  pixels. Its material sheets were byte-identical to lavapipe's; one
+  diagnostic pixel differed because Windows and Linux compute view 5's
+  camera yaw one ulp apart.
+- The RTX B05 suite reproduced all three checksums in 30 runs. Leaf
+  reuse cut pooled device time by 14.66% on the checkerboard and
+  16.23% on the sparse band, in every round, and left random layers
+  unchanged (−0.20%, with wall time +5.30%). The host was shared, with
+  the user's agreement, with NVIDIA Broadcast, TeamSpeak, Stremio and
+  an 18–19% encoder session. No process was stopped.
 
 ## Next actions and acceptance
 
-1. **Record native RTX correctness during an exclusive interval.** Use
-   the hardware check command above. Record the revision, adapter,
-   backend, driver, `SHADER_INT64` and limits. Require 4,941 exact
-   results and points and 9,882 color/status pairs. Then run, in a
-   fresh shell with no software driver variables:
-
-   ```powershell
-   $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
-   cargo run --release --locked -p lithium-render --example cm_b01 -- --hardware "NVIDIA GeForce RTX 3070 Ti"
-   cargo run --release --locked -p lithium-render --example cm_b01 -- --preview D:\Lithium-Build\b01-rtx --hardware "NVIDIA GeForce RTX 3070 Ti"
-   ```
-
-   Require 15,053 exact and 15,053 one-probe-short pairs, then 24 views
-   and 541,728 pixels with records, points, material and diagnostic
-   images byte-identical at both anchors. Exclusive access needs the
-   user to stop the `nvcontainer` encoding session, NVIDIA Broadcast
-   and video playback.
-2. **Exercise the native Windows viewer** as listed in the
+1. **Exercise the native Windows viewer** on the RTX as listed in the
    [viewer checkpoint](1cm-indexed-checkpoint.md): both modes, controls,
-   focus, V/L/P, F5, minimize/restore and DPI where available.
-3. **Measure physical B05 traversal** with the paired protocol on a
-   clean revision and an uncontended host:
-
-   ```powershell
-   $env:CARGO_TARGET_DIR = 'D:\Lithium-Build'
-   python -B scripts/cm_b05_bench.py --hardware "NVIDIA GeForce RTX 3070 Ti" --compare-leaf --out D:\Lithium-Build\b05-leaf-rtx
-   ```
-
-   Require three checksums in both modes, 15 valid pairs and 9,000
-   samples per scene and mode. Keep root traversal the default unless
-   repeated hardware runs show a gain with identical records.
+   focus, V/L/P, F5, minimize/restore and DPI where available. It needs
+   interactive input on the user's desktop, so schedule it with the
+   user.
+2. **Make camera packets reproducible across platforms.** View 5's
+   yaw comes from `f32::atan2`, which differs by one ulp between the
+   Windows and Linux builds. Derive the orbit basis from exact integer
+   ratios, or quantize it before use, so both platforms produce
+   identical packets. Require identical packet dumps and identical
+   preview sheets for all 24 views on Windows and Linux.
+3. **Repeat the RTX B05 comparison under controlled conditions** before
+   changing any default: an idle host, a recorded clock and power
+   state, and at least two complete suites. Capture register use,
+   spills and active lanes with a vendor profiler. Root traversal stays
+   the default; the single shared-host suite showed no gain on random
+   layers.
 4. **Add a wide indexed material output** only if a wide consumer needs
    deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
    wraps the raw output, with the same extent override, and require
-   byte-equal indexed words at both anchors on lavapipe with native
-   Int64 and refusal on SwiftShader.
+   byte-equal indexed words at both anchors on lavapipe and the RTX.
 5. **Measure B01 hierarchy skipping and surface generation.** Record
    probes per ray at each radius, against a flat root walk, and the
    cost of the 292,608,000 exposed faces against the traced surface.
