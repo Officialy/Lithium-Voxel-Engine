@@ -1,6 +1,63 @@
 # Centimetre development — next steps and session handoff
 
-## Standalone tree generator R03 · 15 December 2026
+## Whole-tree R04 integration · 15 December 2026
+
+The new branch `research/procedural-trees-1cm` combines the centimetre
+foundation at `0bae80fe0c3dd4ba0623f25687519f79b35ffed5` and R03 at
+`cc0926ece5e2d209b77beb5021e6fe72f6faaa41`. Both parent branches were
+left in place. The [published implementation](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2d7e27226c353094322568526722f14f1c88503d)
+is `2d7e27226c353094322568526722f14f1c88503d`. Fetch verified both
+parents and tree `7f9320ae0c7b00631ca64df2fe38ed1b1cf35309` against
+the index with a clean checkout. This handoff follows as documentation only.
+
+### Evidence
+
+The [bake checkpoint](arbor-bake.md) includes commands, file layout,
+limits and per-specimen results. The 34 new foundation commits since
+`1c59567` include B01 wide V2 and B03 canonical mixed-leaf sharing.
+The old redwood spans 19 roots vertically, inside the 24-root axis cap.
+This is dimensional eligibility only. Shader support, upload budgets,
+dispatch parity and frame cost for these assets remain untested.
+
+- Built the release `arbor_bake` example and ran it for all six specimens.
+  Exact occupied counts matched the CPU snapshot and independent reader.
+  Verified all 12 earlier crops and exhaustively checked the young oak.
+  A second bake of that oak compared equal with `cmp`. The Python preview
+  rejected a file with its completion marker removed.
+- `RUST_TEST_THREADS=4 bash scripts/check.sh` first stopped at two
+  needless range loops in B03 on Rust 1.95. Replaced the loops with
+  iteration over normals and paired exports. The rerun passed
+  formatting, strict all-target Clippy, workspace tests (1,837 passed,
+  103 ignored, zero failures) and the separate default pack check.
+- Ran `cargo test --locked -p lithium-render --example cm_b03` (8 passed)
+  and `cargo test --locked -p lithium-gen --example arbor_support` (2 passed).
+  `cargo run --locked -p lithium-render --example cm_b03` passed at both
+  anchors with 60,198 fixture rays and 3,426 shared mixed leaves.
+- Regenerated the 10,000-recipe manifest using the release `arbor_export`
+  example with `--count 10000 --seed 20261214 --manifest-only`. It compared
+  byte-for-byte equal to the R03 audit input. The earlier full graph audit
+  remains the source of the 10,000 geometry hashes.
+- No hardware or software GPU execution for this integration. The test
+  worker was used for CPU verification only. Existing foundation GPU
+  evidence below applies to its fixed fixtures. No game registry mapping,
+  rendering, collision, live terrain writes or 10,000 full-tree bakes.
+  The previews and diagnostic exports remain outside Git.
+
+### Next actions for arbor
+
+1. Add a separate wide V2 parity example for the young oak and woodland
+   oak. Check hits, misses, materials and entry faces against CPU rays
+   across signed seams at two translations. Keep the fixed B03 scene intact.
+2. Increase coast-redwood spray coverage with secondary drooping branchlets.
+   Compare matched seeds from front and above, measure projected foliage
+   fraction and retain wood and foliage support checks. Inspect the smooth
+   oak stem surfaces and repeat the woodland crown regression.
+3. Add a bounded region cache for selected recipes with eviction and
+   cancellation. Require identical cells to the whole bake and no partial
+   publication after failure. Measure resident bytes and cold and warm
+   latency before scaling the catalogue workload.
+
+## Historical standalone tree generator R03 · 15 December 2026
 
 Branch `research/procedural-trees` advances R02 at `2267610`. The published
 [implementation](https://github.com/Officialy/Lithium-Voxel-Engine/commit/42d57bf2a5f8660c305d4a1a24d27b6786ba857b)
