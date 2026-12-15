@@ -47,6 +47,7 @@ pub mod renderer;
 pub mod settings;
 pub mod shader;
 pub mod smoke;
+pub mod storm_channels;
 pub mod storm_field;
 pub mod sun;
 pub mod timing;

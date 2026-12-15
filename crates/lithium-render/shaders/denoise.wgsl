@@ -376,7 +376,7 @@ fn temporal(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (foliage) {
         depth_bits |= GEOMETRY_FOLIAGE_BIT;
     }
-    textureStore(tp_out_direct, pixel, vec4<f32>(out_direct, 1.0));
+    textureStore(tp_out_direct, pixel, vec4<f32>(out_direct, textureLoad(tp_direct, pixel, 0).a));
     textureStore(tp_out_indirect, pixel, vec4<f32>(out_indirect, variance));
     textureStore(tp_out_moments, pixel, vec4<f32>(len, m1, m2, len_direct));
     textureStore(tp_out_geometry, pixel, vec4<u32>(depth_bits, pack2x16unorm(oct_encode(n)), 0u, 0u));
@@ -417,7 +417,7 @@ fn temporal_translucent(pixel: vec2<u32>, nm: vec4<u32>, size: vec2<u32>) {
         let alpha = max(1.0 / history, TRANSLUCENT_ALPHA_MIN);
         out = mix(prev / w_sum, direct, alpha);
     }
-    textureStore(tp_out_direct, pixel, vec4<f32>(out, 1.0));
+    textureStore(tp_out_direct, pixel, vec4<f32>(out, textureLoad(tp_direct, pixel, 0).a));
     textureStore(tp_out_indirect, pixel, vec4<f32>(0.0));
     textureStore(tp_out_moments, pixel, vec4<f32>(0.0, 0.0, 0.0, history));
     textureStore(tp_out_geometry, pixel, vec4<u32>(TRANSLUCENT_GEOMETRY, pack2x16unorm(oct_encode(gbuffer_normal(nm))), 0u, 0u));
@@ -616,7 +616,7 @@ fn atrous(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (first) {
         var direct = textureLoad(at_direct_src, pixel, 0);
         if (filter_direct) {
-            direct = vec4<f32>(direct_sum / direct_w, 1.0);
+            direct = vec4<f32>(direct_sum / direct_w, direct.a);
         }
         textureStore(at_direct_dst, pixel, direct);
         textureStore(at_feedback, pixel, select(center, filtered, foliage && moments.x < FEEDBACK_HISTORY));

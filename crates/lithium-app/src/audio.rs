@@ -44,6 +44,22 @@ pub struct AudioArgs {
     /// Preview two intracloud flashes and their thunder, then follow the world's storm cycle.
     #[arg(long, num_args=0..=1, default_missing_value="7", conflicts_with_all=["no_audio","thunder_demo"])]
     pub storm_preview: Option<u64>,
+    /// Select a channel model for the preview.
+    #[arg(long, value_enum, default_value = "mixed", requires = "storm_preview")]
+    pub storm_kind: StormKind,
+}
+
+/// Discharge family selected for the storm preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum StormKind {
+    /// Alternate vertical dipole, horizontal dipole and grounded events.
+    Mixed,
+    /// A vertically separated charge pair.
+    Intracloud,
+    /// A horizontally separated charge pair.
+    Intercloud,
+    /// A return stroke anchored at a loaded world surface.
+    Ground,
 }
 
 /// A switch flag's value.
@@ -222,7 +238,7 @@ impl AudioView {
                 engine.backend().name() != "null",
                 "storm preview requires an audio device or an offscreen capture"
             );
-            self.storm = Some(storm::Storm::install(engine, seed)?);
+            self.storm = Some(storm::Storm::install(engine, seed, args.storm_kind)?);
         }
         if let (Some(seed), Some(engine)) = (args.thunder_demo, self.engine.as_mut()) {
             if engine.backend().name() == "null" {
@@ -274,10 +290,16 @@ impl AudioView {
     }
 
     /// Sample presentation at the voice cursor, including held frames.
-    pub(crate) fn flash(&self, eye: glam::DVec3) -> glam::Vec3 {
+    pub(crate) fn flash(
+        &self,
+        eye: glam::DVec3,
+    ) -> (
+        glam::Vec3,
+        Option<lithium_render::storm_channels::ChannelFrame>,
+    ) {
         self.storm
             .as_ref()
-            .map_or(glam::Vec3::ZERO, |storm| storm.flash(eye))
+            .map_or((glam::Vec3::ZERO, None), |storm| storm.flash(eye))
     }
 
     /// Advance one 60 Hz offscreen frame without an output device.

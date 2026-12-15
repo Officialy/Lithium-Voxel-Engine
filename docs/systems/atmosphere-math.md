@@ -722,24 +722,55 @@ exact wire layouts, budgets, cache invalidation and oracle tolerance.
 
 ## Application preview timing and approximate transport
 
-The device cursor F at rate R supplies floor(10⁶ F / R) microseconds.
-The first slot is due immediately. Later slots have a deterministic
-15 ± 2 s interval. Admission adds 250 ms lead and maps the graph's pulse
-onset through the same ceiling conversion as the voice. No audio arrival
-delay is added to light. At age t seconds in [0,0.4), flash magnitude
-is 12 exp(−t/0.078) (1−t/0.4), otherwise zero. Direction points to the
-gain-squared weighted mean of mapped source positions. The three w lanes
-of the star rotation carry the scaled direction. Positive view projections
-use u = max(0, 1−cos θ) and a blue-white halo of relative intensity
-0.72 exp(−9u) + 0.28 exp(−80u). Clear sky receives 0.012 of the
-result. When clouds are enabled the composite adds 0.10 times the
-reconstructed opacity times the result. This opacity can also include
-smoke. Evaluating after the eight-phase cloud walk keeps the transient
-out of its retained light history. These are authored display parameters.
+At voice cursor F and sample rate R, the presentation time is floor(10⁶ F / R)
+microseconds. Admission adds 250 ms lead. The first two opportunities bypass
+weather. Subsequent opportunities follow the deterministic 15 ± 2 s schedule.
+The leader becomes visible at graph initiation, interpolating each refined
+segment from its birth interval. Both sound and light use the same graph.
+Two current onsets are separated by 92 ms. The second has 0.48 initial
+current share. At age t seconds in [0,0.4), each visual envelope is
+12 exp(−t/0.078) (1−t/0.4), scaled by its share. Direction points to the
+gain-squared weighted mean of the direct emissions. The star rotation w lanes
+carry that direction scaled by the sum of the display envelopes.
 
-Each sound ray covers min(48 m, source distance). An opaque or translucent
-first hit uses pressure gain 0.38 and cutoff 950 Hz. Traversal exhaustion
-mutes that path. Other paths keep the original distance filter. A 50 ms
-motion ramp changes targets without restarting the source. Only local
-obstruction is estimated. The accepted graph and the pressure model
-retain their original metric distances.
+The renderer projects chords after camera subtraction and homogeneous clipping.
+Viewport coordinates use two 16-bit lanes each over [−0.5,1.5]. Endpoint
+distances are quantised upwards to decimetres with 6553.5 m saturation.
+A reciprocal interpolation of distance estimates visibility against primary
+depth. Sky pixels use cloud transmission with an authored 14% residual.
+A narrow core and broader corona take the maximum at overlapping pieces.
+Subtree size controls relative strength. The 64 screen rectangles reject
+groups of 12 before detailed pixel testing. The composite handles fast
+transients after reconstruction to avoid retaining the eight-phase cloud grid.
+
+Surface alpha transports the instantaneous cosine-weighted shadow response
+above one. A secondary ray towards the centroid determines visibility.
+The water response includes an approximate reflection lobe. A small fill
+proportional to existing indirect luminance estimates diffuse lighting.
+This is directional illumination with an indirect proxy. It does not solve
+radiance transport along every branch. The direct denoiser preserves current
+alpha independently from RGB history. A subsequent temporal upscaler may
+still affect the final image.
+
+For each audio band b, transmitted amplitude is the product of material
+coefficients raised to occupied distance in metres. Direct pressure combines
+bands with weights 0.44, 0.42 and 0.14. Static thickness uses the cell exit at
+the trace LOD. Rotated objects use one cell per hit. A 32-layer limit closes
+the direct path. Exhausted DDA traversal mutes it. Four candidate detours
+around a blocked edge require two clear legs. The best remaining pressure
+uses the larger of the transmitted amplitude and 10^(−Maekawa_dB/20).
+Six axial probes within 8 m reduce the cutoff on enclosed, obstructed paths.
+The 48 m local limit and coarse unloaded-as-air clipmap fallback apply.
+
+A diffuse reflection point B is found by an axial ray from listener L.
+A virtual source along LB at distance |L−B| + |B−S| delays the loudest
+source S by the extra propagation length. Its initial gain multiplier is
+0.21 sqrt(1−mid-band absorption) / (1 + |L−B|/24). Up to two points and
+virtual distances are fixed on admission. Subsequent listener updates
+check the local return leg. This approximates early echoes without a
+moving specular solution or reverberant wave simulation.
+
+The application maps both pulses together. If their summed source pressure
+exceeds the mapping limit of 4, retry with a common pressure multiplier of
+1/2, 1/4, 1/8 or 1/16. Reject on further overflow. This preserves relative
+stroke gains. Reflections are added separately after mapping.

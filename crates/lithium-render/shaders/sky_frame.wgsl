@@ -4,7 +4,14 @@
 #include "cloud_field.wgsl"
 #include "smoke_frame.wgsl"
 
-// Rust twin: lithium_render::passes::sky::SkyFrameUniform (688 bytes):
+// Rust twin: storm_channels::StormLines (13328 bytes).
+struct StormLines {
+    header: vec4<u32>,
+    bounds: array<vec4<f32>,64>,
+    pieces: array<array<vec4<u32>,12>,64>,
+}
+
+// Rust twin: lithium_render::passes::sky::SkyFrameUniform (14016 bytes):
 // what the readers need besides the lookup tables.
 struct SkyFrame {
     // Rows of the world-to-star-sphere rotation (w holds the corresponding storm flash component).
@@ -24,4 +31,5 @@ struct SkyFrame {
     cloud_levels: CloudLevels,
     // Fire's smoke volume (with SKY_FLAG_SMOKE).
     smoke: SmokeFrame,
+    lines: StormLines,
 }

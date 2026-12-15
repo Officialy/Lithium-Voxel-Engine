@@ -135,6 +135,36 @@ fn emission_seen(e: vec3<f32>, exposure: f32) -> vec3<f32> {
     return mix(hue, deep, (r - EMITTER_KNEE) / span) * (r / exposure);
 }
 
+// Projected physical channels are transient. Compare each piece against
+// the primary ray distance before adding a narrow core and a wider corona.
+fn channel_light(src: vec2<u32>, depth: f32) -> vec3<f32> {
+    let count = u_sky.lines.header.x;
+    if (count == 0u) { return vec3<f32>(0.0); }
+    let size = vec2<f32>(u_frame.internal_size);
+    let p = vec2<f32>(src) + 0.5;
+    let radius = clamp(size.y / 850.0, 0.65, 2.5);
+    var best = 0.0;
+    for (var i = 0u; i * 12u < count; i++) {
+        let bounds = u_sky.lines.bounds[i];
+        if (any(p < bounds.xy * size - 6.0 * radius) || any(p > bounds.zw * size + 6.0 * radius)) { continue; }
+        for (var j = 0u; j < min(12u, count-i*12u); j++) {
+            let s = u_sky.lines.pieces[i][j];
+            let a = (unpack2x16unorm(s.x) * 2.0 - 0.5) * size;
+            let b = (unpack2x16unorm(s.y) * 2.0 - 0.5) * size;
+            let e = b - a;
+            let t = clamp(dot(p-a,e) / max(dot(e,e), 0.0001),0.0,1.0);
+            let d = (p-a-e*t) / radius;
+            let r2 = dot(d,d);
+            if (r2 > 36.0) { continue; }
+            let z = vec2<f32>(f32(s.z & 65535u),f32(s.z >> 16u)) * 0.1;
+            if (1.0 / mix(1.0 / z.x, 1.0 / z.y, t) >= depth) { continue; }
+            let gain = bitcast<f32>(s.w);
+            best = max(best, gain * (2.5*exp(-1.4*r2) + 0.12*exp(-0.16*r2)));
+        }
+    }
+    return vec3<f32>(0.65,0.76,1.0)*best;
+}
+
 // Scene-linear radiance of pixel `src` before exposure; `exposure` is the
 // multiplier the caller will apply (emitters roll off under it,
 // emission_seen; 0 shows them as they are).
@@ -148,11 +178,26 @@ fn scene_hdr(src: vec2<u32>, exposure: f32) -> vec3<f32> {
             return vec3<f32>(0.0);
         }
         let sky = sky_radiance(camera_ray_dir(src));
-        return behind_clouds(apply_fog(sky, uv, FOG_FAR), src);
+        var image = behind_clouds(apply_fog(sky, uv, FOG_FAR), src);
+        if (u_sky.lines.header.x != 0u) {
+            var visibility = 1.0;
+            if ((u_sky.flags & SKY_FLAG_CLOUDS) != 0u) {
+                visibility = 0.14 + 0.86 * textureLoad(t_clouds, src, 0).a;
+            }
+            image += visibility * channel_light(src, INF);
+        }
+        return image;
     }
     let albedo_a = textureLoad(t_albedo, src, 0);
     let albedo = albedo_a.rgb;
-    var direct = textureLoad(t_direct, src, 0).rgb;
+    let sun = textureLoad(t_direct, src, 0);
+    var direct = sun.rgb;
+    let burst = length(vec3<f32>(u_sky.star_x.w, u_sky.star_y.w, u_sky.star_z.w));
+    if (burst > 0.0) {
+        // Reuse steady indirect light as a bounded proxy for sky access.
+        let fill = min(0.003 * burst, 0.12 * burst * luminance(textureLoad(t_indirect,src,0).rgb));
+        direct += vec3<f32>(0.65,0.78,1.0) * (max(sun.a - 1.0,0.0) + max(fill,0.0));
+    }
     let indirect = shown_indirect(textureLoad(t_indirect, src, 0).rgb, src);
     let m = materials[nm.b];
     var emission = emission_seen(m.emission, exposure);
@@ -206,7 +251,7 @@ fn scene_hdr(src: vec2<u32>, exposure: f32) -> vec3<f32> {
         // single-scattering term); no air, fog or clouds before it.
         return lit + water_veil(materials[u32(-albedo_a.a)], t, camera_ray_dir(src));
     }
-    return behind_clouds(apply_fog(aerial_perspective(lit, uv, t), uv, t), src);
+    return behind_clouds(apply_fog(aerial_perspective(lit, uv, t), uv, t), src) + channel_light(src,t);
 }
 
 // scene_hdr(src, exposure) from the scene colour (t_scene): the same

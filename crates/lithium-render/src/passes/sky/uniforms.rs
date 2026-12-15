@@ -169,9 +169,10 @@ pub struct SkyFrameUniform {
     pub cloud_levels: crate::passes::clouds::CloudLevels,
     /// Fire's smoke (meaningful with [`SKY_FLAG_SMOKE`]).
     pub smoke: crate::passes::smoke::SmokeFrame,
+    pub(crate) lines: crate::storm_channels::StormLines,
 }
 
-const _: () = assert!(size_of::<SkyFrameUniform>() == 688);
+const _: () = assert!(size_of::<SkyFrameUniform>() == 14016);
 
 impl SkyFrameUniform {
     /// Build from settings and the frame's lights for a camera with
@@ -197,6 +198,7 @@ impl SkyFrameUniform {
             clouds: Zeroable::zeroed(),
             cloud_levels: Zeroable::zeroed(),
             smoke: Zeroable::zeroed(),
+            lines: Zeroable::zeroed(),
         }
     }
 }

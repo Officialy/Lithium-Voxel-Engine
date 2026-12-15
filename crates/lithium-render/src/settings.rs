@@ -140,6 +140,8 @@ pub struct RenderSettings {
     pub sky_intensity: f32,
     /// Unit direction to the intracloud source scaled by transient sky radiance.
     pub storm_flash: Vec3,
+    /// Transient channel geometry sampled at this same flash cursor.
+    pub storm_channels: Option<crate::storm_channels::ChannelFrame>,
     /// The atmosphere the sky, the sun's colour and the aerial
     /// perspective come from (Earth by default).
     pub atmosphere: sun::Atmosphere,
@@ -424,6 +426,7 @@ impl RenderSettings {
             sky_view: h.sky_view,
             sky_intensity: 1.0,
             storm_flash: Vec3::ZERO,
+            storm_channels: None,
             atmosphere,
             exposure: 0.85,
             auto_exposure: true,

@@ -307,6 +307,11 @@ impl Renderer {
             camera.fov_y(internal.x as f32 / internal.y.max(1) as f32),
             internal.y,
         );
+        if let Some(storm) = &settings.storm_channels
+            && !reads.unknown
+        {
+            sky_frame.lines.project(storm, camera, internal);
+        }
         if reads.unknown {
             sky_frame.flags |= crate::passes::sky::SKY_FLAG_UNKNOWN;
         }

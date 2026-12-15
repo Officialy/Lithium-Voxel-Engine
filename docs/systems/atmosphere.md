@@ -453,36 +453,46 @@ transport backend. Native presentation/audio and RTX timing require target runs.
 
 ## Application storm preview
 
-Run `cargo run --release --locked -p lithium-app -- --no-title --storm-preview 7`.
-Look slightly above the horizon. The preview grows two different intracloud
-graphs on the shared pool before play. The first is centred 920 m ahead and
-slightly right, the second 650 m ahead and left. The source positions stay
-fixed in world space once admitted. The listener can move independently.
-After those two, a due slot requires the world's wind storm multiplier to be
-at least 1.5. Each admitted weather slot requests a fresh graph from the
-schedule seed and rechecks weather before publication. Calm slots cost no
-field solve. One active voice and one preparation slot bound the session.
-Preparation runs only while idle. The live app polls, while capture joins
-the task for reproducible timing. An active tail postpones the next check.
+Use `cargo run --release --locked -p lithium-app -- --no-title --storm-preview 7`.
+The default mixed sequence starts with a vertical dipole and then a horizontal
+dipole. A third eligible slot attempts a grounded return stroke. To inspect
+one family immediately, append `--storm-kind intracloud`, `--storm-kind intercloud`
+or `--storm-kind ground`. A grounded request without a valid surface is skipped.
+Look above the horizon for the dipoles. Use `--offscreen --audio-render storm.wav
+--audio-seconds 33` for an offline mix. The original `--thunder-demo` remains a
+single isolated discharge.
 
-The flash is an unresolved angular glow on the ordinary sky and primary
-clouds. Camera translation changes its bearing. A fixed 60 Hz offscreen
-image run advances a 48 kHz capture backend by 800 stereo frames per frame.
-Use `--audio-render storm.wav --audio-seconds 32` for the separate audio
-mix. An interactive run requires a working sound output. The original
-`--thunder-demo` remains the isolated one-shot comparison.
+The first two slots bypass the weather gate. Later slots require wind storm
+multiplier ≥1.5 both before and after worker growth. The schedule uses the
+audio device cursor. A 60 Hz image capture advances 800 stereo frames at
+48 kHz per frame. A live device is required for interactive presentation.
+One active event prevents overlapping bursts. While idle, at most one fresh
+field solve can be outstanding. Capture joins the task for reproducibility.
+World saves and network replication do not store this local presentation.
 
-Budget per active listener update is at most 32 ordinary near-field world
-traces at 20 Hz on the app thread. A missed or stationary listener still
-needs scene checks for edits. Each mapping has a 1 MiB preparation limit.
-Two mappings, one replacement job, a 16 MiB voice budget and a shared
-prepared bank have separate owners. The GPU receives three existing
-padding lanes with no extra buffer or dispatch. Sky samples evaluate a
-dot product and positive projections evaluate two exponentials. No native
-GPU frame-time measurement is available.
+Each graph supplies two current pulses and one refined line set. A vertical
+or horizontal dipole uses a 26-neighbour field. The grounded model first
+solves against a local conducting plane. The host translates its terminal
+point to a raycast solid top face, trying five ranges, rejecting intersections
+of the refined lines with the loaded world. Terrain does not enter the field
+equations. The ordinary clipmap's unloaded-as-air fallback and coarse LOD
+remain limitations. Use the separate centimetre viewer for immutable snapshot
+constraints during physical growth.
 
-This local presentation uses the legacy clipmap, including its coarse
-unloaded-as-air fallback. It cannot determine centimetre ground contact.
-Neither saved world state nor replicated weather commands store the local
-event cursor. The separate centimetre viewer retains resolved channels
-and its stricter material and snapshot contracts.
+### Work and storage limits
+
+- Two precomputed templates, at most 192 nodes and 764 refined pieces each.
+  One prepared bank, 16 MiB voice limit, 1 MiB mapping budget per template,
+  at most 30 direct regions and two reflected sources. Event admission owns
+  its emission list until voice retirement.
+- Each listener batch runs at most 20 Hz on the frame tier of the engine pool. The
+  presentation thread waits for borrowed-world queries to finish. Six
+  enclosure probes and at most 32 layer queries plus eight diffraction legs
+  per direct path. At most two reflection visibility checks. Echo construction
+  is a separate six-direction search at admission. No geometry access or
+  allocation in the audio callback.
+- GPU sky uniform 14,016 bytes, 704 uploaded without projected channels.
+  Up to 64 groups of 12 segments. The light pass can add one shadow ray
+  per eligible pixel during the burst. No new texture or dispatch. Ground
+  checks are bounded by five placements times the refined segment count.
+  Physical GPU and app-thread timings still require target measurements.

@@ -1,12 +1,14 @@
-//! Session-local intracloud presentation for the ordinary clipmap world.
+//! Session-local storm presentation for the ordinary clipmap world.
 
+mod acoustics;
+mod geometry;
+use super::StormKind;
 use super::thunder_demo::{bank, dry_propagation, filtered_propagation, map};
+use acoustics::Sources;
 use anyhow::{Context, Result};
 use glam::{DVec3, Vec3};
 use lithium_atmosphere::lightning::{
-    laboratory::{DipoleConfig, DipoleDischarge},
-    record::{AcceptedEvent, RecordLimits},
-    schedule::{EventKey, ScheduleConfig, StormSchedule},
+    schedule::{ScheduleConfig, StormSchedule},
     thunder::{
         mapping::MappedThunder,
         motion::{MotionDescription, MotionUpdate, PathTransfer},
@@ -14,56 +16,30 @@ use lithium_atmosphere::lightning::{
         prepared::{EventLimits, ListenerPose},
     },
 };
+use lithium_audio::acoustics::AcousticMaterials;
 use lithium_audio::{
     AudioEngine,
     mixer::ListenerPose as Ear,
     thunder::{ThunderControl, ThunderError, ThunderVoice, ThunderVoiceLimits},
 };
 use lithium_core::{
-    Ray, World,
-    raycast::MAX_TOTAL_ITERATIONS,
+    World,
     work::{self, Priority},
 };
+use lithium_render::storm_channels::{ChannelFrame, Channels};
+use std::sync::Arc;
 
 const MAX_SOURCES: usize = 32;
 const LEAD_US: u64 = 250_000;
 const NEAR_FIELD_M: f32 = 48.0;
 
 struct Template {
+    channels: Arc<Channels>,
+    kind: StormKind,
+    contact: Option<DVec3>,
     sound: MappedThunder,
     onset_us: u64,
     center: DVec3,
-}
-
-impl Template {
-    fn grow(lineage: u64, serial: u64, seed: u64) -> Result<Self> {
-        let discharge = DipoleDischarge::generate(DipoleConfig {
-            seed,
-            ..Default::default()
-        })?;
-        let event = AcceptedEvent::capture(
-            EventKey { lineage, serial },
-            seed,
-            [1, 0, 0, 0],
-            discharge.graph(),
-            &[discharge.pulse(30_000.0)?],
-            RecordLimits::default(),
-        )?;
-        let sound = map(seed, event.graph(), event.pulses())?;
-        let mut center = DVec3::ZERO;
-        let mut weight = 0.0;
-        for source in sound.emissions() {
-            let power = f64::from(source.gain).powi(2);
-            center += DVec3::from_array(source.position_m) * power;
-            weight += power;
-        }
-        anyhow::ensure!(weight > 0.0, "empty discharge");
-        Ok(Self {
-            sound,
-            onset_us: event.pulses()[0].onset_time_us,
-            center: center / weight,
-        })
-    }
 }
 
 struct Active {
@@ -71,6 +47,11 @@ struct Active {
     index: usize,
     anchor: DVec3,
     onset: u64,
+    origin_frame: u64,
+    sources: Sources,
+    batches: u64,
+    elapsed: std::time::Duration,
+    worst: std::time::Duration,
     next_query: u64,
     description: MotionDescription,
     last_pose: ListenerPose,
@@ -79,6 +60,8 @@ struct Active {
 
 pub(super) struct Storm {
     templates: [Template; 2],
+    kind: StormKind,
+    materials: AcousticMaterials,
     control: ThunderControl,
     epoch: DeviceClockEpoch,
     schedule: StormSchedule,
@@ -94,40 +77,6 @@ fn pose(ear: Ear, anchor: DVec3) -> ListenerPose {
         position_m: (ear.position - anchor).to_array(),
         right: (ear.rotation() * Vec3::X).as_dvec3().to_array(),
     }
-}
-
-// A local first-hit approximation for the legacy clipmap. Its coarsest
-// unloaded cells read as air. This cannot certify a physical ground contact.
-fn paths(
-    world: &World,
-    ear: Ear,
-    anchor: DVec3,
-    template: &Template,
-) -> [PathTransfer; MAX_SOURCES] {
-    let mut transfers = [PathTransfer::default(); MAX_SOURCES];
-    for (slot, source) in transfers.iter_mut().zip(template.sound.emissions()) {
-        let delta = (anchor - ear.position + DVec3::from_array(source.position_m)).as_vec3();
-        *slot = transfer(world, ear.position, delta);
-    }
-    transfers
-}
-
-fn transfer(world: &World, eye: DVec3, delta: Vec3) -> PathTransfer {
-    let mut slot = PathTransfer::default();
-    let distance = delta.length().min(NEAR_FIELD_M);
-    if distance <= 0.01 {
-        return slot;
-    }
-    let result = world.trace(Ray::from_world(eye, delta), 0.0, distance);
-    if result.iterations >= MAX_TOTAL_ITERATIONS {
-        slot.pressure_gain = 0.0;
-    } else if result.hit.is_some() {
-        slot = PathTransfer {
-            pressure_gain: 0.38,
-            lowpass_hz: Some(950.0),
-        };
-    }
-    slot
 }
 
 fn enabled(serial: u64, storm: f32) -> bool {
@@ -146,15 +95,15 @@ fn brightness(frame: u64, onset: u64, rate: u32) -> f32 {
 }
 
 impl Storm {
-    pub(super) fn install(engine: &mut AudioEngine, seed: u64) -> Result<Self> {
+    pub(super) fn install(engine: &mut AudioEngine, seed: u64, kind: StormKind) -> Result<Self> {
         let rate = engine.backend().sample_rate();
         let epoch = DeviceClockEpoch::new(0, 0, rate)?;
         let (bank, templates) = work::engine().install(Priority::Background, || -> Result<_> {
             Ok((
                 bank(rate)?,
                 [
-                    Template::grow(seed, 0, seed)?,
-                    Template::grow(seed, 1, seed.wrapping_add(1))?,
+                    Template::grow(seed, 0, seed, kind)?,
+                    Template::grow(seed, 1, seed.wrapping_add(1), kind)?,
                 ],
             ))
         })?;
@@ -179,6 +128,8 @@ impl Storm {
         engine.install_thunder_voice(voice)?;
         Ok(Self {
             templates,
+            kind,
+            materials: engine.acoustic_materials().clone(),
             control,
             epoch,
             schedule,
@@ -204,11 +155,30 @@ impl Storm {
         )?;
         let angle = ear.yaw + if index == 0 { -0.22 } else { 0.32 };
         let distance = if index == 0 { 920.0 } else { 650.0 };
-        let anchor = ear.position
-            + DVec3::new(-f64::from(angle.sin()), 0.0, -f64::from(angle.cos())) * distance;
+        let forward = DVec3::new(-f64::from(angle.sin()), 0., -f64::from(angle.cos()));
+        let Some(anchor) = template.placement(world, ear.position, forward, distance) else {
+            log::warn!("storm {id}: no unobstructed loaded contact");
+            return Ok(());
+        };
         let last_pose = pose(ear, anchor);
-        let transfers = paths(world, ear, anchor, template);
-        let emissions = template.sound.emissions();
+        let sources = Sources::new(
+            world,
+            &self.materials,
+            ear.position,
+            anchor,
+            template.sound.emissions(),
+        );
+        let timer = std::time::Instant::now();
+        let transfers = sources.paths(world, &self.materials, ear.position, anchor);
+        let elapsed = timer.elapsed();
+        let emissions = sources.emissions.as_slice();
+        log::info!(
+            "storm {id} {:?}: {} segments, {} direct, {} echoes, anchor {anchor:?}",
+            template.kind,
+            template.channels.len(),
+            template.sound.emissions().len(),
+            emissions.len() - template.sound.emissions().len()
+        );
         self.control.prepare_moving(
             id,
             origin,
@@ -256,6 +226,11 @@ impl Storm {
             anchor,
             onset,
             description,
+            origin_frame: self.epoch.frame_at(origin)?,
+            sources,
+            elapsed,
+            worst: elapsed,
+            batches: 1,
             last_pose,
             transfers,
             next_query: self
@@ -270,7 +245,14 @@ impl Storm {
     pub(super) fn update(&mut self, world: &World, ear: Ear) {
         while let Some(done) = self.control.poll_completion() {
             log::info!("storm event {} retired ({:?})", done.id, done.reason);
-            self.active = None;
+            if let Some(active) = self.active.take() {
+                log::info!(
+                    "storm path batches {}, mean {:.3} ms, max {:.3} ms",
+                    active.batches,
+                    active.elapsed.as_secs_f64() * 1000. / active.batches as f64,
+                    active.worst.as_secs_f64() * 1000.
+                );
+            }
         }
         if self.stopped {
             return;
@@ -297,13 +279,21 @@ impl Storm {
                 return Ok(());
             }
             active.next_query = frame.saturating_add(u64::from(rate / 20));
-            let template = &self.templates[active.index];
+
             let listener = pose(ear, active.anchor);
-            let transfers = paths(world, ear, active.anchor, template);
+            let timer = std::time::Instant::now();
+            let transfers =
+                active
+                    .sources
+                    .paths(world, &self.materials, ear.position, active.anchor);
+            let elapsed = timer.elapsed();
+            active.batches += 1;
+            active.elapsed += elapsed;
+            active.worst = active.worst.max(elapsed);
             if listener == active.last_pose && transfers == active.transfers {
                 return Ok(());
             }
-            let emissions = template.sound.emissions();
+            let emissions = active.sources.emissions.as_slice();
             let target = MotionUpdate::prepare_description(
                 &active.description,
                 emissions,
@@ -335,10 +325,11 @@ impl Storm {
             if serial < 2 {
                 return self.start(serial, now, world, ear);
             }
+            let kind = self.kind;
             self.growing = Some((
                 serial,
                 work::engine().spawn(Priority::Background, move || {
-                    Template::grow(event.key.lineage, serial, event.source_seed)
+                    Template::grow(event.key.lineage, serial, event.source_seed, kind)
                 }),
             ));
         }
@@ -363,54 +354,43 @@ impl Storm {
         Ok(())
     }
 
-    pub(super) fn flash(&self, eye: DVec3) -> Vec3 {
+    pub(super) fn flash(&self, eye: DVec3) -> (Vec3, Option<ChannelFrame>) {
         let Some(event) = &self.active else {
-            return Vec3::ZERO;
+            return (Vec3::ZERO, None);
         };
         let status = self.control.status();
-        if self.stopped || !status.ready {
-            return Vec3::ZERO;
+        let frame = status.next_device_frame;
+        if self.stopped || !status.ready || frame < event.origin_frame {
+            return (Vec3::ZERO, None);
         }
-        let direction = event.anchor - eye + self.templates[event.index].center;
-        direction.as_vec3().normalize_or_zero()
-            * brightness(
-                status.next_device_frame,
-                event.onset,
-                self.epoch.sample_rate_hz(),
-            )
+        let rate = self.epoch.sample_rate_hz();
+        let template = &self.templates[event.index];
+        let second = event
+            .onset
+            .saturating_add((u64::from(rate) * 92).div_ceil(1000));
+        let intensity =
+            brightness(frame, event.onset, rate) + 0.48 * brightness(frame, second, rate);
+        if frame >= event.onset && intensity == 0. {
+            return (Vec3::ZERO, None);
+        }
+        let direction = event.anchor - eye + template.center;
+        let age_us = (frame - event.origin_frame) * 1_000_000 / u64::from(rate);
+        (
+            direction.as_vec3().normalize_or_zero() * intensity,
+            Some(ChannelFrame {
+                channels: Arc::clone(&template.channels),
+                anchor: event.anchor,
+                age_us,
+                fired: frame >= event.onset,
+                intensity,
+            }),
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use glam::{IVec3, UVec3};
-    use lithium_core::config::{LevelConfig, WorldConfig};
-
-    #[test]
-    fn unchanged_listener_responds_to_wall_add_and_remove() {
-        let mut cfg = WorldConfig::from_levels(vec![LevelConfig {
-            dims: UVec3::splat(4),
-            max_trace_distance: f32::INFINITY,
-        }]);
-        cfg.brick_pool_capacity = 64;
-        let mut world = lithium_core::testutil::world(cfg);
-        world
-            .recenter_level(0, IVec3::ZERO, &mut Default::default())
-            .unwrap();
-        let eye = DVec3::splat(0.03125);
-        let ray = Vec3::X * 500.0;
-        let wall = IVec3::new(16, 0, 0);
-        let open = transfer(&world, eye, ray);
-        assert_eq!(open, PathTransfer::default());
-        world.set_voxel(0, wall, 1).unwrap();
-        let blocked = transfer(&world, eye, ray);
-        assert!(blocked.pressure_gain < open.pressure_gain && blocked.lowpass_hz.is_some());
-        assert_eq!(transfer(&world, eye, Vec3::X * 0.5), open);
-        world.set_voxel(0, wall, 0).unwrap();
-        assert_eq!(transfer(&world, eye, ray), open);
-    }
-
     #[test]
     fn only_first_two_previews_bypass_weather() {
         for serial in 0..2 {

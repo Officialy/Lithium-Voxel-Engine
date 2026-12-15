@@ -13,6 +13,34 @@ const START_DEFER: u32 = 2u;
 // (its lanes are busy anyway; queueing costs more there).
 const SUN_DENSE: u32 = 32u;
 
+// Direct alpha carries current-frame lightning irradiance above its normal
+// surface marker of one. It bypasses sun history and the indirect cache.
+fn storm_surface(s: Surface) -> f32 {
+    let source = vec3<f32>(u_sky.star_x.w, u_sky.star_y.w, u_sky.star_z.w);
+    let strength = length(source);
+    if (!s.valid || strength <= 0.0) { return 1.0; }
+    let l = source / strength;
+    var cosine = dot(l, s.n);
+    let m = materials[s.material];
+    let water = (m.flags & FLAG_LIQUID) != 0u;
+    if (cosine < 0.0 && transmits(s.material)) {
+        cosine = -cosine * m.transmission;
+    }
+    if (cosine <= 0.0) { return 1.0; }
+    let hit = trace_secondary(s.origin, l, INF, s.level, SUN_SEGMENT_VOXELS);
+    if (hit.hit) { return 1.0; }
+    if (water) {
+        let reflected = reflect(normalize(s.origin-u_camera.position),s.n);
+        cosine = 0.08 * cosine + 0.5 * pow(max(dot(reflected,l),0.0),32.0);
+    }
+    return 1.0 + strength * 0.083 * cosine;
+}
+
+fn storm_alpha(s: Surface) -> f32 {
+    if ((u_frame.flags & FRAME_FLAG_DIRECT_FULL) != 0u) { return 1.0; }
+    return storm_surface(s);
+}
+
 // Entry `main_full` (FRAME_FLAG_DIRECT_FULL: lighting at half
 // resolution, the sun at the internal one), one thread per internal
 // pixel, bound with the internal frame group and G-buffer: the live sun
@@ -31,7 +59,7 @@ fn main_full(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (s.valid && (materials[s.material].flags & FLAG_TRANSLUCENT) == 0u && !skip_lighting(s.material) && face_sees_sun(s.n, s.material)) {
         sun = face_sun_light(surface_voxel(s), s.level, s.n, s.material);
     }
-    textureStore(out_direct, gid.xy, vec4<f32>(sun, 1.0));
+    textureStore(out_direct, gid.xy, vec4<f32>(sun, storm_surface(s)));
 }
 
 // The pixels of a `main` workgroup that trace a sun ray or are deferred,
@@ -188,7 +216,7 @@ fn light_direct_start(pixel: vec2<u32>) -> u32 {
         if ((m.flags & FLAG_TRANSLUCENT) != 0u) {
             // A translucent surface: all of its light (translucent.wgsl).
             let l = shade_translucent(pixel, s, m, camera_ray_dir(pixel));
-            store_direct(pixel, vec4<f32>(l, 1.0));
+            store_direct(pixel, vec4<f32>(l, storm_alpha(s)));
             if (!gi) {
                 store_indirect(pixel, vec4<f32>(0.0));
             }
@@ -205,7 +233,7 @@ fn light_direct_start(pixel: vec2<u32>) -> u32 {
     if (sun) {
         return START_SUN;
     }
-    store_direct(pixel, vec4<f32>(0.0, 0.0, 0.0, 1.0));
+    store_direct(pixel, vec4<f32>(0.0, 0.0, 0.0, storm_alpha(s)));
     if (!gi) {
         store_indirect(pixel, vec4<f32>(sky_ambient(s.n), 0.0));
     }
@@ -222,7 +250,7 @@ fn light_direct_sun(pixel: vec2<u32>) {
         defer_push(DEFER_MAIN, pixel);
         return;
     }
-    store_direct(pixel, vec4<f32>(direct, 1.0));
+    store_direct(pixel, vec4<f32>(direct, storm_alpha(s)));
     if (!gi) {
         store_indirect(pixel, vec4<f32>(sky_ambient(s.n), 0.0));
     }

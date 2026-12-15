@@ -211,7 +211,8 @@ fn upsample(
     let r = 1.0 / sum_w;
     var direct = sum_d * r;
     if ((u_frame.flags & FRAME_FLAG_DIRECT_FULL) != 0u) {
-        direct += vec4<f32>(textureLoad(full_sun, p, 0).rgb, 0.0);
+        let full = textureLoad(full_sun, p, 0);
+        direct = vec4<f32>(direct.rgb + full.rgb, full.a);
     }
     textureStore(up_direct, p, direct);
     textureStore(up_indirect, p, sum_i * r);
@@ -360,7 +361,8 @@ fn upsample_checker(@builtin(global_invocation_id) gid: vec3<u32>) {
     let r = 1.0 / sum_w;
     var direct = sum_d * r;
     if ((u_frame.flags & FRAME_FLAG_DIRECT_FULL) != 0u) {
-        direct += vec4<f32>(textureLoad(full_sun, p, 0).rgb, 0.0);
+        let full = textureLoad(full_sun, p, 0);
+        direct = vec4<f32>(direct.rgb + full.rgb, full.a);
     }
     textureStore(up_direct, p, direct);
     textureStore(up_indirect, p, sum_i * r);

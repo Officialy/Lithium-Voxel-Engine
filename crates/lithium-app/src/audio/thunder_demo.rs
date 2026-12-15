@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use lithium_atmosphere::lightning::laboratory::{DipoleConfig, DipoleDischarge};
 use lithium_atmosphere::lightning::thunder::mapping::{
-    MappedThunder, MappingConfig, MappingLimits, SourcePalette,
+    MappedThunder, MappingConfig, MappingError, MappingLimits, SourcePalette,
 };
 use lithium_atmosphere::lightning::thunder::motion::{
     MotionDescription, MotionUpdate, PathTransfer,
@@ -182,30 +182,41 @@ pub(super) fn map(
     graph: &lithium_atmosphere::lightning::graph::ChannelGraph,
     pulses: &[lithium_atmosphere::lightning::thunder::mapping::MappingPulse],
 ) -> Result<MappedThunder> {
-    Ok(MappedThunder::prepare(
-        graph,
-        pulses,
-        SourcePalette {
-            claps: &CLAPS,
-            rolls: &ROLLS,
-        },
-        MappingConfig {
-            cell_size_m: 500.0,
-            max_edge_length_m: 80.0,
-            clap_distance_m: 100.0,
-            reference_heating_a2_s_m: 1.0e6,
-            pressure_scale: 1.0,
-            max_total_pressure_gain: 4.0,
-            seed,
-        },
-        MappingLimits {
-            max_nodes: 192,
-            max_pulses: 1,
-            max_regions: 32,
-            max_edge_visits: 4096,
-            max_bytes: 1024 * 1024,
-        },
-    )?)
+    // Multiple return strokes and diagonal branches can exceed the single
+    // stroke pressure budget. Reduce all source gains together on admission.
+    let prepare = |pressure_scale| {
+        MappedThunder::prepare(
+            graph,
+            pulses,
+            SourcePalette {
+                claps: &CLAPS,
+                rolls: &ROLLS,
+            },
+            MappingConfig {
+                cell_size_m: 500.0,
+                max_edge_length_m: 80.0,
+                clap_distance_m: 100.0,
+                reference_heating_a2_s_m: 1.0e6,
+                pressure_scale,
+                max_total_pressure_gain: 4.0,
+                seed,
+            },
+            MappingLimits {
+                max_nodes: 192,
+                max_pulses: pulses.len(),
+                max_regions: if pulses.len() == 1 { 32 } else { 30 },
+                max_edge_visits: 4096,
+                max_bytes: 1024 * 1024,
+            },
+        )
+    };
+    let mut scale = 1.0;
+    loop {
+        match prepare(scale) {
+            Err(MappingError::GainBudget) if pulses.len() > 1 && scale > 0.0625 => scale *= 0.5,
+            result => return Ok(result?),
+        }
+    }
 }
 
 pub(super) fn bank(rate: u32) -> Result<Arc<PreparedThunderBank>> {

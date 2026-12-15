@@ -654,7 +654,14 @@ impl SkyPass {
         frame: &SkyFrameUniform,
     ) -> bool {
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(u));
-        queue.write_buffer(&self.sky_frame, 0, bytemuck::bytes_of(frame));
+        let bytes = bytemuck::bytes_of(frame);
+        // An empty header disables every retained line from the preceding flash.
+        let needed = if frame.lines.header[0] == 0 {
+            std::mem::offset_of!(SkyFrameUniform, lines) + 16
+        } else {
+            bytes.len()
+        };
+        queue.write_buffer(&self.sky_frame, 0, &bytes[..needed]);
         let rebuild = !self.built_for.is_some_and(|b| b.same_medium(u));
         if rebuild {
             self.built_for = Some(*u);
