@@ -95,6 +95,36 @@ fn cm_q12_native_products_require_shader_int64() {
     );
 }
 
+#[test]
+fn cm_q12_wide_module_keeps_native_products_and_a_distinct_version() {
+    let wide = validate_q12(&wide::source(), naga::valid::Capabilities::SHADER_INT64);
+    let v1 = validate_q12(&shader_source_q12(), naga::valid::Capabilities::empty());
+    for (module, version, limit) in [
+        (&wide, wide::WIDE_VERSION, wide::ROOT_LIMIT),
+        (&v1, SNAPSHOT_VERSION, 2),
+    ] {
+        for (name, value) in [("CM_GPU_VERSION", version), ("CM_ROOT_LIMIT", limit)] {
+            let (_, constant) = module
+                .constants
+                .iter()
+                .find(|(_, c)| c.name.as_deref() == Some(name))
+                .unwrap();
+            assert!(
+                matches!(module.global_expressions[constant.init], naga::Expression::Literal(naga::Literal::U32(n)) if n == value)
+            );
+        }
+    }
+    assert_ne!(wide::WIDE_VERSION, SNAPSHOT_VERSION);
+    assert!(
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty()
+        )
+        .validate(&wide)
+        .is_err()
+    );
+}
+
 fn validate_q12(source: &str, capabilities: naga::valid::Capabilities) -> naga::Module {
     let module = naga::front::wgsl::parse_str(source)
         .unwrap_or_else(|error| panic!("{}", error.emit_to_string(source)));

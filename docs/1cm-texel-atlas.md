@@ -130,6 +130,33 @@ static, moving and palette-changing frames at native size and 3× scale.
   unresolved. A Tree64 branch bit denotes an exception to the default
   material, so it cannot serve as occupancy.
 
+## Regression checks for B01
+
+Two further entries suggested checks rather than optimizations. Both
+are in the [B01/B09 fixture](1cm-b01.md). Neither changes the tracer.
+
+- The [voxel grid DDA](https://texelatlas.wrong.systems/t/voxel-grid-dda-traversal/)
+  page summarizes [Amanatides and Woo](http://www.cse.yorku.ca/~amana/research/grid.pdf).
+  It lists zero direction components, starts on a cell boundary, long
+  empty runs and floating drift on long rays as hazards. It does not
+  discuss rays that cross several planes at once. Lithium already uses
+  integer Q12 events, rebases on an integer anchor and skips uniform
+  subtrees. The B01 seam rays therefore cross an internal centimetre
+  plane exactly when they leave a 512 cm air root. One-tick changes on
+  either side, reverse X ownership, a stationary Z axis on a plane and
+  an excluded endpoint surround that tie. The page's timings are for a
+  heightfield shader demo on data-centre GPUs and do not apply here.
+- [Greedy meshing](https://texelatlas.wrong.systems/t/greedy-voxel-meshing/)
+  after [Lysenko](https://0fps.net/2012/06/30/meshing-in-a-minecraft-game)
+  first culls faces between solid voxels, keyed by material, then merges
+  each slice. It warns that chunk borders need neighbor data to avoid
+  hidden faces and seams. B01 checks exactly that count with no meshing:
+  signed exposed faces per direction and material, including neighbors
+  across root and layer boundaries. Adjacent solid layers expose nothing,
+  and the total is 292,608,000 unit faces. The MIT-licensed reference
+  mesher was not imported. Any later derived mesh or face list must
+  reproduce these counts.
+
 ## What still exceeds the default binding
 
 Full B05 Raw8 has 512³ distinct cell positions at one byte each. That

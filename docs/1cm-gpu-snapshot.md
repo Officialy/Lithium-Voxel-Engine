@@ -38,8 +38,10 @@ slot-reuse scheme.
 
 `ExportWindow` requires nonzero region extents, checked local widths and
 whole regions inside the supported global cell domain. It rejects partially
-valid edge regions. The GPU adapter additionally requires one or two roots
-per axis, so each local extent is 512 or 1,024 centimetres.
+valid edge regions. The V1 GPU adapter additionally requires one or two roots
+per axis, so each local extent is 512 or 1,024 centimetres. The separate
+[native wide V2 query](1cm-b01.md#native-wide-v2-query) admits up to 24
+roots per axis on devices with `SHADER_INT64` enabled.
 
 ## V1 GPU format
 
@@ -135,8 +137,15 @@ The distinct `cm_trace_q12_main` entry compares exact products up to
 `2^44` for crossing terms up to `2^22`. A device with `SHADER_INT64`
 enabled uses native u64 products. Other devices use two u32 words.
 Both variants share the
-snapshot decoder and 48-byte result layout. The snapshot ABI stays V1;
+snapshot decoder and 48-byte result layout. They read V1 snapshots;
 the two ray types have separate entry points and cannot be interchanged.
+
+`WideSnapshotGpu` composes the same decoder and Q12 traversal with a
+V2 window module: header version 2 and at most 24 roots per axis. Its
+crossing products reach 9 × 2⁴⁸ and always use native u64 arithmetic.
+Each pipeline rejects the other version as `InvalidSnapshot`. The
+`WideRayQ12` packet has the `CmRayQ12` layout but a separate Rust type.
+See the [B01 bounds and refusals](1cm-b01.md#native-wide-v2-query).
 See [the numerical proof, input policy and example](1cm-perspective.md).
 
 ## Query API and explicit outcomes

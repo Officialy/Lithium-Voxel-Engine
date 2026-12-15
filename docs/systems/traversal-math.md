@@ -45,6 +45,13 @@ nearest ties to even, then constructs the identical CPU dyadic segment.
 These operations refine ray coordinates, not cell size. See
 [the full proof and quantization bounds](../1cm-perspective.md).
 
+The wide V2 module keeps the same formulas with at most 24 roots per
+axis. Terms are then at most `24*512*Q = 3*2^24` and products at most
+`9*2^48`, which needs 52 bits, so only native u64 products are allowed.
+Starts stay below `2^26` and endpoints in `[-3*2^24, 6*2^24)`, so the
+i32 coordinate arithmetic still fits. The visit guard is at most
+`3*12288 + 4`. See [the V2 bounds](../1cm-b01.md#native-wide-v2-query).
+
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.

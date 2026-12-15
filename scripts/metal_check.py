@@ -47,9 +47,10 @@ RQ_ALIASES = {"trace_backend.wgsl": "trace_rq.wgsl"}
 # The centimetre modules use the generated Rust scale prelude and share the
 # snapshot decoder. Their distinct input bindings require separate modules.
 CM_MODULES = {
-    "cm": ("cm_snapshot.wgsl", "cm_trace.wgsl"),
-    "cm_q12_fallback": ("cm_snapshot.wgsl", "cm_q12_compare_fallback.wgsl", "cm_trace_q12.wgsl"),
-    "cm_q12_int64": ("cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_trace_q12.wgsl"),
+    "cm": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_trace.wgsl"),
+    "cm_q12_fallback": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_fallback.wgsl", "cm_trace_q12.wgsl"),
+    "cm_q12_int64": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_trace_q12.wgsl"),
+    "cm_wide_int64": ("cm_window_wide.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_trace_q12.wgsl"),
 }
 CM_PARTS = {name for parts in CM_MODULES.values() for name in parts}
 
@@ -164,7 +165,7 @@ def main():
             # Ray queries require MSL 2.4 and native 64-bit integers require
             # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
             base_variant = (variant or "").removesuffix("_leaf")
-            version = {"rq": "2.4", "int64": "2.3", "cm_q12_int64": "2.3"}.get(base_variant, "2.0")
+            version = {"rq": "2.4", "int64": "2.3", "cm_q12_int64": "2.3", "cm_wide_int64": "2.3"}.get(base_variant, "2.0")
             extra = ["--metal-version", version]
             if variant and variant.endswith("_leaf"):
                 extra.extend(["--override", "CM_REUSE_LAST_LEAF=1"])

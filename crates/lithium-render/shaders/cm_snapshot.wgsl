@@ -2,9 +2,9 @@
 // cm_scale::wgsl_constants() is prepended by the shared source composer.
 // This buffer is independent of GpuWorld and legacy common.wgsl.
 
-// Rust twins: cm_gpu::SNAPSHOT_MAGIC, SNAPSHOT_VERSION, HEADER_WORDS.
+// Rust twins: cm_gpu::SNAPSHOT_MAGIC and HEADER_WORDS. The selected
+// cm_window module fixes the version and root bound together.
 const CM_GPU_MAGIC: u32 = 0x434d3634u;
-const CM_GPU_VERSION: u32 = 1u;
 const CM_HEADER_WORDS: u32 = 16u;
 
 // Rust twins: cm_gpu::CmStatus discriminants.
@@ -35,7 +35,7 @@ fn cm_snapshot_valid() -> bool {
         return false;
     }
     let dims = vec3<u32>(cm_words[4], cm_words[5], cm_words[6]);
-    if any(dims < vec3<u32>(1u)) || any(dims > vec3<u32>(2u)) {
+    if any(dims < vec3<u32>(1u)) || any(dims > vec3<u32>(CM_ROOT_LIMIT)) {
         return false;
     }
     let roots = dims.x * dims.y * dims.z;
@@ -62,7 +62,7 @@ fn cm_snapshot_valid() -> bool {
     return cm_words[13] == cursor && cm_words[14] == total - cursor;
 }
 
-// Call only after cm_snapshot_valid: the dimensions are at most two roots.
+// Call only after cm_snapshot_valid bounds the dimensions.
 fn cm_snapshot_extent() -> vec3<i32> {
     let dims = vec3<u32>(cm_words[4], cm_words[5], cm_words[6]);
     return vec3<i32>(dims) * i32(CM_REGION_EDGE);

@@ -10,7 +10,8 @@ pub const Q12_TICKS_PER_CM: u32 = 4096;
 
 /// Storage ABI twin of `CmRayQ12` in `cm_trace_q12.wgsl` and `cm_surface.wgsl` (48 bytes).
 /// Fractions and displacements use exact 1/4096 cm ticks. This is a separate
-/// input contract from [`super::CmRay`]; the snapshot wire version is shared.
+/// input contract from [`super::CmRay`] over the same V1 snapshot.
+/// [`super::WideRayQ12`] wraps this layout for V2 snapshots.
 /// Prefer [`Self::from_exact`] for checked, lossless adaptation. Explicit
 /// camera rounding belongs to [`crate::cm_camera::PerspectiveQ12`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
@@ -36,6 +37,15 @@ impl CmRayQ12 {
     /// segments leaving the window. The excluded endpoint may touch its edge.
     pub fn from_exact(window: ExportWindow, ray: &ExactRay, work: u32) -> Result<Self, CmGpuError> {
         check_window(window)?;
+        Self::encode(window, ray, work)
+    }
+
+    // Both callers check their format's window cap before narrowing.
+    pub(super) fn encode(
+        window: ExportWindow,
+        ray: &ExactRay,
+        work: u32,
+    ) -> Result<Self, CmGpuError> {
         let anchor = window.anchor_cm();
         let extent = window.extent_cm();
         let world = ray.origin().cell().cm();
@@ -48,10 +58,11 @@ impl CmRayQ12 {
             let local = world[axis] - anchor[axis];
             let fraction = ray.origin().fraction_cm()[axis] * scale;
             let delta = ray.displacement_cm()[axis] * scale;
+            let limit = f64::from(extent[axis]) * scale;
             if local < 0
                 || local >= i64::from(extent[axis])
                 || fraction != fraction.trunc()
-                || !(-1024.0 * scale..=1024.0 * scale).contains(&delta)
+                || !(-limit..=limit).contains(&delta)
                 || delta != delta.trunc()
             {
                 return Err(CmGpuError::RayQ12);
@@ -59,7 +70,7 @@ impl CmRayQ12 {
             input.cell[axis] = local as i32;
             input.fraction_q12[axis] = fraction as u32;
             input.displacement_q12[axis] = delta as i32;
-            // Validated terms are at most 2^22 ticks; the sum fits i32.
+            // At most 24 roots per axis, under 2^26 ticks per term.
             let end = Q12_TICKS_PER_CM as i32 * input.cell[axis] + fraction as i32 + delta as i32;
             if !(0..=(extent[axis] * Q12_TICKS_PER_CM) as i32).contains(&end) {
                 return Err(CmGpuError::RayQ12);
@@ -76,6 +87,10 @@ impl CmRayQ12 {
     /// exactly representable in binary64, even at a distant integer anchor.
     pub fn to_exact(self, window: ExportWindow) -> Result<ExactRay, CmGpuError> {
         check_window(window)?;
+        self.decode(window)
+    }
+
+    pub(super) fn decode(self, window: ExportWindow) -> Result<ExactRay, CmGpuError> {
         if self.pad0 != 0
             || self.pad1 != 0
             || self.fraction_q12.iter().any(|&q| q >= Q12_TICKS_PER_CM)
@@ -92,7 +107,7 @@ impl CmRayQ12 {
             .map_err(|_| CmGpuError::RayQ12)?;
         let ray = ExactRay::segment(origin, self.displacement_q12.map(|d| f64::from(d) / scale))
             .map_err(|_| CmGpuError::RayQ12)?;
-        if Self::from_exact(window, &ray, self.work)? != self {
+        if Self::encode(window, &ray, self.work)? != self {
             return Err(CmGpuError::RayQ12);
         }
         Ok(ray)

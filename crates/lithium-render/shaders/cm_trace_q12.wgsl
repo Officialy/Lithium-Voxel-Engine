@@ -1,10 +1,12 @@
 // Exact bounded Q12 segment traversal. Compose after the cm_scale constants,
-// cm_snapshot.wgsl and one cm_q12_compare implementation.
-// Rust twins: cm_gpu::{CmRayQ12, CmHit, Q12_TICKS_PER_CM}.
+// one cm_window module, cm_snapshot.wgsl and one cm_q12_compare
+// implementation.
+// Rust twins: cm_gpu::{CmRayQ12, WideRayQ12, CmHit, Q12_TICKS_PER_CM}.
 const CM_Q12_TICKS: u32 = 4096u;
-const CM_Q12_MAX_TICKS: u32 = 1024u * CM_Q12_TICKS;
+const CM_Q12_MAX_TICKS: u32 = CM_ROOT_LIMIT * CM_REGION_EDGE * CM_Q12_TICKS;
 
-// Rust storage-buffer ABI twin: cm_gpu::CmRayQ12 (48 bytes).
+// Rust storage-buffer ABI twins: cm_gpu::CmRayQ12 and the transparent
+// cm_gpu::WideRayQ12 (48 bytes).
 struct CmRayQ12 {
     cell: vec3<i32>,
     work: u32,
@@ -50,7 +52,7 @@ fn cm_q12_valid_ray(ray: CmRayQ12) -> bool {
     if all(displacement == vec3<i32>(0)) {
         return false;
     }
-    // Start is in [0,2^22), and the sum is in [-2^22,2^23), within i32.
+    // Even at 24 roots the start is below 2^26 and the sum fits i32.
     // The excluded endpoint may lie exactly on the window boundary.
     let start = ray.cell * i32(CM_Q12_TICKS) + vec3<i32>(ray.fraction_q12);
     let end = start + displacement;
@@ -63,8 +65,8 @@ struct CmQ12Time {
     denominator: u32,
 }
 
-// Both terms are <=2^22: planes stay inside the <=1024 cm window and
-// displacement magnitudes were validated. Cross products are <=2^44.
+// Planes and displacements are bounded by the selected window limit.
+// Products are <=2^44 for V1 and <2^52 for native wide queries.
 // A zero denominator is an invalid event, including a parallel axis.
 fn cm_q12_plane_time(ray: CmRayQ12, axis: u32, plane: i32) -> CmQ12Time {
     let displacement = ray.displacement_q12[axis];
@@ -106,7 +108,7 @@ fn cm_q12_trace_segment(ray: CmRayQ12) -> CmHit {
     let displacement = ray.displacement_q12;
     // Count crossed centimetre intervals, not ticks. Zero components add
     // zero; ceil permits one-tick travel to cross a cell boundary. Each
-    // component contributes at most 1,024, so the guard is at most 3,076.
+    // component contributes at most CM_ROOT_LIMIT * CM_REGION_EDGE.
     let cells = (vec3<u32>(abs(displacement)) + vec3<u32>(CM_Q12_TICKS - 1u)) / CM_Q12_TICKS;
     let visit_limit = cells.x + cells.y + cells.z + 4u;
     var visits = 0u;

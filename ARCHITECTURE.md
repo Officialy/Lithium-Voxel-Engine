@@ -175,6 +175,12 @@ pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
 Q12 event ordering uses native u64 cross-products when the device has
 enabled `SHADER_INT64`. The baseline comparator constructs the same
 products in two u32 words. Both share traversal and wire layouts.
+A separate `WideSnapshotGpu` composes the same decoder and traversal
+with a version 2 header admitting up to 24 roots per axis. Its 52-bit
+crossing products require native `SHADER_INT64`, with no fallback.
+V1 types and passes keep the two-root limit. The full
+[B01/B09 layered plane](docs/1cm-b01.md) checks this wide query at
+both ends of the world against an independent plane oracle.
 By default each lookup begins at the root. An opt-in Q12 pipeline
 can reuse the previous mixed leaf of the same ray while still charging
 all logical probes and validating each addressed cell. The reference

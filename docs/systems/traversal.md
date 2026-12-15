@@ -34,6 +34,9 @@ Neither strict GPU adapter silently rounds. The Q12 tracer selects
 native u64 crossing products on devices with `SHADER_INT64` enabled
 and exact two-word products on other devices.
 See [the camera and Q12 contract](../1cm-perspective.md).
+`WideSnapshotGpu` reuses this module with a V2 window of up to 24 roots
+per axis and native u64 products only. The
+[B01/B09 fixture](../1cm-b01.md) checks it on the full layered plane.
 The [B05 correctness check](../1cm-b05.md) uses this same tracer with
 integer packets and a complete CPU reference. At default limits, each
 random-material upload covers one 128 cm layer and its rays stay in

@@ -2998,6 +2998,13 @@ those ticks on the same immutable upload. Handle failed containment and
 query statuses explicitly; there is no automatic clipping or fallback to
 air. See [the numerical camera contract](../1cm-perspective.md).
 
+For windows wider than two roots, `cm_gpu::WideSnapshotGpu::new` packs a
+V2 upload of up to 24 roots per axis on a device with `SHADER_INT64`
+enabled, and returns `Int64Required` otherwise. Encode packets with
+`WideRayQ12::from_exact` and call `trace` for a synchronous validation
+readback. V1 batches, surface, camera and material passes do not accept
+wide inputs. See [the V2 contract](../1cm-b01.md#native-wide-v2-query).
+
 For reusable GPU output, `cm_gpu::Q12Batch::new` binds an exact immutable
 `SnapshotGpu` upload and reserves two `48 * capacity` byte buffers. An
 explicit active count controls both binding ranges. `write_and_record`

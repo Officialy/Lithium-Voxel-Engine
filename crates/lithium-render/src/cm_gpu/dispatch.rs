@@ -68,7 +68,12 @@ impl SnapshotGpu {
     ) -> Result<Self, CmGpuError> {
         let trace_q12 = crate::shader::validated(device, "cm Q12 traversal", || {
             let layout = pipeline_layout(device, &self.layout);
-            q12_pipeline(device, &layout, traversal)
+            q12_pipeline(
+                device,
+                &layout,
+                traversal,
+                shader_source_q12_for(device.features()),
+            )
         })?;
         Ok(Self {
             trace_q12,
@@ -86,14 +91,7 @@ impl SnapshotGpu {
         let buffer = snapshot_buffer(device, words)?;
         let (layout, lookup, trace, trace_q12) =
             crate::shader::validated(device, "cm snapshot", || {
-                let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some("cm snapshot query"),
-                    entries: &[
-                        crate::passes::storage_entry(0, true, 4),
-                        crate::passes::storage_entry(1, true, 48),
-                        crate::passes::storage_entry(2, false, 48),
-                    ],
-                });
+                let layout = query_layout(device);
                 // Keep wgpu's checked runtime loop bounds enabled in this
                 // untrusted-input validation path.
                 let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -113,7 +111,12 @@ impl SnapshotGpu {
                 };
                 let lookup = pipeline(&module, "cm_lookup_main");
                 let trace = pipeline(&module, "cm_trace_main");
-                let trace_q12 = q12_pipeline(device, &pipeline_layout, Q12Traversal::Root);
+                let trace_q12 = q12_pipeline(
+                    device,
+                    &pipeline_layout,
+                    Q12Traversal::Root,
+                    shader_source_q12_for(device.features()),
+                );
                 (layout, lookup, trace, trace_q12)
             })?;
         Ok(Self {
@@ -137,7 +140,14 @@ impl SnapshotGpu {
         queue: &wgpu::Queue,
         input: &[CmRay],
     ) -> Result<Vec<CmHit>, CmGpuError> {
-        self.query(device, queue, input, &self.lookup)
+        query(
+            device,
+            queue,
+            &self.buffer,
+            &self.layout,
+            input,
+            &self.lookup,
+        )
     }
 
     /// Trace half-open bounded segments to their first non-air voxel.
@@ -147,7 +157,14 @@ impl SnapshotGpu {
         queue: &wgpu::Queue,
         input: &[CmRay],
     ) -> Result<Vec<CmHit>, CmGpuError> {
-        self.query(device, queue, input, &self.trace)
+        query(
+            device,
+            queue,
+            &self.buffer,
+            &self.layout,
+            input,
+            &self.trace,
+        )
     }
 
     /// Trace exact 1/4096 cm tick inputs. The returned rational parameter
@@ -158,7 +175,14 @@ impl SnapshotGpu {
         queue: &wgpu::Queue,
         input: &[CmRayQ12],
     ) -> Result<Vec<CmHit>, CmGpuError> {
-        self.query(device, queue, input, &self.trace_q12)
+        query(
+            device,
+            queue,
+            &self.buffer,
+            &self.layout,
+            input,
+            &self.trace_q12,
+        )
     }
 
     /// Window metadata belonging to these exact owned GPU buffers.
@@ -175,95 +199,110 @@ impl SnapshotGpu {
     pub fn revision(&self) -> u64 {
         self.revision
     }
-
-    fn query<T: bytemuck::Pod>(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        input: &[T],
-        pipeline: &wgpu::ComputePipeline,
-    ) -> Result<Vec<CmHit>, CmGpuError> {
-        // Both input types have separately asserted 48-byte wire layouts.
-        const { assert!(std::mem::size_of::<T>() == std::mem::size_of::<CmHit>()) };
-        if input.is_empty() {
-            return Ok(Vec::new());
-        }
-        let bytes = check_buffer(device, input.len(), 48)?;
-        let groups = u32::try_from(input.len().div_ceil(64)).map_err(|_| CmGpuError::Overflow)?;
-        if groups > device.limits().max_compute_workgroups_per_dimension {
-            return Err(CmGpuError::DeviceLimit("compute workgroup count"));
-        }
-        let rays = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("cm query input"),
-            contents: bytemuck::cast_slice(input),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let hits = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("cm query hits"),
-            size: bytes,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let readback = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("cm query readback"),
-            size: bytes,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cm snapshot batch"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: rays.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: hits.as_entire_binding(),
-                },
-            ],
-        });
-        let mut encoder = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &bindings, &[]);
-            pass.dispatch_workgroups(groups, 1, 1);
-        }
-        encoder.copy_buffer_to_buffer(&hits, 0, &readback, 0, bytes);
-        queue.submit([encoder.finish()]);
-        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-        readback.map_async(wgpu::MapMode::Read, .., move |result| {
-            let _ = sender.send(result);
-        });
-        device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| CmGpuError::Readback(error.to_string()))?;
-        receiver
-            .recv()
-            .map_err(|error| CmGpuError::Readback(error.to_string()))?
-            .map_err(|error| CmGpuError::Readback(error.to_string()))?;
-        let mapped = readback
-            .slice(..)
-            .get_mapped_range()
-            .map_err(|error| CmGpuError::Readback(error.to_string()))?;
-        let mut results = Vec::new();
-        results
-            .try_reserve_exact(input.len())
-            .map_err(|_| CmGpuError::Allocation)?;
-        results.extend_from_slice(bytemuck::cast_slice(&mapped));
-        drop(mapped);
-        readback.unmap();
-        Ok(results)
-    }
 }
 
-fn pipeline_layout(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> wgpu::PipelineLayout {
+pub(super) fn query_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("cm snapshot query"),
+        entries: &[
+            crate::passes::storage_entry(0, true, 4),
+            crate::passes::storage_entry(1, true, 48),
+            crate::passes::storage_entry(2, false, 48),
+        ],
+    })
+}
+
+pub(super) fn query<T: bytemuck::Pod>(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    buffer: &wgpu::Buffer,
+    layout: &wgpu::BindGroupLayout,
+    input: &[T],
+    pipeline: &wgpu::ComputePipeline,
+) -> Result<Vec<CmHit>, CmGpuError> {
+    // All input types have separately asserted 48-byte wire layouts.
+    const { assert!(std::mem::size_of::<T>() == std::mem::size_of::<CmHit>()) };
+    if input.is_empty() {
+        return Ok(Vec::new());
+    }
+    let bytes = check_buffer(device, input.len(), 48)?;
+    let groups = u32::try_from(input.len().div_ceil(64)).map_err(|_| CmGpuError::Overflow)?;
+    if groups > device.limits().max_compute_workgroups_per_dimension {
+        return Err(CmGpuError::DeviceLimit("compute workgroup count"));
+    }
+    let rays = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("cm query input"),
+        contents: bytemuck::cast_slice(input),
+        usage: wgpu::BufferUsages::STORAGE,
+    });
+    let hits = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("cm query hits"),
+        size: bytes,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("cm query readback"),
+        size: bytes,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("cm snapshot batch"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: rays.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: hits.as_entire_binding(),
+            },
+        ],
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&Default::default());
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bindings, &[]);
+        pass.dispatch_workgroups(groups, 1, 1);
+    }
+    encoder.copy_buffer_to_buffer(&hits, 0, &readback, 0, bytes);
+    queue.submit([encoder.finish()]);
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    readback.map_async(wgpu::MapMode::Read, .., move |result| {
+        let _ = sender.send(result);
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|error| CmGpuError::Readback(error.to_string()))?;
+    receiver
+        .recv()
+        .map_err(|error| CmGpuError::Readback(error.to_string()))?
+        .map_err(|error| CmGpuError::Readback(error.to_string()))?;
+    let mapped = readback
+        .slice(..)
+        .get_mapped_range()
+        .map_err(|error| CmGpuError::Readback(error.to_string()))?;
+    let mut results = Vec::new();
+    results
+        .try_reserve_exact(input.len())
+        .map_err(|_| CmGpuError::Allocation)?;
+    results.extend_from_slice(bytemuck::cast_slice(&mapped));
+    drop(mapped);
+    readback.unmap();
+    Ok(results)
+}
+
+pub(super) fn pipeline_layout(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+) -> wgpu::PipelineLayout {
     device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("cm snapshot query"),
         bind_group_layouts: &[Some(layout)],
@@ -271,14 +310,15 @@ fn pipeline_layout(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> wgp
     })
 }
 
-fn q12_pipeline(
+pub(super) fn q12_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     traversal: Q12Traversal,
+    source: String,
 ) -> wgpu::ComputePipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("cm snapshot Q12 trace"),
-        source: wgpu::ShaderSource::Wgsl(shader_source_q12_for(device.features()).into()),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
     });
     let reuse = traversal == Q12Traversal::LastLeaf;
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -294,11 +334,14 @@ fn q12_pipeline(
     })
 }
 
-fn snapshot_buffer(device: &wgpu::Device, words: &[u32]) -> Result<wgpu::Buffer, CmGpuError> {
+pub(super) fn snapshot_buffer(
+    device: &wgpu::Device,
+    words: &[u32],
+) -> Result<wgpu::Buffer, CmGpuError> {
     check_buffer(device, words.len(), 4)?;
     Ok(
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("cm snapshot v1"),
+            label: Some("cm snapshot"),
             contents: bytemuck::cast_slice(words),
             usage: wgpu::BufferUsages::STORAGE,
         }),

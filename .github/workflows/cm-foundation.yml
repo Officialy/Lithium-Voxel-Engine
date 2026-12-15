@@ -92,6 +92,11 @@ jobs:
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::q12 -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-q12.log"
           grep -Fxq 'Q12 native and baseline parity: 66 adversarial records' "${RUNNER_TEMP}/cm-q12.log"
           grep -Fxq 'Q12 last-leaf parity: 354 budget records, 11 malformed-selector records' "${RUNNER_TEMP}/cm-q12.log"
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::wide -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-wide.log"
+          grep -Fxq 'Wide Q12 native records: 6 resolved, 7 malformed rays, 3 invalid snapshots' "${RUNNER_TEMP}/cm-wide.log"
+          cargo run --locked -p lithium-render --example cm_b01 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 native parity: 15053 exact pairs and 15053 one-probe-short pairs' "${RUNNER_TEMP}/cm-b01.log"
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1

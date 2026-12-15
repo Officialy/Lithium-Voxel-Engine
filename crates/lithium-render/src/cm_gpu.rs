@@ -1,8 +1,10 @@
 //! Isolated centimetre snapshot upload and exact bounded compute queries.
 //!
 //! This prototype is separate from the active legacy renderer. Its integer
-//! tracers accept either quarter-centimetre origins/integer displacements
+//! V1 tracers accept either quarter-centimetre origins/integer displacements
 //! or 1/4096 cm ticks in a window of at most two 512 cm regions per axis.
+//! [`WideSnapshotGpu`] isolates native-Int64 Q12 checks up to 24 regions
+//! per axis. V1 batches and image passes cannot bind that upload.
 //! Checked adapters never silently round arbitrary rays. CPU metadata stays attached to
 //! each owned upload; registry plus revision is not a global cache identity.
 
@@ -15,6 +17,7 @@ mod q12;
 mod snapshot;
 mod surface;
 mod surface_point;
+mod wide;
 
 #[cfg(test)]
 mod batch_tests;
@@ -44,10 +47,13 @@ pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
 pub use snapshot::PackedSnapshot;
 pub use surface::{CmSurfacePass, surface_shader_source};
 pub use surface_point::{CmSurfaceKind, CmSurfacePoint, surface_point};
+pub use wide::{WideRayQ12, WideSnapshotGpu};
 
-/// V1 buffer marker; twin of `CM_GPU_MAGIC` in `cm_snapshot.wgsl`.
+/// Snapshot buffer marker shared by V1 and V2; twin of `CM_GPU_MAGIC`
+/// in `cm_snapshot.wgsl`.
 pub const SNAPSHOT_MAGIC: u32 = 0x434d_3634;
-/// Independent GPU wire version, not the compressed-leaf codec version.
+/// Independent V1 GPU wire version, not the compressed-leaf codec version.
+/// Twin of `CM_GPU_VERSION` in `cm_window_v1.wgsl`.
 pub const SNAPSHOT_VERSION: u32 = 1;
 /// Number of u32 header words before the x-fast root table.
 pub const HEADER_WORDS: usize = 16;
@@ -58,6 +64,15 @@ pub enum CmGpuError {
     /// The bounded integer tracer needs one or two complete roots per axis.
     #[error("centimetre GPU windows require one or two roots per axis")]
     Window,
+    /// The wide Q12 tracer bounds every axis to 24 whole regions.
+    #[error("wide Q12 windows require one through 24 roots per axis")]
+    WideWindow,
+    /// Wide Q12 requires native products on the actual device.
+    #[error("wide Q12 requires SHADER_INT64 enabled on the device")]
+    Int64Required,
+    /// The wide ray must be exactly representable and contained.
+    #[error("wide Q12 requires a nonzero, contained segment on the 1/4096 cm lattice")]
+    WideRay,
     /// The caller's word allowance would be exceeded.
     #[error("centimetre snapshot word budget exhausted")]
     WordBudget,
@@ -117,10 +132,14 @@ pub enum CmGpuError {
 /// Scale literals come from the core authority, without legacy includes.
 pub fn shader_source() -> String {
     let mut source = lithium_core::cm_scale::wgsl_constants();
+    source.push_str(V1_WINDOW);
     source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
     source.push_str(include_str!("../shaders/cm_trace.wgsl"));
     source
 }
+
+const V1_WINDOW: &str = include_str!("../shaders/cm_window_v1.wgsl");
+const NATIVE_PRODUCT: &str = include_str!("../shaders/cm_q12_compare_int64.wgsl");
 
 /// Baseline Q12 query module for devices without optional shader features.
 /// The native variant shares the V1 decoder, traversal and `CmHit` ABI.
@@ -131,11 +150,16 @@ pub fn shader_source_q12() -> String {
 // Choose before module validation so the baseline shader has no 64-bit types.
 fn shader_source_q12_for(features: wgpu::Features) -> String {
     let comparison = if features.contains(wgpu::Features::SHADER_INT64) {
-        include_str!("../shaders/cm_q12_compare_int64.wgsl")
+        NATIVE_PRODUCT
     } else {
         include_str!("../shaders/cm_q12_compare_fallback.wgsl")
     };
+    q12_module(V1_WINDOW, comparison)
+}
+
+fn q12_module(window: &str, comparison: &str) -> String {
     let mut source = lithium_core::cm_scale::wgsl_constants();
+    source.push_str(window);
     source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
     source.push_str(comparison);
     source.push_str(include_str!("../shaders/cm_trace_q12.wgsl"));

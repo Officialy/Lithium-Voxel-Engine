@@ -57,3 +57,7 @@ and sparse rays with both root traversal and last-leaf reuse. It covers
 probe exhaustion, default binding limits and optional full-region crossings.
 The [B05 trace benchmark](1cm-b05-bench.md) can compare those pipelines
 in paired runs and record device timestamps where available.
+The [B01/B09 fixture](1cm-b01.md) builds the full 120 × 120 m layered
+plane near the origin and at the world edge. It checks orbit cameras
+against a plane oracle and exposed-face counts. It also defines the
+separate native Int64 V2 query for windows of up to 24 roots per axis.
