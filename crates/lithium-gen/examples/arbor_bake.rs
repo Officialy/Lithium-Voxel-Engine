@@ -1,5 +1,5 @@
 //! Export one whole procedural tree through the experimental cm world.
-//! Usage: arbor_bake SPECIMEN NEW_FILE [--verify] [--catalogue FILE] [--plot FILE] [--cuts FILE] from the repository root.
+//! Usage: arbor_bake SPECIMEN NEW_FILE [--verify] [--catalogue FILE] [--plot FILE | --woodland MASTER_SEED] [--cuts FILE] from the repository root.
 
 use lithium_core::centimetres::WorldVoxel;
 use lithium_core::cm_store::RegistryKey;
@@ -8,7 +8,7 @@ use lithium_core::cm_tree::{
 };
 use lithium_gen::arbor::{
     ARBOR_VERSION, BakeLimits, BranchCuts, GenerationLimits, Planting, TreeCatalogue,
-    VOXELIZER_VERSION, VoxelSampler, generate, grow_in_stand,
+    VOXELIZER_VERSION, VoxelSampler, Woodland, generate, grow_in_stand,
 };
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
@@ -141,12 +141,16 @@ fn main() -> Result<()> {
     let mut verify = false;
     let mut source = None;
     let mut plot = None;
+    let mut woodland = None;
     let mut cuts = None;
     while let Some(option) = args.next() {
         match option.as_str() {
             "--verify" if !verify => verify = true,
             "--catalogue" if source.is_none() => source = Some(read(args.next())?),
-            "--plot" if plot.is_none() => plot = Some(read(args.next())?),
+            "--woodland" if woodland.is_none() && plot.is_none() => {
+                woodland = Some(args.next().ok_or("missing master seed")?.parse::<u64>()?)
+            }
+            "--plot" if plot.is_none() && woodland.is_none() => plot = Some(read(args.next())?),
             "--cuts" if cuts.is_none() => cuts = Some(read(args.next())?),
             _ => return Err("unknown or repeated option".into()),
         }
@@ -154,14 +158,39 @@ fn main() -> Result<()> {
     let recipes = TreeCatalogue::from_toml(source.as_deref().unwrap_or(include_str!(
         "../../lithium-content/pack/arbor-specimens.toml"
     )))?;
-    let recipe = recipes
-        .specimens
-        .iter()
-        .find(|r| r.name == name)
-        .ok_or("unknown specimen")?;
-    let mut tree = if let Some(text) = plot {
+    let mut tree = if let Some(seed) = woodland {
+        let field = Woodland::new(&recipes, seed)?;
+        let site = if let Some((x, z)) = name.split_once(',') {
+            let (x, z) = (x.parse::<i64>()?, z.parse::<i64>()?);
+            let hi = [
+                x.checked_add(1).ok_or("X overflow")?,
+                z.checked_add(1).ok_or("Z overflow")?,
+            ];
+            field
+                .sites([x, z], hi)?
+                .pop()
+                .ok_or("no planting at coordinates")?
+        } else {
+            field
+                .sites([-6400; 2], [6400; 2])?
+                .get(name.parse::<usize>()?)
+                .ok_or("woodland tree ID outside plot")?
+                .clone()
+        };
+        println!(
+            "woodland_seed={seed} subject={} position_cm={:?}",
+            site.recipe.name,
+            site.base.cm()
+        );
+        field.grow(&site, GenerationLimits::default())?
+    } else if let Some(text) = plot {
         in_plot(&text, &recipes, &name)?
     } else {
+        let recipe = recipes
+            .specimens
+            .iter()
+            .find(|r| r.name == name)
+            .ok_or("unknown specimen")?;
         generate(recipe, GenerationLimits::default())?
     };
     if let Some(text) = cuts {

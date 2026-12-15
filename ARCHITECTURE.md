@@ -2117,6 +2117,14 @@ it. The example merges signed, unaligned tree samples into terrain leaves
 before compression. Its cache, edit overlay and distance bands are offline
 experiments with no changes to the shader, command stream or game world.
 
+[Woodland queries](docs/arbor-r07.md) reconstruct plantings from a master
+seed and signed cell coordinates. A fixed halo of raw candidates makes
+placement independent of tile order. Growth queries overlapping target
+crowns across tile edges. The offline atlas can discard each graph after
+measurement. The ground route checks cancellation, cache replacement and
+edit replay with bounded batches. The camera crop checks the wide snapshot
+against the CPU at the reported probe count and one probe below.
+
 `lithium-gen` exposes:
 
 ```rust

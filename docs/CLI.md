@@ -7,6 +7,9 @@ parameters. `CAM` is `"x,y,z,yaw,pitch"` (metres and degrees; yaw 0 looks down
 -Z, positive yaw turns left, positive pitch looks up). Values with a leading
 minus sign are accepted as written.
 
+The [offline woodland commands](arbor-r07.md) run as Cargo examples.
+They include placement, growth audits, coordinate bakes and trail captures.
+
 **World and window**
 
 | Flag | Default | Meaning |

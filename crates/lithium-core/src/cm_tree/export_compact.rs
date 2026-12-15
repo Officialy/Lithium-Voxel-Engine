@@ -38,9 +38,6 @@ struct Interner<'a> {
     leaf_order: Vec<&'a CompressedLeaf>,
     leaf_bytes: usize,
     branches: BTreeMap<BranchKey, u32>,
-    /// Pointer-identical subtrees already interned. A lookup shortcut
-    /// only: the content key would return the same reference.
-    seen: BTreeMap<usize, ExportRef>,
     output: SnapshotExport,
 }
 
@@ -80,10 +77,6 @@ impl<'a> Interner<'a> {
             Node::Leaf(handle) => return self.leaf(handle.leaf()),
             Node::Branch(branch) => branch,
         };
-        let pointer = std::sync::Arc::as_ptr(branch) as usize;
-        if let Some(&reference) = self.seen.get(&pointer) {
-            return Ok(reference);
-        }
         let mut children = Vec::new();
         reserve(&mut children, branch.children.len())?;
         for child in &branch.children {
@@ -125,7 +118,6 @@ impl<'a> Interner<'a> {
                 ExportRef::Branch(index)
             }
         };
-        self.seen.insert(pointer, reference);
         Ok(reference)
     }
 }
@@ -153,7 +145,6 @@ impl TreeSnapshot {
             leaf_order: Vec::new(),
             leaf_bytes: 0,
             branches: BTreeMap::new(),
-            seen: BTreeMap::new(),
             output: SnapshotExport {
                 window,
                 revision: self.revision(),

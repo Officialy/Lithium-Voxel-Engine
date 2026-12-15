@@ -1004,6 +1004,14 @@ and adds 0.12p times the original horizontal length to Y. Reattach to the
 updated parent first. Root geometry stays fixed. This approximation models
 access to space without estimating incident solar energy.
 
+[R07 placement](../arbor-r07.md) uses Euclidean division into 400 cm
+cells. For candidates with spacings a and b in cm, reject the lower
+priority candidate if squared XZ distance is below ((a + b) / 2)².
+Test raw eligible candidates, including those that another cell will
+later reject. Indices three apart are separated by at least 801 cm,
+greater than the maximum 630 cm spacing. A two-cell halo suffices.
+Competition queries the sum of target radii, padded for rounding.
+
 **Cell address and crop.** For a signed integer cell coordinate
 $q = (q_x, q_y, q_z)$, sample at
 

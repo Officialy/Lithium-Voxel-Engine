@@ -635,6 +635,12 @@ the same geometry. Store `BranchCuts` alongside that input. Reject a
 mismatched graph and reselect the limb after any algorithm or site change.
 See [mixed stands](../arbor-r06.md) for merge priorities, budgets and examples.
 
+For [tiled woodland](../arbor-r07.md), provide one template per required
+species and habit. Keep the thinning halo large enough for the maximum
+spacing and update the competition search with the crown width limit.
+Recheck negative boundaries, reversed tile order, growth across a border
+and agreement between ID and coordinate bakes after a template change.
+
 Trees are placed by the generator (`trees` stage, [A generator
 feature](#a-generator-feature)); they burn and fall when cut, while
 runtime tree growth is left to games to implement via a custom tick rule

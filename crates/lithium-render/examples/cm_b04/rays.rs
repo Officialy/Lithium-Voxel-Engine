@@ -85,3 +85,25 @@ pub(super) fn seams(building: &Building) -> [Segment; 6] {
         along(nudge(corner, -1), down),
     ]
 }
+
+#[test]
+fn corner_seams_preserve_the_entry_cell_but_change_the_tied_faces() {
+    for scene in [super::city::one(), super::city::city()] {
+        let building = &scene.buildings[0];
+        let [lo, hi] = building.bounds();
+        let edge = [lo[0], lo[1] + 400, lo[2]];
+        let corner = hi.map(|v| v - 1);
+        let expected = [
+            (edge, [-1, 0, -1]),
+            (edge, [0, 0, -1]),
+            (edge, [-1, 0, 0]),
+            (corner, [1, 1, 1]),
+            (corner, [1, 0, 0]),
+            (corner, [0, 1, 1]),
+        ];
+        for (segment, entry) in seams(building).into_iter().zip(expected) {
+            let hit = super::oracle::reference(segment, &|p| scene.material(p)).unwrap();
+            assert_eq!((hit.cell, hit.normals), entry, "{segment:?}");
+        }
+    }
+}

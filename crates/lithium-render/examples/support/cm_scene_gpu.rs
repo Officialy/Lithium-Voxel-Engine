@@ -105,14 +105,18 @@ fn trace(
     v1_packets: &[CmRayQ12],
     wide_packets: &[WideRayQ12],
 ) -> Result<Vec<CmHit>> {
-    let mut hits = None;
-    for gpu in wide {
-        let records = gpu.trace(device, queue, wide_packets)?;
-        if hits.get_or_insert_with(|| records.clone()) != &records {
+    let (first, rest) = wide
+        .split_first()
+        .ok_or_else(|| format!("{SCENE} parity needs at least one upload"))?;
+    let hits = first.trace(device, queue, wide_packets)?;
+    if hits.len() != wide_packets.len() {
+        return Err(format!("{SCENE} incomplete wide readback").into());
+    }
+    for gpu in rest {
+        if gpu.trace(device, queue, wide_packets)? != hits {
             return Err(format!("{SCENE} wide records differ between exports or anchors").into());
         }
     }
-    let hits = hits.ok_or_else(|| format!("{SCENE} parity needs at least one upload"))?;
     for gpu in v1 {
         if gpu.trace_q12(device, queue, v1_packets)? != hits {
             return Err(format!("{SCENE} V1 records differ from the wide records").into());
@@ -168,13 +172,6 @@ pub(super) fn check(
         if with_v1 {
             compare(snapshot, window, v1_packets[i], &exact[i], *hit)?;
         }
-        let used = hit.probes as usize;
-        if !matches!(hit.kind(), Some(CmStatus::Hit | CmStatus::Miss))
-            || used == 0
-            || snapshot.raycast(&exact[i], used - 1) != Query::BudgetExceeded
-        {
-            return Err(format!("{SCENE} GPU probes are not minimal: {hit:?}").into());
-        }
         probes.push(hit.probes);
         if with_v1 {
             v1_packets[i].work = hit.probes - 1;
@@ -183,7 +180,7 @@ pub(super) fn check(
     }
     let short = trace(&device, &queue, &v1, &wide, &v1_packets, &wide_packets)?;
     if short.iter().zip(&hits).any(|(short, full)| {
-        short.kind() != Some(CmStatus::Budget) || short.probes != full.probes - 1
+        !empty_result(*short, CmStatus::Budget) || short.probes != full.probes - 1
     }) {
         return Err(format!("{SCENE} one-probe-short replay did not exhaust its budget").into());
     }
@@ -207,8 +204,15 @@ pub(super) fn check(
     })
 }
 
-/// Compare one record with the CPU tree at full budget. A hit's rational
-/// parameter must equal the entry time of every crossed plane, derived in
+// A miss or budget result still carries the last cell and consumed work.
+fn empty_result(hit: CmHit, status: CmStatus) -> bool {
+    hit.kind() == Some(status)
+        && (hit.material, hit.t_num, hit.t_den, hit.normal, hit.pad) == (0, 0, 1, [0; 3], 0)
+}
+
+/// Compare one record at exactly the reported probe count and require
+/// exhaustion with one fewer probe. A hit's rational parameter must
+/// equal the entry time of every crossed plane, derived in
 /// host integers from the packet's own ticks and the CPU hit cell.
 fn compare_exact(
     snapshot: &TreeSnapshot,
@@ -218,11 +222,15 @@ fn compare_exact(
     gpu: CmHit,
 ) -> Result<()> {
     let fail = |reason: &str| format!("{SCENE} {reason}: packet={packet:?} GPU={gpu:?}");
-    if gpu.pad != 0 || gpu.t_den == 0 || gpu.probes > packet.work() {
+    if gpu.pad != 0 || gpu.t_den == 0 || !(1..=packet.work()).contains(&gpu.probes) {
         return Err(fail("invalid record metadata").into());
     }
-    match snapshot.raycast(exact, WORK as usize) {
-        Query::Ready(None) if gpu.kind() == Some(CmStatus::Miss) && gpu.material == 0 => Ok(()),
+    let used = gpu.probes as usize;
+    if snapshot.raycast(exact, used - 1) != Query::BudgetExceeded {
+        return Err(fail("CPU resolves with fewer probes").into());
+    }
+    match snapshot.raycast(exact, used) {
+        Query::Ready(None) if empty_result(gpu, CmStatus::Miss) => Ok(()),
         Query::Ready(Some(cpu)) => {
             let normals = cpu.faces.map_or([0; 3], |f| f.normals().map(i32::from));
             let anchor = window.anchor_cm();
@@ -233,6 +241,10 @@ fn compare_exact(
                 || gpu.normal != normals
                 || normals == [0; 3]
                 || gpu.t_num >= gpu.t_den
+                || packet
+                    .displacement_q12()
+                    .iter()
+                    .all(|d| d.unsigned_abs() < gpu.t_den)
             {
                 return Err(fail(&format!("CPU hit disagrees: {cpu:?}")).into());
             }
@@ -254,4 +266,49 @@ fn compare_exact(
         }
         other => Err(fail(&format!("CPU result disagrees: {other:?}")).into()),
     }
+}
+
+#[test]
+fn a_two_root_miss_cannot_report_one_probe() -> Result<()> {
+    use bytemuck::Zeroable;
+    use lithium_core::centimetres::RegionKey;
+    use lithium_core::cm_store::RegistryKey;
+    use lithium_core::cm_tree::{ExportWindow, TreeLimits, TreeWorld};
+
+    let first = RegionKey::new([0; 3])?;
+    let window = ExportWindow::new(first, [2, 1, 1])?;
+    let mut world = TreeWorld::new(
+        RegistryKey([0; 32]),
+        TreeLimits {
+            regions: 2,
+            branches: 0,
+            leaf_entries: 0,
+            leaf_bytes: 0,
+            edits: 0,
+        },
+    );
+    let revision = world.fill_region(0, first, 0)?;
+    world.fill_region(revision, RegionKey::new([1, 0, 0])?, 0)?;
+    let snapshot = world.snapshot();
+    let exact = Segment {
+        start: [0; 3],
+        delta: [513 * Q as i32, 0, 0],
+    }
+    .exact(window)?;
+    let packet = WideRayQ12::from_exact(window, &exact, WORK)?;
+    let miss = CmHit {
+        status: CmStatus::Miss as u32,
+        t_den: 1,
+        cell: [512, 0, 0],
+        probes: 2,
+        ..CmHit::zeroed()
+    };
+    compare_exact(&snapshot, window, packet, &exact, miss)?;
+    for probes in [0, 1, 3] {
+        let wrong = CmHit { probes, ..miss };
+        assert!(compare_exact(&snapshot, window, packet, &exact, wrong).is_err());
+    }
+    let malformed = CmHit { t_num: 1, ..miss };
+    assert!(compare_exact(&snapshot, window, packet, &exact, malformed).is_err());
+    Ok(())
 }

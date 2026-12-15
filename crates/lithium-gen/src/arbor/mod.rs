@@ -11,6 +11,8 @@ mod species;
 mod stand;
 pub use stand::{BranchCuts, Planting, grow_in_stand};
 mod voxel;
+mod woodland;
+pub use woodland::Woodland;
 
 pub use grow::generate;
 pub use model::{Attachment, Branch, BranchPoint, Bud, Foliage, FoliageKind, TreeAsset};

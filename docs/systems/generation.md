@@ -914,6 +914,11 @@ branch IDs. Rebuild the sampler from the replay result. The example merges
 overlapping trees and terrain before interning each 8³ leaf, and applies
 sparse user edits last in the CPU route experiment.
 
+[R07 woodland](../arbor-r07.md) supplies signed positions and neighbours
+from the master seed, without retaining adjacent graphs. The atlas can
+measure each graph in bounded parallel batches. The fixed camera crop and
+the CPU route both use the same trail, terrain and planting functions.
+
 The authoring module has zero runtime per-frame CPU/GPU work: no application or streaming path
 calls this authoring API. [Graph version 2](../arbor-crowns.md) introduces unequal
 oak scaffold growth with inherited vigour and whole-shoot admission. The

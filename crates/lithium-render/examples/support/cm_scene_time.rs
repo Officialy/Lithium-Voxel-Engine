@@ -42,12 +42,7 @@ pub(super) fn run(parity: &Parity, forms: &[&str], sets: &[Set]) -> Result<()> {
     }
     let timings = cm_timing::time(device, queue, &batches)?;
     for ((form, bytes, set), timing) in labels.into_iter().zip(timings) {
-        if set
-            .indices
-            .iter()
-            .zip(&timing.hits)
-            .any(|(&i, hit)| hits[i] != *hit)
-        {
+        if !set.indices.iter().map(|&i| &hits[i]).eq(&timing.hits) {
             return Err(format!(
                 "{SCENE} timed {form} {} records differ from parity",
                 set.name

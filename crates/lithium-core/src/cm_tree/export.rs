@@ -150,8 +150,9 @@ pub struct ExportLimits {
     /// Packed exception references across every copied branch, or across
     /// the distinct branches of a compact export.
     pub child_refs: usize,
-    /// Copied mixed-leaf occurrences, including repeated shared content;
-    /// distinct canonical leaves for [`TreeSnapshot::export_shared`].
+    /// Mixed-leaf occurrences for [`TreeSnapshot::export`], or distinct
+    /// canonical leaves for [`TreeSnapshot::export_shared`] and
+    /// [`TreeSnapshot::export_compact`].
     pub leaves: usize,
     /// Total canonical bytes of those copied mixed leaves.
     pub leaf_bytes: usize,
@@ -233,7 +234,8 @@ impl SnapshotExport {
 
     /// Canonical immutable bytes: one per leaf occurrence from
     /// [`TreeSnapshot::export`], or one per distinct canonical leaf, in
-    /// first-occurrence order, from [`TreeSnapshot::export_shared`].
+    /// first-occurrence order, from [`TreeSnapshot::export_shared`] and
+    /// [`TreeSnapshot::export_compact`].
     pub fn leaves(&self) -> &[CompressedLeaf] {
         &self.leaves
     }

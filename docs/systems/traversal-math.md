@@ -52,6 +52,11 @@ Starts stay below `2^26` and endpoints in `[-3*2^24, 6*2^24)`, so the
 i32 coordinate arithmetic still fits. The visit guard is at most
 `3*12288 + 4`. See [the V2 bounds](../1cm-b01.md#native-wide-v2-query).
 
+The [scene parity check](../1cm-b03.md#native-parity) accepts a probe
+count `p` only for `1 ≤ p ≤ work`. The CPU must return the same hit or
+miss at `p` and exhaust its budget at `p - 1`. The first check detects
+undercounting and the second detects overcounting.
+
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.

@@ -480,7 +480,73 @@ The original tree implementation plan is superseded by the completed R01 work
 and ordered tree actions above. The independent engine tasks below retain
 their named source revisions and historical verification results.
 
-## Current checkpoint · 15 December 2026
+## Scene verification checkpoint · 15 December 2026
+
+| Item | State |
+|---|---|
+| Branch | `hard-fork/1cm-foundation` |
+| Reviewed base | `cba3935650e5aacbe3189e58ab89a67bf0bdc4a7`. Both jobs of [hosted run 49667069526](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49667069526) passed on this base |
+| Implementation | [d599875](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d5998755140998aed34b089cd3b7db35c12f2144), tree `6b9a36d29d15769335e87b06a04d5ec40612ea1e` |
+| Publication | Pushed the implementation and [its verification record](https://github.com/Officialy/Lithium-Voxel-Engine/commit/9deee56074d2bbc545b120340636de71fd530a88) to `origin/hard-fork/1cm-foundation`. `git ls-remote` confirmed `9deee56` and the working tree was clean. [Hosted run 49672747214](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49672747214) started for that revision. |
+
+The [B03/B04 checker](1cm-b03.md#native-parity) now requires the CPU
+to reproduce the result at the reported probe count and exhaust its
+budget with one fewer. A two-root miss reported as one probe passed
+the old checker. The regression failed before the fix and passed
+afterwards. The checker also rejects incomplete readbacks and malformed
+miss or budget records. [B04 tests](1cm-b04.md#checks) now cover floor
+slabs and pin the six seam entries for both scenes.
+
+[B01 timing](1cm-b01.md#device-timing) retains the original verified hits
+and packets and checks the orbit digest. Future B01/B03/B04 runs use
+B05's nearest-rank convention. Historical B01/B03/B04 timings retain
+their upper medians. [Compact export](1cm-tree.md) no longer retains an address
+entry for every source branch.
+
+### Local verification
+
+- `cargo test --locked -p lithium-core --lib cm_tree` passed 29 tests.
+  The `cm_b01`, `cm_b03` and `cm_b04` example tests passed 15, 10 and 12.
+  `rustc --edition=2024 --test scripts/cm_foundation.rs` and its test
+  executable passed all 71 standalone tests.
+- Windows Git Bash ran `scripts/check.sh` on an LF archive matching all
+  1,482 entries of the tested Git tree. Formatting, workspace Clippy
+  and the default pack check passed. The workspace suite had
+  1,811 passes, 0 failures and 103 ignored tests.
+- In WSL, `cargo build --locked --release -p lithium-render --example cm_b01 --example cm_b03 --example cm_b04` passed. All five runs used
+  software Vulkan with Mesa llvmpipe 25.2.8 and `SHADER_INT64`.
+  Shell expansion dropped the first executable's directory on the
+  initial attempt. All runs passed with absolute paths under
+  `D:\Lithium-Build`.
+  All seven expected scene lines in the workflow matched. B01/B09
+  retained the digest `0x5667df38adf01389`. Every scene passed its
+  one-probe-short replay.
+
+| Release example and arguments | Exact records or pairs | Probes per anchor |
+|---|---:|---:|
+| `cm_b01 --software` | 15,053 pairs | 140,313 |
+| `cm_b03 --software` | 60,198 | 1,655,513 |
+| `cm_b03 --forest --software` | 45,144 | 4,548,254 |
+| `cm_b04 --software` | 56,436 | 1,142,087 |
+| `cm_b04 --city --software` | 45,150 | 1,631,511 |
+
+The compact uploads stayed at 592,296 bytes for the forest and
+345,308 for the city. No shaders changed. This review added no new
+physical GPU results or hardware timings.
+Logs and build output remain under `D:\Lithium-Build` outside Git.
+
+### Next steps
+
+1. Verify hosted CI against the latest pushed revision,
+   including the pinned B01/B03/B04 results.
+2. With exclusive RTX access, repeat B03/B04 with the stricter probe
+   checks and run B01 timing against the retained records. Require the
+   same counts above and byte-identical final records. Keep historical
+   and new percentile conventions separate.
+3. Continue with [the remaining work](#next-actions-and-acceptance).
+   No design decision is needed to resume.
+
+## Previous published checkpoint · 15 December 2026
 
 | Item | State |
 |---|---|
@@ -732,8 +798,9 @@ adapters and results.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.
-Apple runtime behavior, forced driver loss and mixed-monitor transitions
-remain unverified. No user design decision is required for these checks.
+Apple runtime behavior and forced driver loss remain unverified. The
+user reported passing mixed-monitor DPI checks in both viewer modes.
+No user design decision is required for these checks.
 
 ## End-of-session record
 

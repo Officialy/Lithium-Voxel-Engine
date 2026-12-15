@@ -15,7 +15,10 @@ use lithium_gen::arbor::{
 };
 use std::time::Instant;
 
+mod canopy;
+pub(super) mod plot;
 pub(super) mod route;
+pub(super) mod walk;
 
 const XZ: i64 = 1536;
 const ROOTS: usize = 180;
@@ -166,7 +169,16 @@ fn compose(
     work: &mut usize,
     overlaps: &mut u64,
 ) -> Result<DenseLeaf> {
-    let mut cells = ground(p);
+    combine(ground(p), p, trees, work, overlaps)
+}
+
+fn combine(
+    mut cells: DenseLeaf,
+    p: [i64; 3],
+    trees: &[&Placed<'_>],
+    work: &mut usize,
+    overlaps: &mut u64,
+) -> Result<DenseLeaf> {
     for tree in trees {
         if !tree.touches(p, 8) {
             continue;
@@ -233,6 +245,7 @@ pub(super) enum Detail {
     Full,
     Near,
     Compact,
+    Canopy,
 }
 fn band(p: [i64; 3], lod: Detail) -> usize {
     if lod == Detail::Full {
@@ -248,7 +261,7 @@ fn band(p: [i64; 3], lod: Detail) -> usize {
     let edges: &[i64] = match lod {
         Detail::Full => &[],
         Detail::Near => &[1200, 2000],
-        Detail::Compact => &[600, 1200, 1800],
+        Detail::Compact | Detail::Canopy => &[600, 1200, 1800],
     };
     edges.iter().filter(|&&edge| d2 >= edge * edge).count()
 }
@@ -329,7 +342,11 @@ pub(super) fn build(
                                 if cells != [0; 512] {
                                     let tier = band(p, lod);
                                     bands[tier] += 1;
-                                    reduce(&mut cells, 1 << tier);
+                                    if lod == Detail::Canopy {
+                                        canopy::reduce(&mut cells, 1 << tier, p);
+                                    } else {
+                                        reduce(&mut cells, 1 << tier);
+                                    }
                                 }
                                 cells
                             }
@@ -405,7 +422,9 @@ fn verify(snapshot: &TreeSnapshot, trees: &[Placed<'_>], lod: Detail) -> Result<
 
                 hist[expected as usize] += 1;
             }
-            let expected = if hist[1..].iter().sum::<i64>() * 8 < step * step * step {
+            let expected = if lod == Detail::Canopy {
+                canopy::classify(hist.map(|n| n as usize), step as usize, base)
+            } else if hist[1..].iter().sum::<i64>() * 8 < step * step * step {
                 0
             } else {
                 (1u8..8)

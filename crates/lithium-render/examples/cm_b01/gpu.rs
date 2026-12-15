@@ -56,6 +56,12 @@ pub(super) struct Pair {
     far: WideSnapshotGpu,
 }
 
+/// Full-budget inputs and the exact records checked at both anchors.
+pub(super) struct Verified {
+    pub packets: Vec<WideRayQ12>,
+    pub hits: Vec<CmHit>,
+}
+
 impl Pair {
     pub fn new(
         target: &Target,
@@ -93,7 +99,7 @@ impl Pair {
 
     /// Full-budget packets of `segments`, required identical at both
     /// anchors.
-    pub fn packets(&self, segments: &[Segment]) -> Result<Vec<WideRayQ12>> {
+    fn packets(&self, segments: &[Segment]) -> Result<Vec<WideRayQ12>> {
         let mut packets = Vec::with_capacity(segments.len());
         for &segment in segments {
             let encode = |gpu: &WideSnapshotGpu| -> Result<WideRayQ12> {
@@ -114,7 +120,7 @@ impl Pair {
     }
 
     /// Records of `packets`, required identical at both anchors.
-    pub fn trace(&self, packets: &[WideRayQ12]) -> Result<Vec<CmHit>> {
+    fn trace(&self, packets: &[WideRayQ12]) -> Result<Vec<CmHit>> {
         let hits = self.near.trace(&self.device, &self.queue, packets)?;
         if hits.len() != packets.len()
             || hits != self.far.trace(&self.device, &self.queue, packets)?
@@ -124,14 +130,15 @@ impl Pair {
         Ok(hits)
     }
 
-    /// Return the number of segments whose full and one-probe-short
-    /// records both matched at the two anchors.
-    pub fn check(&self, scene: &Scene, segments: &[Segment]) -> Result<usize> {
-        let mut packets = self.packets(segments)?;
+    /// Retain the checked records for timing only after the one-probe-short
+    /// replay also agrees at both anchors.
+    pub fn check(&self, scene: &Scene, segments: &[Segment]) -> Result<Verified> {
+        let packets = self.packets(segments)?;
         let hits = self.trace(&packets)?;
+        let mut reduced = Vec::with_capacity(packets.len());
         let mut max_probes = 0;
         let mut total = 0_u64;
-        for ((packet, &segment), hit) in packets.iter_mut().zip(segments).zip(&hits) {
+        for ((packet, &segment), hit) in packets.iter().zip(segments).zip(&hits) {
             let probes = hit.probes as usize;
             let exact = segment.exact(scene.window)?;
             if !(1..=WORK).contains(&hit.probes)
@@ -168,9 +175,9 @@ impl Pair {
             }
             max_probes = max_probes.max(hit.probes);
             total += u64::from(hit.probes);
-            *packet = packet.with_work(hit.probes - 1);
+            reduced.push(packet.with_work(hit.probes - 1));
         }
-        let short = self.trace(&packets)?;
+        let short = self.trace(&reduced)?;
         if short.iter().zip(&hits).any(|(short, full)| {
             short.kind() != Some(CmStatus::Budget)
                 || short.probes != full.probes - 1
@@ -189,6 +196,6 @@ impl Pair {
             hits.len(),
             short.len()
         );
-        Ok(hits.len())
+        Ok(Verified { packets, hits })
     }
 }

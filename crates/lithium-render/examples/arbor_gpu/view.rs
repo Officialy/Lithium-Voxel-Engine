@@ -3,10 +3,13 @@ use super::{DVec3, Result, WideSnapshotGpu, WorldVoxel};
 use image::{Rgb, RgbImage};
 use lithium_core::{
     cm_ray::{ExactRay, RayOrigin},
-    cm_tree::{ExportWindow, Query, TreeSnapshot},
+    cm_tree::{ExportWindow, TreeSnapshot},
 };
 use lithium_gen::arbor::TreeRecipe;
-use lithium_render::cm_gpu::{CmHit, CmStatus, WideRayQ12};
+use lithium_render::cm_gpu::{CmHit, WideRayQ12};
+
+mod verify;
+
 const WORK: u32 = 32768;
 
 pub(super) struct Camera {
@@ -19,6 +22,22 @@ pub(super) struct Camera {
     forest: bool,
 }
 impl Camera {
+    pub(super) fn trail(eye: DVec3, aim: DVec3, h: u32) -> Self {
+        let forward = (aim - eye).normalize();
+        let w = h * 16 / 9;
+        let right = forward.cross(DVec3::Y).normalize();
+        let up = right.cross(forward) * 0.62;
+        Self {
+            eye,
+            forward,
+            right: right * 0.62 * f64::from(w) / f64::from(h),
+            up,
+            w,
+            h,
+            forest: true,
+        }
+    }
+
     pub fn stand(mode: &str, h: u32) -> Result<Self> {
         let trail = super::forest::eye().map(|v| v as f64);
         let (p, aim, scale) = match mode {
@@ -127,7 +146,7 @@ struct Pass<'a> {
     cpu: &'a TreeSnapshot,
 }
 impl Pass<'_> {
-    fn trace(&self, packets: &[WideRayQ12], frame: &mut Frame) -> Result<Vec<CmHit>> {
+    fn trace(&self, packets: &mut [WideRayQ12], frame: &mut Frame) -> Result<Vec<CmHit>> {
         if packets.is_empty() {
             return Ok(vec![]);
         }
@@ -136,38 +155,17 @@ impl Pass<'_> {
             return Err("incomplete GPU output".into());
         }
         let window = self.gpu.window();
-        for (&q, h) in packets.iter().zip(&hits) {
-            let ray = q.to_exact(window)?;
-            let valid = match self.cpu.raycast(&ray, WORK as usize) {
-                Query::Ready(None) => h.kind() == Some(CmStatus::Miss) && h.material == 0,
-                Query::Ready(Some(cpu)) => {
-                    let n = cpu.faces.map_or([0; 3], |f| f.normals().map(i32::from));
-                    let global =
-                        std::array::from_fn(|i| window.anchor_cm()[i] + i64::from(h.cell[i]));
-                    let param = (0..3).all(|i| {
-                        if n[i] == 0 {
-                            return true;
-                        }
-                        let delta = i64::from(q.displacement_q12()[i]);
-                        let plane = (i64::from(h.cell[i]) + i64::from(delta < 0)) * 4096;
-                        let start = i64::from(q.cell()[i]) * 4096 + i64::from(q.fraction_q12()[i]);
-                        (plane - start).abs() * i64::from(h.t_den)
-                            == delta.abs() * i64::from(h.t_num)
-                    });
-                    h.kind() == Some(CmStatus::Hit)
-                        && h.material == u32::from(cpu.material)
-                        && h.normal == n
-                        && global == cpu.cell.cm()
-                        && param
-                        && h.t_num < h.t_den
-                }
-                _ => false,
-            };
-            if !valid || h.t_den == 0 || h.probes > WORK || h.pad != 0 {
-                return Err(format!("CPU/GPU mismatch {q:?} {h:?}").into());
-            }
-            frame.probes += u64::from(h.probes);
+        // Reuse the consumed packet batch for a one-probe-short GPU replay.
+        // Keep only the full-budget records and their costs in the frame.
+        let mut probes = 0;
+        for (q, &h) in packets.iter_mut().zip(&hits) {
+            verify::exact(self.cpu, window, *q, h)?;
+            probes += u64::from(h.probes);
+            *q = q.with_work(h.probes - 1);
         }
+        let short = self.gpu.trace(self.device, self.queue, packets)?;
+        verify::exhausted(packets, &short)?;
+        frame.probes += probes;
         frame.rays += hits.len();
         frame.records.extend_from_slice(&hits);
         Ok(hits)
@@ -216,7 +214,7 @@ pub(super) fn capture(
                 }
             }
         }
-        let hits = pass.trace(&primary, &mut frame)?;
+        let hits = pass.trace(&mut primary, &mut frame)?;
         let mut shadows = vec![];
         let mut surfaces = vec![];
         for (hit, xy) in hits.iter().zip(pixels) {
@@ -234,7 +232,7 @@ pub(super) fn capture(
             };
             surfaces.push((xy, hit, n, shadow));
         }
-        let shade = pass.trace(&shadows, &mut frame)?;
+        let shade = pass.trace(&mut shadows, &mut frame)?;
         for ((x, y), hit, n, shadow) in surfaces {
             let sunlit = shadow.is_none_or(|i| shade[i].material == 0);
             if c.forest {

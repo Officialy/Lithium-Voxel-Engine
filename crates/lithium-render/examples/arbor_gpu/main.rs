@@ -20,6 +20,12 @@ use std::time::Instant;
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let name = args.next().ok_or("specimen required")?;
+    if name == "woodland-walk" {
+        if args.next().is_some() {
+            return Err("woodland-walk takes no arguments".into());
+        }
+        return forest::walk::run();
+    }
     if name == "stand-stream" {
         if args.next().is_some() {
             return Err("stand-stream takes no arguments".into());
@@ -49,7 +55,14 @@ fn main() -> Result<()> {
     let translate = match flag.as_deref() {
         None => false,
         Some("--translate") => true,
-        Some("--compact") if matches!(name.as_str(), "stand" | "stand-near" | "stand-lod") => false,
+        Some("--compact")
+            if matches!(
+                name.as_str(),
+                "stand" | "stand-near" | "stand-lod" | "stand-canopy"
+            ) =>
+        {
+            false
+        }
         _ => return Err("unexpected argument".into()),
     };
     if args.next().is_some() {
@@ -58,9 +71,16 @@ fn main() -> Result<()> {
     let catalogue = TreeCatalogue::from_toml(include_str!(
         "../../../lithium-content/pack/arbor-specimens.toml"
     ))?;
+    if name == "woodland-plot" {
+        if translate {
+            return Err("woodland plot uses fixed coordinates".into());
+        }
+        return forest::plot::capture(&catalogue, &device, &queue, &output, size, &mode);
+    }
     let detail = match name.as_str() {
         "stand" => Some(forest::Detail::Full),
         "stand-lod" => Some(forest::Detail::Compact),
+        "stand-canopy" => Some(forest::Detail::Canopy),
         "stand-near" => Some(forest::Detail::Near),
         _ => None,
     };

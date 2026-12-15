@@ -40,6 +40,6 @@ def compare(root, profile):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="folder containing full/, lod/ and matching .log files")
-    parser.add_argument("--profile", choices=("near", "lod"), default="lod")
+    parser.add_argument("--profile", choices=("near", "lod", "canopy"), default="lod")
     args = parser.parse_args()
     print(json.dumps(compare(args.root, args.profile), indent=2))
