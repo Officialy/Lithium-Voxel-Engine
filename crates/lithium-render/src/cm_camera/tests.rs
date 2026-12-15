@@ -364,6 +364,11 @@ fn pixel_grid_obeys_component_error_bounds_and_exact_packet_round_trips() {
     camera.pitch = 0.22;
     camera.roll = -0.13;
     camera.fov_x = 60.0_f32.to_radians();
+    // Constant angles let the compiler fold `sin` and `tan` at one call
+    // site and not another; the folded value can differ from the platform
+    // math library in the last bit. Hide them so both sides run the same
+    // runtime evaluation.
+    let camera = std::hint::black_box(camera);
     let size = UVec2::new(17, 13);
     let range = 333.3;
     let producer = PerspectiveQ12::new(window, source_origin, camera, size, range).unwrap();

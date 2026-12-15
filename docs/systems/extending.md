@@ -3004,7 +3004,9 @@ enabled, and returns `Int64Required` otherwise. Encode packets with
 `WideRayQ12::from_exact` and call `trace` for a synchronous validation
 readback. V1 batches, surface, camera and material passes do not accept
 wide inputs. See [the V2 contract](../1cm-b01.md#native-wide-v2-query).
-For reusable wide output, sample `cm_camera::WidePerspectiveQ12`, record
+For reusable wide output, sample `cm_camera::WidePerspectiveQ12`
+(`with_lens` and a `RationalLens` for packets that must match across
+platforms), record
 through `WideQ12Batch` and optionally `WideSurfacePass`, and use
 `WideSnapshotGpu::with_snapshot` for replacement uploads. For a
 registry-checked unlit image use `WideMaterialPass`; a `CmDiagnostic`

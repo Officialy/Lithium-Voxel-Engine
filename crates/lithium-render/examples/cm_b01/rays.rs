@@ -1,16 +1,17 @@
 //! Finite local Q12 segments and an independent horizontal-plane oracle.
 
 use super::{CENTER, HALF_EDGE, Result};
-use glam::{DVec3, UVec2};
+use glam::UVec2;
 use lithium_core::centimetres::WorldVoxel;
 use lithium_core::cm_ray::{ExactRay, RayOrigin};
 use lithium_core::cm_tree::ExportWindow;
-use lithium_render::Camera;
-use lithium_render::cm_camera::WidePerspectiveQ12;
+use lithium_render::cm_camera::{RationalLens, WidePerspectiveQ12};
 use lithium_render::cm_gpu::Q12_TICKS_PER_CM;
 
 const Q: i64 = Q12_TICKS_PER_CM as i64;
 pub(super) const SIZE: UVec2 = UVec2::new(33, 19);
+/// tan(37.5°) is irrational; 33/43 gives a 75.008° horizontal FOV.
+const TAN_HALF_FOV: [u32; 2] = [33, 43];
 // Sine and cosine in fifths keep every orbit origin integral in cm.
 pub(super) const AZIMUTHS: [[i64; 2]; 8] = [
     [0, 5],
@@ -110,17 +111,30 @@ impl Segment {
     }
 }
 
-/// One prescribed orbit view: its camera and local start in whole cm.
-pub(super) fn view(radius: i64, [sin, cos]: [i64; 2]) -> Result<(Camera, [i64; 3])> {
+/// One prescribed orbit view: its exact lens and local start in whole cm.
+///
+/// Yaw has sine `s/5` and cosine `c/5`, and pitch has sine -3/5 and cosine
+/// 4/5. Scaled by 25, the camera basis is integral: right `(5c, 0, -5s)`,
+/// up `(-3s, 20, -3c)` and forward `(-4s, -15, -4c)`, which points from
+/// the camera exactly to the top centre.
+pub(super) fn view(radius: i64, [sin, cos]: [i64; 2]) -> Result<(RationalLens, [i64; 3])> {
     let offset = [radius * 4 * sin / 25, radius * 3 / 5, radius * 4 * cos / 25];
     if offset.iter().map(|v| v * v).sum::<i64>() != radius * radius {
         return Err("orbit position changed the requested radius".into());
     }
-    let yaw = (sin as f32).atan2(cos as f32);
-    let mut camera = Camera::new(DVec3::ZERO, yaw, -3.0f32.atan2(4.0));
-    camera.fov_x = 75.0f32.to_radians();
+    let [s, c] = [sin, cos].map(|v| v as i32);
+    let forward = [-4 * s, -15, -4 * c];
+    if (0..3).any(|axis| i64::from(forward[axis]) * radius != -25 * offset[axis]) {
+        return Err("orbit camera does not face the top centre".into());
+    }
+    let lens = RationalLens::new(
+        [5 * c, 0, -5 * s],
+        [-3 * s, 20, -3 * c],
+        forward,
+        TAN_HALF_FOV,
+    )?;
     Ok((
-        camera,
+        lens,
         std::array::from_fn(|axis| CENTER[axis] + offset[axis]),
     ))
 }
@@ -133,13 +147,13 @@ pub(super) fn perspective(
     azimuth: [i64; 2],
     size: UVec2,
 ) -> Result<WidePerspectiveQ12> {
-    let (camera, start) = view(radius, azimuth)?;
+    let (lens, start) = view(radius, azimuth)?;
     let cell = WorldVoxel::new(std::array::from_fn(|i| window.anchor_cm()[i] + start[i]))?;
     let origin = RayOrigin::new(cell, [0.0; 3])?;
-    Ok(WidePerspectiveQ12::new(
+    Ok(WidePerspectiveQ12::with_lens(
         window,
         origin,
-        camera,
+        lens,
         size,
         (radius * 5 / 4) as f64,
     )?)
@@ -149,11 +163,11 @@ pub(super) fn orbit(radius: i64) -> Result<Vec<Segment>> {
     let mut rays = Vec::with_capacity(COUNT);
     let range = radius * 5 / 4;
     for azimuth in AZIMUTHS {
-        let (camera, start) = view(radius, azimuth)?;
+        let (lens, start) = view(radius, azimuth)?;
         let start = start.map(|cm| cm * Q);
         for y in 0..SIZE.y {
             for x in 0..SIZE.x {
-                let dir = camera.pixel_dir(UVec2::new(x, y), SIZE);
+                let dir = lens.pixel_dir(UVec2::new(x, y), SIZE);
                 if !dir.is_finite() || !dir.is_normalized() {
                     return Err("invalid perspective direction".into());
                 }
@@ -165,6 +179,23 @@ pub(super) fn orbit(radius: i64) -> Result<Vec<Segment>> {
         }
     }
     Ok(rays)
+}
+
+/// [`digest`] of the 2, 10 and 50 m orbits, in that order.
+pub(super) const ORBIT_DIGEST: u64 = 0x5667_df38_adf0_1389;
+
+/// FNV-1a over every segment's start and displacement ticks, little-endian.
+/// The orbit uses only exact lens arithmetic, so this is platform-stable.
+pub(super) fn digest<'a>(segments: impl IntoIterator<Item = &'a Segment>) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for segment in segments {
+        let start = segment.start.map(i64::to_le_bytes);
+        let delta = segment.delta.map(i32::to_le_bytes);
+        for byte in start.iter().flatten().chain(delta.iter().flatten()) {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    hash
 }
 
 // Cross the 512 cm air root and the internal X=centre+1 cm plane at
@@ -198,6 +229,17 @@ mod tests {
             assert_eq!(2 * hit.num, hit.den);
         }
         assert_eq!(end.entry()?, None);
+        Ok(())
+    }
+
+    // The packets must not depend on the platform's math library.
+    #[test]
+    fn orbit_packets_are_pinned_on_every_platform() -> Result<()> {
+        let mut orbits = Vec::new();
+        for radius in [200, 1000, 5000] {
+            orbits.extend(orbit(radius)?);
+        }
+        assert_eq!(digest(&orbits), ORBIT_DIGEST, "{:#018x}", digest(&orbits));
         Ok(())
     }
 

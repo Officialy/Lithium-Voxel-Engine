@@ -198,5 +198,17 @@ remain distinct from software Vulkan and Naga's Metal translation.
 `WidePerspectiveQ12` applies the same quantization to native wide
 windows of up to 24 roots and ranges of up to 12,288 cm. See
 [reusable wide rendering](1cm-wide-render.md).
+
+`WidePerspectiveQ12::with_lens` takes a
+[`RationalLens`](../crates/lithium-render/src/cm_camera/lens.rs) in
+place of an angle `Camera`. The lens has an integer right, up and
+forward basis, checked to be nonzero, orthogonal and right-handed in
+`i128`, and a rational tangent of half the horizontal FOV. Its pixel
+convention matches `Camera::pixel_dir`. Each direction uses only
+correctly rounded binary64 arithmetic in a fixed order, then one
+rounding to `f32`, so its packets are identical on every IEEE-754
+platform. A malformed basis returns `CameraRayError::Basis`, and a
+zero tangent term returns `FieldOfView`. The V1 producer keeps only the
+angle camera.
 The [next frame source audit](1cm-frame-next-slice.md) identifies concrete
 recording, texture and queue-ordering seams for that work.

@@ -116,9 +116,9 @@ On llvmpipe (LLVM 20.1.2, Mesa 25.2.8) with `SHADER_INT64` enabled:
 
 | Radius | Rays | Hits | Misses | Oracle checks | Probes | Maximum |
 |---|---:|---:|---:|---:|---:|---:|
-| 2 m | 180,576 | 109,152 | 71,424 | 180,576 | 675,892 | 6 |
-| 10 m | 180,576 | 109,152 | 71,424 | 180,576 | 1,084,094 | 9 |
-| 50 m | 180,576 | 109,152 | 71,424 | 180,576 | 3,284,560 | 25 |
+| 2 m | 180,576 | 109,152 | 71,424 | 180,576 | 675,888 | 6 |
+| 10 m | 180,576 | 109,152 | 71,424 | 180,576 | 1,084,104 | 9 |
+| 50 m | 180,576 | 109,152 | 71,424 | 180,576 | 3,284,535 | 25 |
 
 Under `time cargo run` the run with material and diagnostic images
 took 40 s of wall time. Cargo's up-to-date check over the WSL mount
@@ -139,11 +139,13 @@ range-limited horizon. Images stay outside Git.
   the parity and preview passed with the results above. See the
   [RTX checkpoint](1cm-rtx-checkpoint.md). No frame timing has been
   recorded.
-- The host camera derives its basis from `f32` angles. On the same
-  revision, `f32::atan2(-3, -4)` differs by one ulp between the
-  Windows and Linux builds, so view 5's packets differ across
-  platforms. Each platform's GPU output matched its own CPU references.
-  Cross-platform image hashes of that view are therefore not
-  comparable.
+- `WidePerspectiveQ12::with_lens` gives platform-independent packets
+  only for an exact [`RationalLens`](../crates/lithium-render/src/cm_camera/lens.rs).
+  The B01 orbit uses one, and its six images are byte-identical on
+  lavapipe under Linux and the RTX under Windows. `new` with an angle
+  `Camera` still evaluates `tan`, `sin` and `cos`, whose last bit can
+  differ between platform math libraries and even between call sites
+  that the compiler folds differently. Do not compare its packets
+  across platforms.
 - The prescribed B01 views never see a side face. Thin and side
   geometry need other fixtures, such as B03.

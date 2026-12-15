@@ -99,6 +99,7 @@ jobs:
           cargo run --locked -p lithium-render --example cm_b01 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b01.log"
           grep -Fxq 'B01/B09 SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b01.log"
           grep -Fxq 'B01/B09 native parity: 15053 exact pairs and 15053 one-probe-short pairs' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01 camera packets: 24 views, FNV-1a 0x5667df38adf01389' "${RUNNER_TEMP}/cm-b01.log"
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1

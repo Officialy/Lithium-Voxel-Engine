@@ -201,6 +201,7 @@ fn run(target: Option<gpu::Target>) -> Result<()> {
         }
         Ok(())
     };
+    let mut orbits = Vec::with_capacity(3 * rays::COUNT);
     for radius in [200, 1000, 5000] {
         eprint!("radius_cm={radius} ");
         let segments = rays::orbit(radius)?;
@@ -209,7 +210,13 @@ fn run(target: Option<gpu::Target>) -> Result<()> {
         }
         verify(&segments)?;
         check_camera([&near, &far], radius, &segments)?;
+        orbits.extend(segments);
     }
+    let digest = rays::digest(&orbits);
+    if digest != rays::ORBIT_DIGEST {
+        return Err(format!("B01 camera packets changed: {digest:#018x}").into());
+    }
+    eprintln!("B01 camera packets: 24 views, FNV-1a {digest:#018x}");
     eprint!("seams ");
     verify(&rays::seams())?;
     if pair.is_some() {

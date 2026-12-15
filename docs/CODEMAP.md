@@ -605,6 +605,7 @@ module converts hit records into GPU color/status textures. See
 | `src/cm_gpu/wide_material.rs`, `gpu_tests/wide_material.rs` | [Wide material image](1cm-wide-render.md#material-and-diagnostic-images) over the V1 image trace and material output, plus diagnostics of wide hits | `WideMaterialPass`, `wide_material_pixel` |
 | `src/cm_gpu/wide.rs`, `gpu_tests/wide.rs`, `shaders/cm_window_v1.wgsl`, `cm_window_wide.wgsl` | [Native Int64 V2 query](1cm-b01.md#native-wide-v2-query) of up to 24 roots per axis; per-version header and root limits spliced into the shared modules | `WideSnapshotGpu`, `WideRayQ12`, `WIDE_VERSION`, `ROOT_LIMIT` |
 | `src/cm_camera.rs` and `cm_camera/tests.rs` | Explicit perspective quantization and matching CPU reference; separately typed wide producer | `PerspectiveQ12`, `PerspectiveSample`, `WidePerspectiveQ12`, `WidePerspectiveSample`, `CameraRayError` |
+| `src/cm_camera/lens.rs` | Exact integer-basis lens whose directions are identical on every IEEE-754 platform | `RationalLens` |
 | `src/cm_gpu/snapshot.rs` | Capped contiguous GPU serialization | `PackedSnapshot` |
 | `src/cm_gpu/dispatch.rs` | Immutable upload, Q12 pipeline selection and bounded synchronous query/readback | `SnapshotGpu`, `Q12Traversal`, `with_q12_traversal` |
 | `src/cm_gpu/gpu_tests/q12/leaf.rs` | Same-leaf and boundary queries, budget and malformed-selector parity | `CM_REUSE_LAST_LEAF` |

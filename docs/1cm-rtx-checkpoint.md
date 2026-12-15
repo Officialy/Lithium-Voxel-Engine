@@ -39,6 +39,19 @@ bit-identical packets and bit-identical images on both devices. Each
 device matched its own platform's CPU references exactly, so the
 difference comes from the host camera math, not from either GPU.
 
+### Exact orbit lens
+
+A later revision builds every B01 view from an exact
+[`RationalLens`](../crates/lithium-render/src/cm_camera/lens.rs) with a
+33/43 half-FOV tangent. Its packets hash to `0x5667df38adf01389`
+under Windows, WSL and hosted Linux CI. On the RTX, `cm_b01 --hardware`
+again matched 15,053 exact and 15,053 one-probe-short pairs, with
+probe totals 18,870, 30,150, 91,276 and 17. The preview again matched
+all 541,728 pixels, with probe totals 675,888, 1,084,104 and
+3,284,535. All six material and diagnostic images were byte-identical
+to the lavapipe images. The runs took 2.4 s and 20.9 s of wall time on
+the same shared host.
+
 ## B05 last-leaf comparison
 
 ```powershell
@@ -110,9 +123,10 @@ Something had clicked inside it, most likely the user. The first
 automated pointer moves were consumed as look input until Escape and
 R. The viewer behaved as documented.
 
+The user then tested focus loss by hand and reported that it passed.
+This was not observed through desktop control.
+
 ## Not run
 
-- No separate focus-loss test; minimizing removed focus and the window
-  recovered. Clicking another window needs a further desktop grant.
 - No DPI change: moving the window to another monitor was not tried.
 - No clock locking, power limit or repeated hardware suite was used.

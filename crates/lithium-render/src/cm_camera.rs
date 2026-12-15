@@ -11,9 +11,11 @@
 //! rounding each change a component by at most half a tick relative to the
 //! represented source values, or one tick at the endpoint when combined.
 //! These bounds do not preserve grazing hits.
-//! Integer translations of the origin and window preserve the local packet;
-//! independently recomputing floating camera directions on other platforms
-//! is not a promise of identical ticks.
+//! Integer translations of the origin and window preserve the local packet.
+//! Angle cameras evaluate `tan`, `sin` and `cos`, whose last bit can differ
+//! between platform math libraries, so their ticks may differ by platform.
+//! A wide producer built from a [`RationalLens`] uses only correctly rounded
+//! arithmetic and emits identical packets on every IEEE-754 platform.
 
 use crate::camera::Camera;
 use crate::cm_gpu::{CmGpuError, CmRayQ12, Q12_TICKS_PER_CM, WideRayQ12};
@@ -21,9 +23,13 @@ use glam::{UVec2, Vec3};
 use lithium_core::cm_ray::{ExactRay, RayOrigin};
 use lithium_core::cm_tree::ExportWindow;
 
+#[path = "cm_camera/lens.rs"]
+mod lens;
 #[cfg(test)]
 #[path = "cm_camera/tests.rs"]
 mod tests;
+
+pub use lens::RationalLens;
 
 /// Invalid camera configuration or a sample outside the Q12 ray contract.
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +43,9 @@ pub enum CameraRayError {
     /// Yaw, pitch and roll must be finite; no orientation clamp is applied.
     #[error("perspective orientation angles must be finite")]
     Orientation,
+    /// A rational lens basis must be nonzero, orthogonal and right-handed.
+    #[error("rational lens basis must be nonzero, orthogonal and right-handed")]
+    Basis,
     /// FOV and scale must be positive and finite, with a finite product.
     #[error("perspective field of view and scale must be positive and finite")]
     FieldOfView,
@@ -113,7 +122,7 @@ pub struct PerspectiveSample {
 #[derive(Clone, Copy, Debug)]
 pub struct PerspectiveQ12 {
     window: ExportWindow,
-    camera: Camera,
+    lens: Lens,
     size: UVec2,
     range_cm: f64,
     cell: [i32; 3],
@@ -140,15 +149,16 @@ impl PerspectiveQ12 {
             return Err(CameraRayError::Window);
         }
         let range = (1024.0, CameraRayError::Range);
-        Self::checked(window, origin, camera, size, range_cm, range)
+        Self::with(window, origin, Lens::Angles(camera), size, range_cm, range)
     }
 
-    // The caller has checked its format's window limit. `range` holds the
-    // format's maximum nominal range and the error for exceeding it.
-    fn checked(
+    // The caller has checked its format's window limit and the lens.
+    // `range` holds the format's maximum nominal range and the error for
+    // exceeding it.
+    fn with(
         window: ExportWindow,
         origin: RayOrigin,
-        camera: Camera,
+        lens: Lens,
         size: UVec2,
         range_cm: f64,
         (max_range_cm, range_error): (f64, CameraRayError),
@@ -156,20 +166,7 @@ impl PerspectiveQ12 {
         if size.x == 0 || size.y == 0 {
             return Err(CameraRayError::ImageSize);
         }
-        if [camera.yaw, camera.pitch, camera.roll]
-            .into_iter()
-            .any(|v| !v.is_finite())
-        {
-            return Err(CameraRayError::Orientation);
-        }
-        if !camera.fov_x.is_finite()
-            || camera.fov_x <= 0.0
-            || !camera.fov_scale.is_finite()
-            || camera.fov_scale <= 0.0
-            || !(camera.fov_x * camera.fov_scale).is_finite()
-        {
-            return Err(CameraRayError::FieldOfView);
-        }
+        lens.validate()?;
         if !range_cm.is_finite() || !(0.0..=max_range_cm).contains(&range_cm) || range_cm == 0.0 {
             return Err(range_error);
         }
@@ -198,7 +195,7 @@ impl PerspectiveQ12 {
         }
         Ok(Self {
             window,
-            camera,
+            lens,
             size,
             range_cm,
             cell,
@@ -239,7 +236,10 @@ impl PerspectiveQ12 {
         if pixel.x >= self.size.x || pixel.y >= self.size.y {
             return Err(CameraRayError::Pixel);
         }
-        let source_direction = self.camera.pixel_dir(pixel, self.size);
+        let source_direction = match &self.lens {
+            Lens::Angles(camera) => camera.pixel_dir(pixel, self.size),
+            Lens::Rational(lens) => lens.pixel_dir(pixel, self.size),
+        };
         if !source_direction.is_finite() || source_direction == Vec3::ZERO {
             return Err(CameraRayError::Direction);
         }
@@ -277,7 +277,7 @@ pub struct WidePerspectiveSample {
     pub input: WideRayQ12,
     /// The identical segment reconstructed from `input`, for CPU traversal.
     pub exact: ExactRay,
-    /// The single `Camera::pixel_dir` result, before widening or rounding.
+    /// The single lens `pixel_dir` result, before widening or rounding.
     pub source_direction: Vec3,
     /// Rounded minus source origin, per axis in centimetres.
     pub origin_rounding_cm: [f64; 3],
@@ -306,11 +306,30 @@ impl WidePerspectiveQ12 {
         size: UVec2,
         range_cm: f64,
     ) -> Result<Self, CameraRayError> {
+        Self::wide_window(window)?;
+        let lens = Lens::Angles(camera);
+        PerspectiveQ12::with(window, origin, lens, size, range_cm, WIDE_RANGE).map(Self)
+    }
+
+    /// As [`Self::new`], with directions from an exact [`RationalLens`].
+    /// The emitted packets are identical on every IEEE-754 platform.
+    pub fn with_lens(
+        window: ExportWindow,
+        origin: RayOrigin,
+        lens: RationalLens,
+        size: UVec2,
+        range_cm: f64,
+    ) -> Result<Self, CameraRayError> {
+        Self::wide_window(window)?;
+        let lens = Lens::Rational(lens);
+        PerspectiveQ12::with(window, origin, lens, size, range_cm, WIDE_RANGE).map(Self)
+    }
+
+    fn wide_window(window: ExportWindow) -> Result<(), CameraRayError> {
         if window.regions().into_iter().any(|n| !(1..=24).contains(&n)) {
             return Err(CameraRayError::WideWindow);
         }
-        let range = (12288.0, CameraRayError::WideRange);
-        PerspectiveQ12::checked(window, origin, camera, size, range_cm, range).map(Self)
+        Ok(())
     }
 
     /// Sample one pixel centre and round its finite displacement once.
@@ -330,6 +349,40 @@ impl WidePerspectiveQ12 {
             origin_rounding_cm: self.0.origin_rounding_cm,
             displacement_rounding_cm,
         })
+    }
+}
+
+const WIDE_RANGE: (f64, CameraRayError) = (12288.0, CameraRayError::WideRange);
+
+// The direction source: the existing angle camera or an exact lens.
+#[derive(Clone, Copy, Debug)]
+enum Lens {
+    Angles(Camera),
+    Rational(RationalLens),
+}
+
+impl Lens {
+    // Angle cameras need finite angles and a positive finite FOV. A
+    // rational lens was checked exactly when it was built.
+    fn validate(&self) -> Result<(), CameraRayError> {
+        let Lens::Angles(camera) = self else {
+            return Ok(());
+        };
+        if [camera.yaw, camera.pitch, camera.roll]
+            .into_iter()
+            .any(|v| !v.is_finite())
+        {
+            return Err(CameraRayError::Orientation);
+        }
+        if !camera.fov_x.is_finite()
+            || camera.fov_x <= 0.0
+            || !camera.fov_scale.is_finite()
+            || camera.fov_scale <= 0.0
+            || !(camera.fov_x * camera.fov_scale).is_finite()
+        {
+            return Err(CameraRayError::FieldOfView);
+        }
+        Ok(())
     }
 }
 
