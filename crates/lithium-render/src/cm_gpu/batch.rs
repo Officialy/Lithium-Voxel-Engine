@@ -48,6 +48,35 @@ impl Q12TraceReceipt {
     pub fn belongs_to(&self, snapshot: &SnapshotGpu) -> bool {
         self.snapshot == snapshot.buffer
     }
+
+    pub(super) fn snapshot_buffer(&self) -> &wgpu::Buffer {
+        &self.snapshot
+    }
+}
+
+/// One immutable upload's query bindings, as consumed by a batch. Each
+/// public snapshot type supplies its own; batches never mix formats.
+#[derive(Clone)]
+pub(super) struct BatchSource {
+    pub buffer: wgpu::Buffer,
+    pub layout: wgpu::BindGroupLayout,
+    pub pipeline: wgpu::ComputePipeline,
+    pub window: ExportWindow,
+    pub registry: RegistryKey,
+    pub revision: u64,
+}
+
+impl SnapshotGpu {
+    fn source(&self) -> BatchSource {
+        BatchSource {
+            buffer: self.buffer.clone(),
+            layout: self.layout.clone(),
+            pipeline: self.trace_q12.clone(),
+            window: self.window(),
+            registry: self.registry(),
+            revision: self.revision(),
+        }
+    }
 }
 
 /// Reusable input/hit buffers bound to one exact immutable snapshot upload.
@@ -91,26 +120,35 @@ impl Q12Batch {
         capacity: usize,
         active_count: usize,
     ) -> Result<Self, CmGpuError> {
+        Self::with_source(device, snapshot.source(), capacity, active_count)
+    }
+
+    pub(super) fn with_source(
+        device: &wgpu::Device,
+        source: BatchSource,
+        capacity: usize,
+        active_count: usize,
+    ) -> Result<Self, CmGpuError> {
         let bytes = check_batch(&device.limits(), capacity, active_count)?;
         let (rays, hits) = buffers(device, bytes);
         let bindings = bind(
             device,
-            &snapshot.layout,
-            &snapshot.buffer,
+            &source.layout,
+            &source.buffer,
             &rays,
             &hits,
             active_count,
         );
         Ok(Self {
-            snapshot: snapshot.buffer.clone(),
-            layout: snapshot.layout.clone(),
-            pipeline: snapshot.trace_q12.clone(),
+            snapshot: source.buffer,
+            layout: source.layout,
+            pipeline: source.pipeline,
             rays,
             hits,
             bindings,
-            window: snapshot.window(),
-            registry: snapshot.registry(),
-            revision: snapshot.revision(),
+            window: source.window,
+            registry: source.registry,
+            revision: source.revision,
             capacity,
             active_count,
             uploaded_count: 0,
@@ -240,31 +278,39 @@ impl Q12Batch {
         device: &wgpu::Device,
         snapshot: &SnapshotGpu,
     ) -> Result<(), CmGpuError> {
+        self.rebind_source(device, snapshot.source())
+    }
+
+    pub(super) fn rebind_source(
+        &mut self,
+        device: &wgpu::Device,
+        source: BatchSource,
+    ) -> Result<(), CmGpuError> {
         check_batch(&device.limits(), self.capacity, self.active_count)?;
-        if self.snapshot == snapshot.buffer {
+        if self.snapshot == source.buffer {
             // A traversal specialization shares the exact immutable buffer.
-            if self.pipeline != snapshot.trace_q12 {
-                self.pipeline.clone_from(&snapshot.trace_q12);
+            if self.pipeline != source.pipeline {
+                self.pipeline = source.pipeline;
             }
             return Ok(());
         }
         let bindings = bind(
             device,
-            &snapshot.layout,
-            &snapshot.buffer,
+            &source.layout,
+            &source.buffer,
             &self.rays,
             &self.hits,
             self.active_count,
         );
-        if self.window != snapshot.window() {
+        if self.window != source.window {
             self.uploaded_count = 0;
         }
-        self.snapshot = snapshot.buffer.clone();
-        self.layout = snapshot.layout.clone();
-        self.pipeline = snapshot.trace_q12.clone();
-        self.window = snapshot.window();
-        self.registry = snapshot.registry();
-        self.revision = snapshot.revision();
+        self.snapshot = source.buffer;
+        self.layout = source.layout;
+        self.pipeline = source.pipeline;
+        self.window = source.window;
+        self.registry = source.registry;
+        self.revision = source.revision;
         self.bindings = bindings;
         Ok(())
     }

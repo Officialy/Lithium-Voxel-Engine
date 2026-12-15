@@ -3004,6 +3004,11 @@ enabled, and returns `Int64Required` otherwise. Encode packets with
 `WideRayQ12::from_exact` and call `trace` for a synchronous validation
 readback. V1 batches, surface, camera and material passes do not accept
 wide inputs. See [the V2 contract](../1cm-b01.md#native-wide-v2-query).
+For reusable wide output, sample `cm_camera::WidePerspectiveQ12`, record
+through `WideQ12Batch` and optionally `WideSurfacePass`, and use
+`WideSnapshotGpu::with_snapshot` for replacement uploads. The ordering
+and rebinding rules match the V1 types. See
+[wide rendering](../1cm-wide-render.md).
 
 For reusable GPU output, `cm_gpu::Q12Batch::new` binds an exact immutable
 `SnapshotGpu` upload and reserves two `48 * capacity` byte buffers. An

@@ -88,7 +88,7 @@ fn signed_displacement_ties_are_even_and_zero_collapse_is_an_error() {
         ([-1.5 / Q, -2.5 / Q, 3.5 / Q], [-2, -2, 4]),
         ([0.5 / Q, -0.5 / Q, -1.0 / Q], [0, 0, -1]),
     ] {
-        let (ticks, errors) = quantize_displacement(source).unwrap();
+        let (ticks, errors) = quantize_displacement(source, 1024).unwrap();
         assert_eq!(ticks, expected);
         assert!(errors.into_iter().all(|error| error.abs() <= 0.5 / Q));
     }
@@ -392,4 +392,99 @@ fn pixel_grid_obeys_component_error_bounds_and_exact_packet_round_trips() {
     }
     let sample = producer.sample(UVec2::ZERO, 1).unwrap();
     assert!(CmRay::from_exact(window, &sample.exact, 1).is_err());
+}
+
+#[test]
+fn wide_producer_matches_v1_inside_v1_limits() {
+    let mut camera = camera();
+    camera.yaw = 0.3;
+    camera.pitch = -0.4;
+    let window = window([-1; 3], [2; 3]);
+    let source = origin([-3, 7, 2], [0.5 / Q, 0.25, 4095.5 / Q]);
+    let size = UVec2::new(7, 5);
+    let v1 = PerspectiveQ12::new(window, source, camera, size, 300.0).unwrap();
+    let wide = WidePerspectiveQ12::new(window, source, camera, size, 300.0).unwrap();
+    for y in 0..size.y {
+        for x in 0..size.x {
+            let pixel = UVec2::new(x, y);
+            let (v1, wide) = (v1.sample(pixel, 9).unwrap(), wide.sample(pixel, 9).unwrap());
+            assert_eq!(wide.input.cell(), v1.input.cell);
+            assert_eq!(wide.input.fraction_q12(), v1.input.fraction_q12);
+            assert_eq!(wide.input.displacement_q12(), v1.input.displacement_q12);
+            assert_eq!(wide.input.work(), 9);
+            assert_eq!(wide.exact.origin(), v1.exact.origin());
+            assert_eq!(wide.exact.displacement_cm(), v1.exact.displacement_cm());
+            assert_eq!(wide.displacement_rounding_cm, v1.displacement_rounding_cm);
+            assert_eq!(wide.origin_rounding_cm, v1.origin_rounding_cm);
+        }
+    }
+}
+
+#[test]
+fn wide_producer_admits_only_its_own_limits() {
+    let source = origin([512; 3], [0.0; 3]);
+    let wide = window([0; 3], [24, 3, 24]);
+    // V1 still refuses a three-root axis and a range beyond 1,024 cm.
+    assert!(matches!(
+        PerspectiveQ12::new(wide, source, camera(), UVec2::ONE, 10.0),
+        Err(CameraRayError::Window)
+    ));
+    assert!(matches!(
+        PerspectiveQ12::new(window([0; 3], [2; 3]), source, camera(), UVec2::ONE, 1024.5),
+        Err(CameraRayError::Range)
+    ));
+    for regions in [[25, 1, 1], [1, 25, 1]] {
+        assert!(matches!(
+            WidePerspectiveQ12::new(window([0; 3], regions), source, camera(), UVec2::ONE, 10.0),
+            Err(CameraRayError::WideWindow)
+        ));
+    }
+    for range in [0.0, -1.0, 12288.5, f64::INFINITY, f64::NAN] {
+        assert!(matches!(
+            WidePerspectiveQ12::new(wide, source, camera(), UVec2::ONE, range),
+            Err(CameraRayError::WideRange)
+        ));
+    }
+    assert!(matches!(
+        WidePerspectiveQ12::new(wide, source, camera(), UVec2::ZERO, 10.0),
+        Err(CameraRayError::ImageSize)
+    ));
+    // A 6,250 cm segment along -Z stays inside; one beyond the window fails.
+    let start = origin([512, 512, 7000], [0.0; 3]);
+    let producer = WidePerspectiveQ12::new(wide, start, camera(), UVec2::ONE, 6250.0).unwrap();
+    let sample = producer.sample(UVec2::ZERO, 1).unwrap();
+    assert_eq!(sample.input.displacement_q12(), [0, 0, -6250 * 4096]);
+    let producer = WidePerspectiveQ12::new(wide, start, camera(), UVec2::ONE, 7000.5).unwrap();
+    assert!(matches!(
+        producer.sample(UVec2::ZERO, 1),
+        Err(CameraRayError::Endpoint { axis: 2 })
+    ));
+}
+
+#[test]
+fn wide_producer_keeps_negative_world_edge_origins_integral() {
+    let edge = lithium_core::cm_scale::WORLD_LIMIT_CM / 512;
+    let grid = window([edge - 24, -edge, -edge], [24; 3]);
+    let anchor = grid.anchor_cm();
+    let source = origin(
+        [anchor[0] + 12287, anchor[1], anchor[2] + 6000],
+        [4095.5 / Q, 0.0, 0.5],
+    );
+    let producer = WidePerspectiveQ12::new(grid, source, camera(), UVec2::ONE, 5000.0);
+    // Rounding 4095.5 ticks up to the next cell would leave the window.
+    assert!(matches!(
+        producer,
+        Err(CameraRayError::OriginCarry { axis: 0 })
+    ));
+    let source = origin(
+        [anchor[0] + 12287, anchor[1], anchor[2] + 6000],
+        [0.5, 0.0, 0.5],
+    );
+    let sample = WidePerspectiveQ12::new(grid, source, camera(), UVec2::ONE, 5000.0)
+        .unwrap()
+        .sample(UVec2::ZERO, 3)
+        .unwrap();
+    assert_eq!(sample.input.cell(), [12287, 0, 6000]);
+    assert_eq!(sample.input.fraction_q12(), [2048, 0, 2048]);
+    assert_eq!(sample.exact.origin(), source);
 }

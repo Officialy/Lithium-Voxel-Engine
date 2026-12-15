@@ -25,7 +25,7 @@ fn check_window(window: ExportWindow) -> Result<(), CmGpuError> {
 /// deliberately translates its ray by the difference in anchors.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
-pub struct WideRayQ12(pub(super) CmRayQ12);
+pub struct WideRayQ12(pub(crate) CmRayQ12);
 
 const _: () = assert!(size_of::<WideRayQ12>() == 48);
 
@@ -45,6 +45,27 @@ impl WideRayQ12 {
         self.0.decode(window).map_err(|_| CmGpuError::WideRay)
     }
 
+    /// Window-local start cell. Fields are read-only so a packet can only
+    /// be built through the checked encoder.
+    pub fn cell(&self) -> [i32; 3] {
+        self.0.cell
+    }
+
+    /// Start fractions in 1/4096 cm ticks.
+    pub fn fraction_q12(&self) -> [u32; 3] {
+        self.0.fraction_q12
+    }
+
+    /// Displacement in 1/4096 cm ticks.
+    pub fn displacement_q12(&self) -> [i32; 3] {
+        self.0.displacement_q12
+    }
+
+    /// Logical probe allowance.
+    pub fn work(&self) -> u32 {
+        self.0.work
+    }
+
     /// Change only the logical probe allowance for a budget replay.
     pub fn with_work(mut self, work: u32) -> Self {
         self.0.work = work;
@@ -59,12 +80,15 @@ pub(super) fn source() -> String {
     )
 }
 
-/// Immutable native-Int64 Q12 validation upload. Only the synchronous
-/// trace is supported. This type cannot bind to V1 batches or image passes.
+/// Immutable native-Int64 V2 upload with its compiled Q12 pipeline.
+/// [`Self::trace`] is a synchronous validation query;
+/// [`super::WideQ12Batch`] records reusable queries without readback.
+/// This type cannot bind to V1 batches or image passes.
+#[derive(Clone)]
 pub struct WideSnapshotGpu {
-    buffer: wgpu::Buffer,
-    layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::ComputePipeline,
+    pub(super) buffer: wgpu::Buffer,
+    pub(super) layout: wgpu::BindGroupLayout,
+    pub(super) pipeline: wgpu::ComputePipeline,
     window: ExportWindow,
     registry: RegistryKey,
     revision: u64,
@@ -107,6 +131,26 @@ impl WideSnapshotGpu {
             window: export.window(),
             registry: export.registry(),
             revision: export.revision(),
+        })
+    }
+
+    /// Upload another export on the same device, sharing this upload's
+    /// layout and compiled pipeline. Even identical contents get a distinct
+    /// buffer. Rebind batches explicitly to use it.
+    pub fn with_snapshot(
+        &self,
+        device: &wgpu::Device,
+        export: &SnapshotExport,
+        max_words: usize,
+    ) -> Result<Self, CmGpuError> {
+        check_window(export.window())?;
+        let words = snapshot::pack_words(export, max_words, WIDE_VERSION)?;
+        Ok(Self {
+            buffer: dispatch::snapshot_buffer(device, &words)?,
+            window: export.window(),
+            registry: export.registry(),
+            revision: export.revision(),
+            ..self.clone()
         })
     }
 

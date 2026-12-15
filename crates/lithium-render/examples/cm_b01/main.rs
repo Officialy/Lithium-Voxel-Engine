@@ -4,12 +4,14 @@
 mod cm_software;
 mod fixture;
 mod gpu;
+mod preview;
 mod rays;
 
 use cm_software::Result;
+use glam::UVec2;
 use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
-use lithium_core::cm_tree::{ExportWindow, Query, TreeSnapshot};
-use lithium_render::cm_gpu::{CmGpuError, CmRayQ12, HEADER_WORDS, PackedSnapshot};
+use lithium_core::cm_tree::{ExportWindow, Query, SnapshotExport, TreeSnapshot};
+use lithium_render::cm_gpu::{CmGpuError, CmRayQ12, HEADER_WORDS, PackedSnapshot, WideRayQ12};
 use rays::Segment;
 
 const REGIONS: [u32; 3] = [24, 11, 24];
@@ -96,7 +98,41 @@ fn check(near: &Scene, far: &Scene, segments: &[Segment]) -> Result<()> {
     Ok(())
 }
 
-fn run(software: bool) -> Result<()> {
+// The wide camera must reproduce every oracle-checked orbit packet at
+// both anchors, so preview images use exactly the verified segments.
+fn check_camera(scenes: [&Scene; 2], radius: i64, segments: &[Segment]) -> Result<()> {
+    let mut segments = segments.iter();
+    for azimuth in rays::AZIMUTHS {
+        let cameras = scenes.map(|s| rays::perspective(s.window, radius, azimuth, rays::SIZE));
+        let [near, far] = cameras;
+        let (near, far) = (near?, far?);
+        for y in 0..rays::SIZE.y {
+            for x in 0..rays::SIZE.x {
+                let segment = segments.next().ok_or("missing orbit segment")?;
+                let pixel = UVec2::new(x, y);
+                let window = scenes[0].window;
+                let expected = WideRayQ12::from_exact(window, &segment.exact(window)?, WORK)?;
+                if near.sample(pixel, WORK)?.input != expected
+                    || far.sample(pixel, WORK)?.input != expected
+                {
+                    return Err(format!("wide camera differs at {pixel} for r={radius}").into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Both complete scenes, their identical exports and the packed word count.
+struct Prepared {
+    near: Scene,
+    far: Scene,
+    a: SnapshotExport,
+    b: SnapshotExport,
+    words: usize,
+}
+
+fn prepare() -> Result<Prepared> {
     let [near, far] = windows()?;
     let near = Scene::build(near)?;
     let far = Scene::build(far)?;
@@ -125,6 +161,23 @@ fn run(software: bool) -> Result<()> {
         near.window.anchor_cm(),
         far.window.anchor_cm()
     );
+    Ok(Prepared {
+        near,
+        far,
+        a,
+        b,
+        words,
+    })
+}
+
+fn run(software: bool) -> Result<()> {
+    let Prepared {
+        near,
+        far,
+        a,
+        b,
+        words,
+    } = prepare()?;
     let pair = software
         .then(|| gpu::Pair::new(&a, &b, words))
         .transpose()?;
@@ -152,6 +205,7 @@ fn run(software: bool) -> Result<()> {
             return Err("incomplete B01 orbit".into());
         }
         verify(&segments)?;
+        check_camera([&near, &far], radius, &segments)?;
     }
     eprint!("seams ");
     verify(&rays::seams())?;
@@ -166,7 +220,18 @@ fn main() -> Result<()> {
     match (args.next(), args.next()) {
         (None, None) => run(false),
         (Some(flag), None) if flag == "--software" => run(true),
-        _ => Err("usage: cm_b01 [--software]".into()),
+        (Some(flag), Some(out)) if flag == "--preview" => {
+            let prepared = prepare()?;
+            preview::run(
+                &prepared.near,
+                &prepared.far,
+                &prepared.a,
+                &prepared.b,
+                prepared.words,
+                std::path::Path::new(&out),
+            )
+        }
+        _ => Err("usage: cm_b01 [--software | --preview OUTPUT_DIR]".into()),
     }
 }
 

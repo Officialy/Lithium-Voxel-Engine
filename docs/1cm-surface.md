@@ -153,6 +153,9 @@ and fails device creation on unsupported adapters. The frame preview
 selects automatically and prints the enabled feature. Hosted CI requires
 both parity runs and a native frame capture.
 
+`WideSurfacePass` applies this contract to native wide traces of up to
+12,288 cm per axis. See [reusable wide rendering](1cm-wide-render.md).
+
 The GPU tests compare the same rays to the CPU tree query, verify every
 output word against the host reference, then check the signed rational
 residual and exact face planes independently. See the [session handoff](1cm-next-steps.md)

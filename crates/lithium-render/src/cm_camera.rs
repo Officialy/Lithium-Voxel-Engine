@@ -16,7 +16,7 @@
 //! is not a promise of identical ticks.
 
 use crate::camera::Camera;
-use crate::cm_gpu::{CmGpuError, CmRayQ12, Q12_TICKS_PER_CM};
+use crate::cm_gpu::{CmGpuError, CmRayQ12, Q12_TICKS_PER_CM, WideRayQ12};
 use glam::{UVec2, Vec3};
 use lithium_core::cm_ray::{ExactRay, RayOrigin};
 use lithium_core::cm_tree::ExportWindow;
@@ -43,6 +43,12 @@ pub enum CameraRayError {
     /// Nominal range must be finite, positive and at most 1024 centimetres.
     #[error("perspective range must be finite and in (0, 1024] centimetres")]
     Range,
+    /// Each wide window axis must contain one through 24 complete roots.
+    #[error("wide perspective windows require one through 24 roots per axis")]
+    WideWindow,
+    /// Wide nominal range must be finite, positive and at most 12,288 cm.
+    #[error("wide perspective range must be finite and in (0, 12288] centimetres")]
+    WideRange,
     /// The original split origin lies outside the window on this axis.
     #[error("perspective source origin is outside the window on axis {axis}")]
     OriginOutside {
@@ -133,6 +139,20 @@ impl PerspectiveQ12 {
         if window.regions().into_iter().any(|n| !(1..=2).contains(&n)) {
             return Err(CameraRayError::Window);
         }
+        let range = (1024.0, CameraRayError::Range);
+        Self::checked(window, origin, camera, size, range_cm, range)
+    }
+
+    // The caller has checked its format's window limit. `range` holds the
+    // format's maximum nominal range and the error for exceeding it.
+    fn checked(
+        window: ExportWindow,
+        origin: RayOrigin,
+        camera: Camera,
+        size: UVec2,
+        range_cm: f64,
+        (max_range_cm, range_error): (f64, CameraRayError),
+    ) -> Result<Self, CameraRayError> {
         if size.x == 0 || size.y == 0 {
             return Err(CameraRayError::ImageSize);
         }
@@ -150,8 +170,8 @@ impl PerspectiveQ12 {
         {
             return Err(CameraRayError::FieldOfView);
         }
-        if !range_cm.is_finite() || !(0.0..=1024.0).contains(&range_cm) || range_cm == 0.0 {
-            return Err(CameraRayError::Range);
+        if !range_cm.is_finite() || !(0.0..=max_range_cm).contains(&range_cm) || range_cm == 0.0 {
+            return Err(range_error);
         }
         let anchor = window.anchor_cm();
         let extent = window.extent_cm();
@@ -195,6 +215,27 @@ impl PerspectiveQ12 {
     /// endpoint can differ by up to one tick per axis and be outside it.
     /// A zero probe allowance is retained for an explicit budget result.
     pub fn sample(&self, pixel: UVec2, work: u32) -> Result<PerspectiveSample, CameraRayError> {
+        let (input, source_direction, displacement_rounding_cm) = self.packet(pixel, work, 1024)?;
+        let exact = input
+            .to_exact(self.window)
+            .map_err(CameraRayError::Packet)?;
+        Ok(PerspectiveSample {
+            input,
+            exact,
+            source_direction,
+            origin_rounding_cm: self.origin_rounding_cm,
+            displacement_rounding_cm,
+        })
+    }
+
+    // Quantize one pixel's segment. `extent_cm` bounds each displacement
+    // component; the endpoint must also lie inside this window.
+    fn packet(
+        &self,
+        pixel: UVec2,
+        work: u32,
+        extent_cm: u32,
+    ) -> Result<(CmRayQ12, Vec3, [f64; 3]), CameraRayError> {
         if pixel.x >= self.size.x || pixel.y >= self.size.y {
             return Err(CameraRayError::Pixel);
         }
@@ -205,7 +246,8 @@ impl PerspectiveQ12 {
         let source = source_direction
             .to_array()
             .map(|component| f64::from(component) * self.range_cm);
-        let (displacement_q12, displacement_rounding_cm) = quantize_displacement(source)?;
+        let (displacement_q12, displacement_rounding_cm) =
+            quantize_displacement(source, extent_cm)?;
         let extent = self.window.extent_cm();
         let scale = i64::from(Q12_TICKS_PER_CM);
         for axis in 0..3 {
@@ -224,22 +266,79 @@ impl PerspectiveQ12 {
             displacement_q12,
             pad1: 0,
         };
+        Ok((input, source_direction, displacement_rounding_cm))
+    }
+}
+
+/// One unjittered wide pixel sample and its quantization diagnostics.
+#[derive(Clone, Debug)]
+pub struct WidePerspectiveSample {
+    /// Authoritative V2 packet, ready for a wide batch or query.
+    pub input: WideRayQ12,
+    /// The identical segment reconstructed from `input`, for CPU traversal.
+    pub exact: ExactRay,
+    /// The single `Camera::pixel_dir` result, before widening or rounding.
+    pub source_direction: Vec3,
+    /// Rounded minus source origin, per axis in centimetres.
+    pub origin_rounding_cm: [f64; 3],
+    /// Rounded minus represented `f64(direction) * range_cm`, per axis in
+    /// centimetres. Each magnitude is at most half a Q12 tick.
+    pub displacement_rounding_cm: [f64; 3],
+}
+
+/// [`PerspectiveQ12`] for native-Int64 V2 windows of up to 24 roots per
+/// axis and a nominal range of up to 12,288 cm.
+///
+/// Quantization, origin carry, containment and error semantics match the
+/// V1 producer. Only the window, range and displacement limits differ,
+/// and samples are separately typed [`WideRayQ12`] packets. The supplied
+/// integer origin is authoritative; a floating world position is never
+/// accumulated or used.
+#[derive(Clone, Copy, Debug)]
+pub struct WidePerspectiveQ12(PerspectiveQ12);
+
+impl WidePerspectiveQ12 {
+    /// Validate the camera and quantize its split origin with ties to even.
+    pub fn new(
+        window: ExportWindow,
+        origin: RayOrigin,
+        camera: Camera,
+        size: UVec2,
+        range_cm: f64,
+    ) -> Result<Self, CameraRayError> {
+        if window.regions().into_iter().any(|n| !(1..=24).contains(&n)) {
+            return Err(CameraRayError::WideWindow);
+        }
+        let range = (12288.0, CameraRayError::WideRange);
+        PerspectiveQ12::checked(window, origin, camera, size, range_cm, range).map(Self)
+    }
+
+    /// Sample one pixel centre and round its finite displacement once.
+    /// Pixels whose rounded endpoint leaves the window are rejected, not
+    /// clipped. A zero probe allowance is retained for an explicit budget.
+    pub fn sample(&self, pixel: UVec2, work: u32) -> Result<WidePerspectiveSample, CameraRayError> {
+        let (input, source_direction, displacement_rounding_cm) =
+            self.0.packet(pixel, work, 12288)?;
+        let input = WideRayQ12(input);
         let exact = input
-            .to_exact(self.window)
+            .to_exact(self.0.window)
             .map_err(CameraRayError::Packet)?;
-        Ok(PerspectiveSample {
+        Ok(WidePerspectiveSample {
             input,
             exact,
             source_direction,
-            origin_rounding_cm: self.origin_rounding_cm,
+            origin_rounding_cm: self.0.origin_rounding_cm,
             displacement_rounding_cm,
         })
     }
 }
 
-fn quantize_displacement(source: [f64; 3]) -> Result<([i32; 3], [f64; 3]), CameraRayError> {
+fn quantize_displacement(
+    source: [f64; 3],
+    extent_cm: u32,
+) -> Result<([i32; 3], [f64; 3]), CameraRayError> {
     let scale = f64::from(Q12_TICKS_PER_CM);
-    let limit = 1024.0 * scale;
+    let limit = f64::from(extent_cm) * scale;
     let mut ticks = [0; 3];
     let mut error = [0.0; 3];
     for axis in 0..3 {

@@ -1,7 +1,10 @@
 // Window-local point reconstruction from a matched Q12 trace.
 // Rust twins in cm_gpu. Compose with one cm_surface_travel implementation.
 const CM_SURFACE_TICKS: u32 = 4096u; // Q12_TICKS_PER_CM
-const CM_SURFACE_MAX: u32 = 1024u * CM_SURFACE_TICKS;
+// Window extent per axis in centimetres. V1 keeps 1,024. Only
+// cm_gpu::WideSurfacePass overrides 12,288, with native Int64 travel.
+override CM_SURFACE_EXTENT: u32 = 1024u;
+override CM_SURFACE_MAX: u32 = CM_SURFACE_EXTENT * CM_SURFACE_TICKS;
 const CM_SURFACE_HIT: u32 = 1u; // CmStatus::Hit
 
 // Rust storage twin: cm_gpu::CmRayQ12 (48 bytes).
@@ -53,7 +56,7 @@ fn cm_surface_point(ray: CmRayQ12, hit: CmHit) -> CmSurfacePoint {
        any(hit.normal < vec3<i32>(-1)) || any(hit.normal > vec3<i32>(1)) ||
        (all(hit.normal == zero) != (hit.t_num == 0u)) ||
        ray.pad0 != 0u || ray.pad1 != 0u || all(d == zero) ||
-       any(ray.cell < zero) || any(ray.cell >= vec3<i32>(1024)) ||
+       any(ray.cell < zero) || any(ray.cell >= vec3<i32>(i32(CM_SURFACE_EXTENT))) ||
        any(ray.fraction_q12 >= vec3<u32>(CM_SURFACE_TICKS)) ||
        any(d < -limit) || any(d > limit) {
         return malformed;

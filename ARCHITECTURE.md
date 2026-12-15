@@ -181,6 +181,9 @@ crossing products require native `SHADER_INT64`, with no fallback.
 V1 types and passes keep the two-root limit. The full
 [B01/B09 layered plane](docs/1cm-b01.md) checks this wide query at
 both ends of the world against an independent plane oracle.
+`WideQ12Batch`, `WideSurfacePass` and `cm_camera::WidePerspectiveQ12`
+wrap the V1 batch, surface and camera machinery in separate types, so
+V1 APIs admit no wider input. See [wide rendering](docs/1cm-wide-render.md).
 By default each lookup begins at the root. An opt-in Q12 pipeline
 can reuse the previous mixed leaf of the same ray while still charging
 all logical probes and validating each addressed cell. The reference

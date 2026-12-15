@@ -54,7 +54,17 @@ pub struct CmSurfacePass {
 impl CmSurfacePass {
     /// Allocate output and bind exactly the batch's current active prefix.
     pub fn new(device: &wgpu::Device, batch: &Q12Batch) -> Result<Self, CmGpuError> {
+        Self::with_extent(device, batch, None)
+    }
+
+    // `extent` overrides CM_SURFACE_EXTENT for the native wide pass only.
+    pub(super) fn with_extent(
+        device: &wgpu::Device,
+        batch: &Q12Batch,
+        extent: Option<u32>,
+    ) -> Result<Self, CmGpuError> {
         let bytes = output_bytes(&device.limits(), batch.capacity(), batch.active_count())?;
+        let constants = extent.map(|cm| [("CM_SURFACE_EXTENT", f64::from(cm))]);
         Ok(validated(device, "cm surface", || {
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("cm surface"),
@@ -78,7 +88,10 @@ impl CmSurfacePass {
                 layout: Some(&pipeline_layout),
                 module: &module,
                 entry_point: Some("cm_surface_main"),
-                compilation_options: Default::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: constants.as_ref().map_or(&[], |c| c.as_slice()),
+                    ..Default::default()
+                },
                 cache: None,
             });
             let points = point_buffer(device, bytes);
@@ -173,7 +186,7 @@ impl CmSurfacePass {
             && self.hits == *batch.hits_buffer()
     }
 
-    fn check_binding(&self, batch: &Q12Batch) -> Result<(), CmGpuError> {
+    pub(super) fn check_binding(&self, batch: &Q12Batch) -> Result<(), CmGpuError> {
         if self.matches(batch) {
             Ok(())
         } else {

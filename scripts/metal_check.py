@@ -128,10 +128,11 @@ def main():
         ]
         cm_sources = {}
         # Match cm_gpu::surface's compile-time concatenation. Both helpers
-        # share the same bindings, validation and compute entry point.
+        # share the same bindings, validation and compute entry point. The
+        # wide variant is the native helper with WideSurfacePass's override.
         if ("cm_surface.wgsl", None) in jobs:
             jobs.remove(("cm_surface.wgsl", None))
-            jobs.extend(("cm_surface.wgsl", variant) for variant in ("int64", "fallback"))
+            jobs.extend(("cm_surface.wgsl", variant) for variant in ("int64", "fallback", "int64_wide"))
         if any(os.path.exists(os.path.join(shaders, name)) for name in CM_PARTS):
             try:
                 cm_sources = centimetre_sources(shaders, tmp)
@@ -148,7 +149,8 @@ def main():
                 src = RQ_PRELUDE + compose(shaders, name, RQ_ALIASES)
                 label = f"{name} (rq)"
             elif name == "cm_surface.wgsl":
-                src = compose(shaders, f"cm_surface_{variant}.wgsl") + compose(shaders, name)
+                helper = variant.removesuffix("_wide")
+                src = compose(shaders, f"cm_surface_{helper}.wgsl") + compose(shaders, name)
                 label = f"{name} ({variant})"
             elif variant in cm_sources:
                 src = cm_sources[variant]
@@ -165,10 +167,12 @@ def main():
             # Ray queries require MSL 2.4 and native 64-bit integers require
             # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
             base_variant = (variant or "").removesuffix("_leaf")
-            version = {"rq": "2.4", "int64": "2.3", "cm_q12_int64": "2.3", "cm_wide_int64": "2.3"}.get(base_variant, "2.0")
+            version = {"rq": "2.4", "int64": "2.3", "int64_wide": "2.3", "cm_q12_int64": "2.3", "cm_wide_int64": "2.3"}.get(base_variant, "2.0")
             extra = ["--metal-version", version]
             if variant and variant.endswith("_leaf"):
                 extra.extend(["--override", "CM_REUSE_LAST_LEAF=1"])
+            if variant == "int64_wide":
+                extra.extend(["--override", "CM_SURFACE_EXTENT=12288"])
             r = subprocess.run([NAGA, *extra, wgsl, msl], capture_output=True, text=True)
             if r.returncode != 0:
                 print(f"{label}: naga failed\n{r.stderr[-800:]}")

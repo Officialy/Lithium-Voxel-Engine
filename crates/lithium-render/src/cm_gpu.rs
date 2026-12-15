@@ -18,6 +18,8 @@ mod snapshot;
 mod surface;
 mod surface_point;
 mod wide;
+mod wide_batch;
+mod wide_surface;
 
 #[cfg(test)]
 mod batch_tests;
@@ -48,6 +50,8 @@ pub use snapshot::PackedSnapshot;
 pub use surface::{CmSurfacePass, surface_shader_source};
 pub use surface_point::{CmSurfaceKind, CmSurfacePoint, surface_point};
 pub use wide::{WideRayQ12, WideSnapshotGpu};
+pub use wide_batch::{WideQ12Batch, WideTraceReceipt};
+pub use wide_surface::{WideSurfacePass, wide_surface_point};
 
 /// Snapshot buffer marker shared by V1 and V2; twin of `CM_GPU_MAGIC`
 /// in `cm_snapshot.wgsl`.

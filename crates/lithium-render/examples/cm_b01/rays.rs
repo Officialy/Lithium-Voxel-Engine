@@ -6,12 +6,13 @@ use lithium_core::centimetres::WorldVoxel;
 use lithium_core::cm_ray::{ExactRay, RayOrigin};
 use lithium_core::cm_tree::ExportWindow;
 use lithium_render::Camera;
+use lithium_render::cm_camera::WidePerspectiveQ12;
 use lithium_render::cm_gpu::Q12_TICKS_PER_CM;
 
 const Q: i64 = Q12_TICKS_PER_CM as i64;
-const SIZE: UVec2 = UVec2::new(33, 19);
+pub(super) const SIZE: UVec2 = UVec2::new(33, 19);
 // Sine and cosine in fifths keep every orbit origin integral in cm.
-const AZIMUTHS: [[i64; 2]; 8] = [
+pub(super) const AZIMUTHS: [[i64; 2]; 8] = [
     [0, 5],
     [3, 4],
     [5, 0],
@@ -109,18 +110,47 @@ impl Segment {
     }
 }
 
+/// One prescribed orbit view: its camera and local start in whole cm.
+pub(super) fn view(radius: i64, [sin, cos]: [i64; 2]) -> Result<(Camera, [i64; 3])> {
+    let offset = [radius * 4 * sin / 25, radius * 3 / 5, radius * 4 * cos / 25];
+    if offset.iter().map(|v| v * v).sum::<i64>() != radius * radius {
+        return Err("orbit position changed the requested radius".into());
+    }
+    let yaw = (sin as f32).atan2(cos as f32);
+    let mut camera = Camera::new(DVec3::ZERO, yaw, -3.0f32.atan2(4.0));
+    camera.fov_x = 75.0f32.to_radians();
+    Ok((
+        camera,
+        std::array::from_fn(|axis| CENTER[axis] + offset[axis]),
+    ))
+}
+
+/// The same view as a wide perspective producer at an integer anchor.
+/// Its nominal range is `5r/4`, as for the verification orbit.
+pub(super) fn perspective(
+    window: ExportWindow,
+    radius: i64,
+    azimuth: [i64; 2],
+    size: UVec2,
+) -> Result<WidePerspectiveQ12> {
+    let (camera, start) = view(radius, azimuth)?;
+    let cell = WorldVoxel::new(std::array::from_fn(|i| window.anchor_cm()[i] + start[i]))?;
+    let origin = RayOrigin::new(cell, [0.0; 3])?;
+    Ok(WidePerspectiveQ12::new(
+        window,
+        origin,
+        camera,
+        size,
+        (radius * 5 / 4) as f64,
+    )?)
+}
+
 pub(super) fn orbit(radius: i64) -> Result<Vec<Segment>> {
     let mut rays = Vec::with_capacity(COUNT);
     let range = radius * 5 / 4;
-    for [sin, cos] in AZIMUTHS {
-        let offset = [radius * 4 * sin / 25, radius * 3 / 5, radius * 4 * cos / 25];
-        if offset.iter().map(|v| v * v).sum::<i64>() != radius * radius {
-            return Err("orbit position changed the requested radius".into());
-        }
-        let start = std::array::from_fn(|axis| (CENTER[axis] + offset[axis]) * Q);
-        let yaw = (sin as f32).atan2(cos as f32);
-        let mut camera = Camera::new(DVec3::ZERO, yaw, -3.0f32.atan2(4.0));
-        camera.fov_x = 75.0f32.to_radians();
+    for azimuth in AZIMUTHS {
+        let (camera, start) = view(radius, azimuth)?;
+        let start = start.map(|cm| cm * Q);
         for y in 0..SIZE.y {
             for x in 0..SIZE.x {
                 let dir = camera.pixel_dir(UVec2::new(x, y), SIZE);

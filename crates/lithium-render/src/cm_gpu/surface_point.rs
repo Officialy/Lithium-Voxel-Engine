@@ -3,8 +3,6 @@
 use super::{CmHit, CmRayQ12, CmStatus, Q12_TICKS_PER_CM};
 use bytemuck::{Pod, Zeroable};
 
-const MAX_TICKS: u32 = 1024 * Q12_TICKS_PER_CM;
-
 /// Storage ABI twin of `CmSurfacePoint` in `cm_surface.wgsl` and `cm_material.wgsl` (32 bytes).
 /// Interpret the local coordinates and material using the window and registry
 /// of the matching trace. Keep the original [`CmHit`] for exact cell ownership.
@@ -95,12 +93,19 @@ impl CmSurfacePoint {
 /// numeric bounds for the maximum two-root window. Only the tracer knows
 /// the actual extent, resident geometry and provenance of the hit.
 pub fn surface_point(ray: CmRayQ12, hit: CmHit) -> CmSurfacePoint {
+    point_within(ray, hit, 1024)
+}
+
+// `extent_cm` is the format's maximum window extent per axis: 1,024 for V1
+// or 12,288 for the native wide pass. Both bound every product below 2^52.
+pub(super) fn point_within(ray: CmRayQ12, hit: CmHit, extent_cm: u32) -> CmSurfacePoint {
+    let max_ticks = extent_cm * Q12_TICKS_PER_CM;
     if hit.kind() != Some(CmStatus::Hit) {
         return CmSurfacePoint::unresolved(hit.status);
     }
     let malformed = CmSurfacePoint::unresolved(u32::MAX);
     if hit.t_den == 0
-        || hit.t_den > MAX_TICKS
+        || hit.t_den > max_ticks
         || hit.t_num >= hit.t_den
         || !(1..=u32::from(u8::MAX)).contains(&hit.material)
         || hit.normal.iter().any(|n| !(-1..=1).contains(n))
@@ -119,17 +124,17 @@ pub fn surface_point(ray: CmRayQ12, hit: CmHit) -> CmSurfacePoint {
         let cell = ray.cell[axis];
         let fraction = ray.fraction_q12[axis];
         let delta = ray.displacement_q12[axis];
-        if !(0..1024).contains(&cell)
+        if !(0..extent_cm as i32).contains(&cell)
             || fraction >= Q12_TICKS_PER_CM
-            || delta.unsigned_abs() > MAX_TICKS
+            || delta.unsigned_abs() > max_ticks
         {
             return malformed;
         }
         let start = cell * Q12_TICKS_PER_CM as i32 + fraction as i32;
-        if !(0..=MAX_TICKS as i32).contains(&(start + delta)) {
+        if !(0..=max_ticks as i32).contains(&(start + delta)) {
             return malformed;
         }
-        // Magnitude below 2^44. Signed division truncates toward zero.
+        // Magnitude below 2^52. Signed division truncates toward zero.
         let product = i64::from(delta) * i64::from(hit.t_num);
         let offset = (product + product.signum() * (den / 2)) / den;
         *coordinate = start + offset as i32;
@@ -145,6 +150,8 @@ pub fn surface_point(ray: CmRayQ12, hit: CmHit) -> CmSurfacePoint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MAX_TICKS: u32 = 1024 * Q12_TICKS_PER_CM;
 
     // One tick before the region seam on X. The other two axes reach
     // half-tick offsets in opposite directions at the crossing.

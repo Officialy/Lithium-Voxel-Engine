@@ -195,5 +195,8 @@ not automatically a unit shading normal. Infinite rays, jitter, metre
 camera positions, wider export windows and world streaming need separately
 defined adapters. Target Windows/RTX execution and Apple runtime checks
 remain distinct from software Vulkan and Naga's Metal translation.
+`WidePerspectiveQ12` applies the same quantization to native wide
+windows of up to 24 roots and ranges of up to 12,288 cm. See
+[reusable wide rendering](1cm-wide-render.md).
 The [next frame source audit](1cm-frame-next-slice.md) identifies concrete
 recording, texture and queue-ordering seams for that work.
