@@ -184,6 +184,24 @@ fn prepare() -> Result<Prepared> {
     })
 }
 
+/// Check the exact same ordered camera segments before parity or timing.
+fn checked_orbits() -> Result<Vec<(i64, Vec<Segment>)>> {
+    let mut orbits = Vec::new();
+    for radius in [200, 1000, 5000] {
+        let segments = rays::orbit(radius)?;
+        if segments.len() != rays::COUNT {
+            return Err("incomplete B01 orbit".into());
+        }
+        orbits.push((radius, segments));
+    }
+    let digest = rays::digest(orbits.iter().flat_map(|(_, segments)| segments));
+    if digest != rays::ORBIT_DIGEST {
+        return Err(format!("B01 camera packets changed: {digest:#018x}").into());
+    }
+    eprintln!("B01 camera packets: 24 views, FNV-1a {digest:#018x}");
+    Ok(orbits)
+}
+
 fn run(target: Option<gpu::Target>) -> Result<()> {
     let Prepared {
         near,
@@ -208,26 +226,15 @@ fn run(target: Option<gpu::Target>) -> Result<()> {
         }
         check(&near, &far, segments)?;
         if let Some(gpu) = &pair {
-            native += gpu.check(&near, segments)?;
+            native += gpu.check(&near, segments)?.hits.len();
         }
         Ok(())
     };
-    let mut orbits = Vec::with_capacity(3 * rays::COUNT);
-    for radius in [200, 1000, 5000] {
+    for (radius, segments) in checked_orbits()? {
         eprint!("radius_cm={radius} ");
-        let segments = rays::orbit(radius)?;
-        if segments.len() != rays::COUNT {
-            return Err("incomplete B01 orbit".into());
-        }
         verify(&segments)?;
         check_camera([&near, &far], radius, &segments)?;
-        orbits.extend(segments);
     }
-    let digest = rays::digest(&orbits);
-    if digest != rays::ORBIT_DIGEST {
-        return Err(format!("B01 camera packets changed: {digest:#018x}").into());
-    }
-    eprintln!("B01 camera packets: 24 views, FNV-1a {digest:#018x}");
     eprint!("seams ");
     verify(&rays::seams())?;
     if pair.is_some() {

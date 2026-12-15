@@ -22,16 +22,17 @@ fallible; individual immutable leaf clones retain the standard allocator's
 out-of-memory behavior. These limits describe logical records and bytes,
 not total process RSS.
 
-The neutral core records are not the GPU ABI. Roots use x-fast order;
-branches and leaves use deterministic depth-first order. A parent's whole
-child-reference span is reserved before recursion. `export` copies
+The neutral core records are independent of the GPU ABI. Roots use
+x-fast order. Both `export` and `export_shared` reserve a parent's whole
+child-reference span before recursion. `export` copies
 shared occurrences independently. `export_shared` gives identical
 canonical leaves one index, assigned in depth-first first-occurrence
 order, and its leaf limits count distinct leaves only. Branches are still
 copied per occurrence. `export_compact` also gives identical branch
 subtrees one index. It interns children first, so branch indices follow
-post-order of first occurrence and a parent's index exceeds its
-children's. Its limits count distinct branches, their child spans and
+post-order of first occurrence and a parent branch's index exceeds
+its child branch indices. Leaf indices have a separate namespace.
+Its limits count distinct branches, their child spans and
 distinct leaves, each admitted as it is interned; leaf bytes are cloned
 only after the whole window is admitted. The packers and the traversal
 follow indices and bound depth by `CM_REGION_DEPTH`, assuming no order,

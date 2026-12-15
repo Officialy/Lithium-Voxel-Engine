@@ -352,21 +352,34 @@ mod tests {
 
     #[test]
     fn block_classes_agree_with_every_cell() {
-        let b = building();
+        let scene = one();
+        let b = scene.buildings[0];
         let [lo, hi] = b.bounds();
-        for z in (lo[2] - 8..hi[2] + 8).step_by(8) {
-            for y in (lo[1] - 8..hi[1] + 8).step_by(16) {
+        let mut sampled = [false; 3];
+        let mut ground = false;
+        for z in (lo[2] - LEAF..hi[2] + LEAF).step_by(LEAF as usize) {
+            for y in (lo[1] - LEAF..hi[1] + LEAF).step_by(LEAF as usize) {
                 for x in [lo[0] - 8, lo[0], lo[0] + 8, lo[0] + 296, hi[0] - 8, hi[0]] {
                     let min = [x, y, z];
-                    let cells = leaf_cells(min, |p| b.material(p));
-                    match b.block(min) {
+                    let cells = scene.leaf(min);
+                    assert_eq!(cells, leaf_cells(min, |p| scene.material(p)), "{min:?}");
+                    if y == scene.ground_y - GROUND_DEPTH {
+                        ground = true;
+                        assert_eq!(cells, [GROUND; LEAF_CELL_COUNT], "{min:?}");
+                        continue;
+                    }
+                    let class = b.block(min);
+                    sampled[class as usize] = true;
+                    match class {
                         Block::Air => assert_eq!(cells, [0; LEAF_CELL_COUNT], "{min:?}"),
                         Block::Floor => assert_eq!(cells, [FLOOR; LEAF_CELL_COUNT], "{min:?}"),
-                        Block::Wall => assert!(cells.iter().any(|&m| m != FLOOR), "{min:?}"),
+                        Block::Wall => assert!(!cells.contains(&FLOOR), "{min:?}"),
                     }
                 }
             }
         }
+        assert!(ground);
+        assert_eq!(sampled, [true; 3], "sample air, floor and wall blocks");
     }
 
     #[test]

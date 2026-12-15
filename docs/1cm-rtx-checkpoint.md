@@ -1,6 +1,6 @@
 # First physical RTX 3070 Ti runs · 15 December 2026
 
-All runs used revision
+The initial physical checks used revision
 [86494ac](https://github.com/Officialy/Lithium-Voxel-Engine/commit/86494ac1bfe4b79d0732ba814ab58a6578fcc234)
 on `hard-fork/1cm-foundation` with a clean working tree, from a fresh
 PowerShell with both Vulkan driver variables removed and
@@ -165,6 +165,12 @@ Nsight Graphics, which is not installed here.
 
 ## B03 tree and forest
 
+The B03 and B04 runs below checked CPU results at full budget and
+exhaustion at one probe below the GPU count. Those two checks alone
+could miss an undercount. The [current check](1cm-b03.md#native-parity)
+also requires the CPU to resolve at the reported count. The timing
+tables retain their original [upper medians](1cm-b01.md#device-timing).
+
 `cm_b03 --hardware "NVIDIA GeForce RTX 3070 Ti"` and its `--forest`
 form reproduced the lavapipe records, probe totals and one-probe-short
 budgets exactly: 60,198 records across eight uploads for the tree, and
@@ -181,7 +187,7 @@ two forest forms timed within 0.8% of each other in the same rounds.
 ## B04 and B01 timing
 
 `cm_b04 --hardware` and `--city --hardware` gave identical records
-across every export form at both anchors, with minimal probes and
+across every export form at both anchors, with matching probe counts and
 one-probe-short budgets: 56,436 records and 1,142,087 probes for the
 test building, 45,150 and 1,631,511 for the city. All rays of the city
 took a 0.28 ms device median on either the 18.9 MB shared or the
@@ -228,4 +234,6 @@ lines. This was not observed through desktop control.
 
 ## Not run
 
-- No clock locking, power limit or repeated hardware suite was used.
+- Clocks and power limits were left at their existing settings.
+- The B05 repeat suites are recorded above. B01 and B04 each have
+  one timing run per scene.

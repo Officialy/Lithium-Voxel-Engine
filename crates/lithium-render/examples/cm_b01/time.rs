@@ -6,11 +6,10 @@
 //! records must equal the verified records.
 
 use super::cm_timing::{self, Batch, SAMPLES, WARMUP};
-use super::gpu::{Pair, Target};
-use super::{Prepared, Result, rays};
-use lithium_render::cm_gpu::{CmHit, WideRayQ12};
+use super::gpu::{Pair, Target, Verified};
+use super::{Prepared, Result, checked_orbits, rays};
+use lithium_render::cm_gpu::CmHit;
 
-const RADII: [i64; 3] = [200, 1000, 5000];
 /// Lanes per group in the divergence proxy, as on 32-wide subgroups.
 const LANES: usize = 32;
 
@@ -27,35 +26,30 @@ fn lane_utilization(hits: &[CmHit]) -> f64 {
 
 pub(super) fn run(target: &Target, prepared: &Prepared) -> Result<()> {
     let pair = Pair::new(target, &prepared.a, &prepared.b, prepared.words)?;
-    let mut sets: Vec<(String, Vec<WideRayQ12>, Vec<CmHit>)> = Vec::new();
-    for radius in RADII {
-        let segments = rays::orbit(radius)?;
-        if segments.len() != rays::COUNT {
-            return Err("incomplete B01 orbit".into());
-        }
-        pair.check(&prepared.near, &segments)?;
-        let packets = pair.packets(&segments)?;
-        let hits = pair.trace(&packets)?;
-        sets.push((format!("r{radius}"), packets, hits));
-    }
-    let all = sets
-        .iter()
-        .fold((Vec::new(), Vec::new()), |(mut p, mut h), set| {
-            p.extend_from_slice(&set.1);
-            h.extend_from_slice(&set.2);
-            (p, h)
-        });
-    sets.push(("all".into(), all.0, all.1));
     let (device, queue, near) = pair.parts();
-    let batches: Vec<_> = sets
-        .iter()
-        .map(|(_, packets, _)| Batch {
+    let orbits = checked_orbits()?;
+    let count = orbits.len() * rays::COUNT;
+    let mut all_packets = Vec::with_capacity(count);
+    let mut all_hits = Vec::with_capacity(count);
+    let mut batches = Vec::new();
+    let mut references = Vec::new();
+    for (radius, segments) in orbits {
+        let Verified { packets, hits } = pair.check(&prepared.near, &segments)?;
+        all_packets.extend_from_slice(&packets);
+        all_hits.extend_from_slice(&hits);
+        batches.push(Batch {
             upload: near,
-            packets: packets.clone(),
-        })
-        .collect();
+            packets,
+        });
+        references.push((format!("r{radius}"), hits));
+    }
+    batches.push(Batch {
+        upload: near,
+        packets: all_packets,
+    });
+    references.push(("all".into(), all_hits));
     let timings = cm_timing::time(device, queue, &batches)?;
-    for ((name, _, hits), timing) in sets.iter().zip(timings) {
+    for ((name, hits), timing) in references.iter().zip(timings) {
         if timing.hits != *hits {
             return Err(format!("B01 timed {name} records differ from parity").into());
         }
