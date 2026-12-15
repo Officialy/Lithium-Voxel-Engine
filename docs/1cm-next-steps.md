@@ -1,5 +1,67 @@
 # Centimetre development — next steps and session handoff
 
+## Mixed woodland R07 · 15 December 2026
+
+[Implementation 2876446](https://github.com/Officialy/Lithium-Voxel-Engine/commit/28764467a3cd850e075e9d1a656b83c9869ef5c2)
+on `research/procedural-trees-1cm` merges the tree branch at `557f7ff`
+and foundation `114f9aa`. The latter includes `d599875` and its follow-up
+documentation. The fetched tree `20eb40b357533296776d080064909269b97033b8`
+matched the staged source. The foundation ref stayed unchanged. See
+[R07](arbor-r07.md) for example commands, units, limits and definitions.
+This evidence is recorded in a separate documentation commit.
+
+### Verification
+
+- `RUST_TEST_THREADS=6 bash scripts/check.sh` passed formatting, strict
+  all-target Clippy, 1,868 tests with 103 ignored and the separate default
+  pack check. After final example edits, repeated formatting, all-target
+  Clippy, generator example builds and the four woodland tests. The three
+  CLI documentation checks passed after the docs update. No hosted push
+  workflow result was returned for the implementation at handoff.
+- The isolated centimetre harness passed 71 tests. Focused runs passed 29
+  cm_tree tests, 15 B01, 10 B03, 12 B04 and 11 arbor_gpu example tests.
+  These overlap workspace coverage. The tree example now checks reported
+  probe cost exactly and replays GPU packets one probe short.
+- Seed 20261215 yielded 16,386 distinct full graph hashes across a 1,024 m
+  square. A second run restricted to three CPUs gave a byte-identical
+  2,610,187-byte atlas CSV. All 260 central sites matched including the
+  geometry hashes. The 128 m plot counted 57 external competitor pairs.
+- Decoded six whole 1 cm assets totalling 55,752,894 occupied cells.
+  Exhaustive checks matched 306,517,020 sampled cells for oak 078 and
+  421,484,220 for redwood 067. The checked files matched the original
+  samples byte for byte. Coordinate selection also reproduced the graph
+  hash of the remote site at X 46,379 and Z 44,863 cm.
+- The CPU route replayed an edited sector exactly after eviction and
+  discarded a cancelled batch. It passed 65,548 checks with 4,508,640
+  peak charged leaf bytes. It samples one ground cube per row and joins
+  the workers at every decision. It still prepares a directory by growing
+  every tree in the central patch once.
+- Mesa software Vulkan checked 1,664,961 primary and shadow segments over
+  three views of the 25.6 m cube and matched 65,536 source samples. The
+  separate 14-tree trail fixture matched the R06 full PNG. Canopy saved
+  70.32% of packed bytes but changed 12.86% of pixels by more than 32
+  in at least one channel. Keep the near profile for close views.
+- Both offline HTML viewers passed desktop and narrow-screen checks.
+  The external R07 pack has 62 verified members, including an offline
+  patch checked against the foundation tree. SHA-256
+  `5d33da0dd32f97ae35c4b4d8b57f8385a95f500796e844309e52c4d75ed44654`.
+  No discrete GPU timing, live game integration or full atlas bake.
+
+### Next actions and acceptance
+
+1. Replace the directory growth pass with a conservative spatial index.
+   Compare full and indexed occupancy at tile boundaries, including
+   overhangs from trees rooted outside the requested tile.
+2. Stream contiguous ground and canopy regions with persistent workers,
+   cancellation and moving distance bands. Keep the edit replay and short
+   probe checks. Measure stalls, staging peaks and visible transitions.
+3. Refine crown asymmetry, twig density and redwood branch tiers against
+   reference silhouettes. Check multiple views and age groups, especially
+   woodland oak 085 and open-grown 106.
+4. With exclusive access to a named RTX adapter, repeat the matched views.
+   Require identical hit records and report device timestamps separately
+   from CPU growth, upload, validation and readback.
+
 ## Mixed stands R06 · 15 December 2026
 
 [Implementation 34dab0f](https://github.com/Officialy/Lithium-Voxel-Engine/commit/34dab0f6e339f6ef4abc43f649195543ecf21293)
