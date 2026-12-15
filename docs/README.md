@@ -61,6 +61,9 @@ The [B01/B09 fixture](1cm-b01.md) builds the full 120 × 120 m layered
 plane near the origin and at the world edge. It checks orbit cameras
 against a plane oracle and exposed-face counts. It also defines the
 separate native Int64 V2 query for windows of up to 24 roots per axis.
+[B03 stage 1](1cm-b03.md) builds one thin-leaved tree at two anchors,
+checks ground-walk rays against a brute-force walk of its membership
+function and requires identical V1 and wide GPU records.
 [Reusable wide rendering](1cm-wide-render.md) adds a wide batch, surface
 pass and camera, and renders every B01 orbit view at both anchors.
 The [B01/B09 checkpoint](1cm-b01-checkpoint.md) records the local,

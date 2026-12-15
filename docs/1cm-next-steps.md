@@ -5,7 +5,7 @@
 | Item | State |
 |---|---|
 | Branch | `hard-fork/1cm-foundation` |
-| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90), tree `98978a0091d373b136d262027108a39b8b19306a` (exact B01 orbit lens), then [589e8b4](https://github.com/Officialy/Lithium-Voxel-Engine/commit/589e8b4), tree `0d892349bd98243b404f49435c8340de530cd755` (B01 CPU work counts, `cm_b01 --measure`) |
+| Committed and pushed implementation | [e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/commit/e1e124c) (B01/B09 and the V2 query), [0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/commit/0dc1f53d8ab674bfb91e914046aa815b45fc7b2b) (wide rendering), then [d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/commit/d13829d29d4ca7c7fbb6ac1b0a8e3ce9f4aaae08), tree `092cec68b94bb5c4cccdcd6988b582c55ddffd41` (wide material pass and `--hardware`), then [5f65a90](https://github.com/Officialy/Lithium-Voxel-Engine/commit/5f65a90), tree `98978a0091d373b136d262027108a39b8b19306a` (exact B01 orbit lens), then [589e8b4](https://github.com/Officialy/Lithium-Voxel-Engine/commit/589e8b4), tree `0d892349bd98243b404f49435c8340de530cd755` (B01 CPU work counts, `cm_b01 --measure`), then the shared exact walk with `RationalLens::from_triples` and B03 stage 1 (`cm_b03`) |
 | Review | [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains open in draft. No merge or force-push |
 | Evidence | [First RTX 3070 Ti runs](1cm-rtx-checkpoint.md), [B01/B09 and wide rendering checkpoint](1cm-b01-checkpoint.md), [hosted workflow for e1e124c](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49427914525), [hosted workflow for 0dc1f53](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49546747806), [hosted workflow for d13829d](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49563841061), [hosted workflow for 56d4881](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49590838254) (exact lens; printed the pinned digest on hosted Linux) |
 | Workspace | No uncommitted changes remain. Logs, preview images and build products stay on D: outside Git. VoxelFluids is untouched |
@@ -124,6 +124,15 @@ adapters and results.
   [B01 work counts](1cm-b01.md#cpu-work-counts). `scripts/check.sh` on
   an LF archive of tree `0d89234` passed 1,778 tests with 0 failed and
   103 ignored, plus the pack check. No workflow step runs `--measure`.
+- [B03 stage 1](1cm-b03.md) builds one thin-leaved tree with
+  `generate_region` from an integer membership function, at the origin
+  and at the world edge. All 60,198 ground-walk and seam rays match an
+  independent brute-force 1 cm walk, including two- and three-face tied
+  entries. On lavapipe, V1 and wide records are byte-identical at both
+  anchors and equal to the CPU tree, with minimal probes (1,655,513)
+  and one-probe-short budgets. This is the first wide fixture with
+  mixed leaves. One tree interns 20,425 leaf references to 3,426 unique
+  leaves.
 - The RTX B05 suite reproduced all three checksums in 30 runs. Leaf
   reuse cut pooled device time by 14.66% on the checkerboard and
   16.23% on the sparse band, in every round, and left random layers
@@ -147,10 +156,15 @@ adapters and results.
    deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
    wraps the raw output, with the same extent override, and require
    byte-equal indexed words at both anchors on lavapipe and the RTX.
-4. **Build B03 forest.** The B01 views never see a side face. Thin and
-   side geometry need a fixture with trunks and leaves, checked against
-   a CPU oracle in both V1 and wide windows. Report the same
-   `--measure` counts as B01, including side-face hits.
+4. **Scale B03 to the 64 × 64 m forest.** Repeat the stage-1 tree on an
+   8 cm-aligned grid over a 13 × 2 × 13-root wide window. Fill roots
+   that contain no tree with `fill_region` rather than generating them,
+   and time one root's generation first. Report deduplication across
+   trees from `leaf_stats` against leaf references, `--measure`-style
+   probe and flat-walk counts, and a labelled CPU proxy for divergence:
+   the maximum over the mean of probes per 32-pixel group. Check a
+   sample of rays against the brute-force walk and all of them on
+   lavapipe.
 5. **Time B01 on the RTX** once B05 runs under controlled conditions:
    GPU timestamps for the preview views at each radius, against the
    probe counts above, under the benchmark protocol.
