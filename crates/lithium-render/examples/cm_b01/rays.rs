@@ -127,12 +127,7 @@ pub(super) fn view(radius: i64, [sin, cos]: [i64; 2]) -> Result<(RationalLens, [
     if (0..3).any(|axis| i64::from(forward[axis]) * radius != -25 * offset[axis]) {
         return Err("orbit camera does not face the top centre".into());
     }
-    let lens = RationalLens::new(
-        [5 * c, 0, -5 * s],
-        [-3 * s, 20, -3 * c],
-        forward,
-        TAN_HALF_FOV,
-    )?;
+    let lens = RationalLens::from_triples([s, c, 5], [-3, 4, 5], TAN_HALF_FOV)?;
     Ok((
         lens,
         std::array::from_fn(|axis| CENTER[axis] + offset[axis]),

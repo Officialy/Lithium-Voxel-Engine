@@ -207,7 +207,9 @@ forward basis, checked to be nonzero, orthogonal and right-handed in
 convention matches `Camera::pixel_dir`. Each direction uses only
 correctly rounded binary64 arithmetic in a fixed order, then one
 rounding to `f32`, so its packets are identical on every IEEE-754
-platform. A malformed basis returns `CameraRayError::Basis`, and a
+platform. `RationalLens::from_triples` builds the yaw-then-pitch basis
+of `Camera::rotation` from two Pythagorean triples `[sin, cos, hyp]`.
+A malformed basis or triple returns `CameraRayError::Basis`, and a
 zero tangent term returns `FieldOfView`. The V1 producer keeps only the
 angle camera.
 The [next frame source audit](1cm-frame-next-slice.md) identifies concrete

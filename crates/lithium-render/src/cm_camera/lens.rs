@@ -70,6 +70,39 @@ impl RationalLens {
         })
     }
 
+    /// Yaw about +Y, then pitch about the yawed +X, as in
+    /// [`crate::Camera::rotation`] with no roll. Each angle is a Pythagorean
+    /// triple `[sin, cos, hypotenuse]` with `sin² + cos² = hypotenuse²` and
+    /// a positive hypotenuse, so the basis stays integral:
+    /// right `(c h', 0, -s h')`, up `(s' s, c' h, s' c)` and forward
+    /// `(-c' s, s' h, -c' c)`, where unprimed terms belong to the yaw.
+    pub fn from_triples(
+        yaw: [i32; 3],
+        pitch: [i32; 3],
+        tan_half_x: [u32; 2],
+    ) -> Result<Self, CameraRayError> {
+        let triple = |[s, c, h]: [i32; 3]| {
+            let [s, c, h] = [s, c, h].map(i64::from);
+            (h > 0 && s * s + c * c == h * h).then_some([s, c, h])
+        };
+        let ([s, c, h], [sp, cp, hp]) = triple(yaw)
+            .zip(triple(pitch))
+            .ok_or(CameraRayError::Basis)?;
+        let basis = |v: [i64; 3]| -> Result<[i32; 3], CameraRayError> {
+            let mut out = [0; 3];
+            for (o, c) in out.iter_mut().zip(v) {
+                *o = i32::try_from(c).map_err(|_| CameraRayError::Basis)?;
+            }
+            Ok(out)
+        };
+        Self::new(
+            basis([c * hp, 0, -s * hp])?,
+            basis([sp * s, cp * h, sp * c])?,
+            basis([-cp * s, sp * h, -cp * c])?,
+            tan_half_x,
+        )
+    }
+
     /// Unit direction through a pixel centre, with the [`crate::Camera`]
     /// pixel convention: half-pixel centres, horizontal extent
     /// `±tan_half_x` and the vertical extent scaled by `height / width`.
@@ -129,6 +162,27 @@ mod tests {
                 assert!((exact - angles).abs().max_element() < 1e-6, "{pixel}");
                 assert!((exact.length() - 1.0).abs() < 1e-6);
             }
+        }
+    }
+
+    #[test]
+    fn triples_build_the_yaw_then_pitch_basis() {
+        let lens = RationalLens::from_triples([3, 4, 5], [-3, 4, 5], [3, 4]).unwrap();
+        assert_eq!(lens, orbit_lens([3, 4]));
+        // Zero pitch keeps a horizontal forward vector.
+        let level = RationalLens::from_triples([5, 12, 13], [0, 1, 1], [1, 1]).unwrap();
+        let flat = RationalLens::new([12, 0, -5], [0, 13, 0], [-5, 0, -12], [1, 1]).unwrap();
+        assert_eq!(level, flat);
+        for (yaw, pitch) in [
+            ([3, 4, 6], [0, 1, 1]),
+            ([3, 4, -5], [0, 1, 1]),
+            ([0, 0, 0], [0, 1, 1]),
+            ([3, 4, 5], [1, 1, 1]),
+        ] {
+            assert!(matches!(
+                RationalLens::from_triples(yaw, pitch, [1, 1]),
+                Err(CameraRayError::Basis)
+            ));
         }
     }
 

@@ -4,6 +4,8 @@
 mod cm_discrete;
 #[path = "../support/cm_software.rs"]
 mod cm_software;
+#[path = "../support/cm_walk.rs"]
+mod cm_walk;
 mod fixture;
 mod gpu;
 mod measure;

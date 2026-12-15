@@ -2,14 +2,11 @@
 //! export payload by tree level, and the exposed surface against the cells
 //! the orbit rays actually reach. These are counts, not timings.
 
+use super::cm_walk::{Limit, Q, Time, Walk};
 use super::rays::{self, Entry, Segment};
 use super::{Prepared, Result, Scene, WORK};
 use lithium_core::cm_tree::{ExportRef, Query, SnapshotExport};
-use lithium_render::cm_gpu::Q12_TICKS_PER_CM;
-use std::cmp::Ordering;
 use std::collections::BTreeSet;
-
-const Q: i64 = Q12_TICKS_PER_CM as i64;
 /// Flat-walk cube edges in centimetres: unit cells, uniform tiles, roots.
 const EDGES: [i64; 3] = [1, 32, 512];
 /// GPU probe totals for the 2, 10 and 50 m orbits and the seams, as
@@ -20,93 +17,19 @@ const EXPOSED_FACES: u64 = 292_608_000;
 const TOP_TILES: u64 = 375 * 375;
 const TILE_CM: i64 = 32;
 
-// Exact plane-crossing time `num / den` along the segment, `den > 0`.
-#[derive(Clone, Copy)]
-struct Time {
-    num: i128,
-    den: i128,
-}
-
-impl Time {
-    fn cmp(self, other: Self) -> Ordering {
-        (self.num * other.den).cmp(&(other.num * self.den))
-    }
-}
-
-// The next crossed plane of one axis on a grid of `grid` ticks.
-struct Planes {
-    plane: i64,
-    step: i64,
-    start: i64,
-    den: i128,
-}
-
-impl Planes {
-    // The start cell follows `TreeSnapshot::raycast`: a start exactly on a
-    // plane belongs to the negative-side cell when travelling negatively.
-    fn new(start: i64, delta: i32, grid: i64) -> Option<Self> {
-        let (plane, step) = match delta.cmp(&0) {
-            Ordering::Equal => return None,
-            Ordering::Greater => ((start.div_euclid(grid) + 1) * grid, grid),
-            Ordering::Less => (((start + grid - 1).div_euclid(grid) - 1) * grid, -grid),
-        };
-        Some(Self {
-            plane,
-            step,
-            start,
-            den: i128::from(delta.unsigned_abs()),
-        })
-    }
-
-    fn time(&self) -> Time {
-        Time {
-            num: i128::from((self.plane - self.start).abs()),
-            den: self.den,
-        }
-    }
-}
-
 /// Distinct cubes of `edge_cm` that a flat walk visits along the segment,
-/// with the tree traversal's conventions: tied crossings advance together,
-/// so tangent-only cubes are never visited. A hit walk ends in the entry
-/// cell, at its rational parameter inclusive; a miss walk stops before the
-/// excluded endpoint.
+/// with the tree traversal's conventions (see `support/cm_walk.rs`). A hit walk
+/// ends in the entry cell, at its rational parameter inclusive; a miss
+/// walk stops before the excluded endpoint.
 pub(super) fn flat_cells(segment: Segment, entry: Option<&Entry>, edge_cm: i64) -> u64 {
-    let (limit, inclusive) = match entry {
-        Some(entry) => (
-            Time {
-                num: i128::from(entry.num),
-                den: i128::from(entry.den),
-            },
-            true,
-        ),
-        None => (Time { num: 1, den: 1 }, false),
-    };
-    let within = |time: Time| match time.cmp(limit) {
-        Ordering::Less => true,
-        Ordering::Equal => inclusive,
-        Ordering::Greater => false,
-    };
-    let mut axes: Vec<Planes> = (0..3)
-        .filter_map(|axis| Planes::new(segment.start[axis], segment.delta[axis], edge_cm * Q))
-        .collect();
-    let mut cells = 1;
-    loop {
-        let Some(first) = axes
-            .iter()
-            .map(Planes::time)
-            .filter(|&time| within(time))
-            .min_by(|a, b| a.cmp(*b))
-        else {
-            return cells;
-        };
-        cells += 1;
-        for planes in &mut axes {
-            if planes.time().cmp(first) == Ordering::Equal {
-                planes.plane += planes.step;
-            }
-        }
-    }
+    let limit = entry.map_or(Limit::SEGMENT, |entry| Limit {
+        time: Time {
+            num: i128::from(entry.num),
+            den: i128::from(entry.den),
+        },
+        inclusive: true,
+    });
+    Walk::new(segment.start, segment.delta, edge_cm * Q, limit).count() as u64
 }
 
 // The smallest probe allowance with which the CPU tree completes the ray.
