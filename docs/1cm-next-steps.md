@@ -166,15 +166,27 @@ adapters and results.
   unchanged (−0.20%, with wall time +5.30%). The host was shared, with
   the user's agreement, with NVIDIA Broadcast, TeamSpeak, Stremio and
   an 18–19% encoder session. No process was stopped.
+- Two repeat RTX B05 suites at bb09b88 (order seeds 2821 and 2822)
+  reproduced all three checksums in 60 runs. Leaf reuse cut pooled
+  device time by 15.08% and 16.50% on the checkerboard and by 14.19%
+  and 13.72% on the sparse band, in every round. Random layers
+  changed by +14.84% and −1.27%, driven by run-to-run state, not
+  traversal. Clocks were unlocked but recorded, and desktop
+  applications kept the GPU 21–24% busy before the start. No process
+  was stopped.
 
 ## Next actions and acceptance
 
-1. **Repeat the RTX B05 comparison under controlled conditions** before
-   changing any default: an idle host, a recorded clock and power
-   state, and at least two complete suites. Capture register use,
-   spills and active lanes with a vendor profiler. Root traversal stays
-   the default; the single shared-host suite showed no gain on random
-   layers.
+1. **Profile the B05 shaders and repeat on an idle host** before
+   changing any default. Two more [RTX suites](1cm-rtx-checkpoint.md#two-repeat-suites)
+   with recorded clocks confirmed a 14–17% device-time gain from leaf
+   reuse on the checkerboard and sparse band in every round, and no
+   resolved difference on random layers. The host still ran desktop
+   applications (21–24% GPU busy), clocks were unlocked, and no shader
+   profile exists: Nsight Compute does not profile Vulkan compute, so
+   register use, spills and active lanes need Nsight Graphics or an
+   equivalent, which is not installed. Root traversal stays the
+   default.
 2. **Add a wide indexed material output** only if a wide consumer needs
    deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
    wraps the raw output, with the same extent override, and require

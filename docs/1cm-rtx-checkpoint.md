@@ -99,6 +99,70 @@ traversal the default and leaf reuse opt-in, as the
 was one suite on a shared host. Register use, spills and active lanes
 were not captured.
 
+### Two repeat suites
+
+Two more complete suites ran back to back at revision bb09b88 with
+order seeds 2821 (the default, `0xB05`) and 2822, after the user
+reported the GPU free:
+
+```powershell
+python -B scripts/cm_b05_bench.py --hardware "NVIDIA GeForce RTX 3070 Ti" --compare-leaf --order-seed 2821 --out D:\Lithium-Build\b05-leaf-rtx-ctl-2821 --notes "<conditions below>"
+```
+
+Conditions, read once with `nvidia-smi` before and after each suite,
+plus Windows counters before the first:
+
+- Clocks were not locked: the default boost, with maxima 2100 MHz
+  graphics and 9501 MHz memory, under the 290 W limit. The GPU was in
+  P0 throughout.
+- Before the first suite the GPU was at 690 MHz, 80 W and 54 °C. It
+  was 21–24% busy from open desktop applications: NVIDIA Broadcast
+  microphone effects, browsers, Discord and Spotify. The CPU (Ryzen 9
+  3900X, AMD High Performance plan) was 8–12% busy.
+- After the suites the GPU was at 1935–1950 MHz, 114–117 W and
+  60–61 °C. No throttle reason was active at the start.
+- No game, recording or encoding ran. The host was not idle, so these
+  runs still do not meet the controlled-host condition.
+
+Every run reproduced the three pinned checksums. Pooled over 9,000
+batches per scene and traversal, in milliseconds (mean / p99):
+
+| Scene | Start | Seed 2821 wall | Seed 2821 device | Seed 2822 wall | Seed 2822 device |
+|---|---|---:|---:|---:|---:|
+| Checkerboard | Root | 1.118 / 2.128 | 0.910 / 1.839 | 1.147 / 2.248 | 0.930 / 1.893 |
+| Checkerboard | Leaf | 0.975 / 1.893 | 0.773 / 1.475 | 0.998 / 2.009 | 0.776 / 1.480 |
+| Random layers | Root | 0.225 / 0.817 | 0.052 / 0.058 | 0.248 / 1.027 | 0.064 / 0.096 |
+| Random layers | Leaf | 0.220 / 0.807 | 0.060 / 0.101 | 0.245 / 1.014 | 0.063 / 0.099 |
+| Sparse band | Root | 1.305 / 2.406 | 1.089 / 2.087 | 1.340 / 2.498 | 1.105 / 2.082 |
+| Sparse band | Leaf | 1.134 / 2.178 | 0.934 / 1.890 | 1.166 / 2.224 | 0.953 / 1.900 |
+
+Pooled leaf-over-root change, and the range of the five per-round
+ratios, for all three suites:
+
+| Scene | Metric | First suite | Seed 2821 | Seed 2822 |
+|---|---|---:|---:|---:|
+| Checkerboard | Wall | −11.62% (0.83–0.92) | −12.77% (0.85–0.89) | −13.07% (0.85–0.89) |
+| Checkerboard | Device | −14.66% (0.84–0.87) | −15.08% (0.84–0.86) | −16.50% (0.83–0.85) |
+| Random layers | Wall | +5.30% (0.94–1.20) | −2.11% (0.86–1.10) | −1.25% (0.84–1.30) |
+| Random layers | Device | −0.20% (0.94–1.08) | +14.84% (0.93–1.83) | −1.27% (0.66–1.61) |
+| Sparse band | Wall | −14.53% (0.79–0.89) | −13.04% (0.85–0.90) | −12.96% (0.86–0.88) |
+| Sparse band | Device | −16.23% (0.80–0.86) | −14.19% (0.84–0.89) | −13.72% (0.86–0.87) |
+
+Leaf reuse shortened checkerboard and sparse device time by 14–17%
+in all 15 rounds of the three suites. Random-layer batches take about
+0.05 ms of device time, and run-to-run state dominates them. Most runs
+of either traversal have medians of 0.046–0.050 ms. Two root and two
+leaf runs of seed 2822 stay near 0.069–0.078 ms throughout. The 2821
+outlier ratio 1.83 comes from run 1, the suite's first process, which
+started at idle clocks and averaged 0.099 ms. No random-layer
+difference between the traversals is resolved. Root traversal stays
+the default.
+
+Register use, spills and active lanes are still not captured. Nsight
+Compute 2026.2 is installed, but it profiles CUDA kernels, not these
+Vulkan compute shaders. A Vulkan shader profile needs a tool such as
+Nsight Graphics, which is not installed here.
+
 ## Native Windows viewer
 
 With the user's agreement, the release `cm_viewer` ran on the user's
