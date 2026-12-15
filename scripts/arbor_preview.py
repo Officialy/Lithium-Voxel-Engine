@@ -32,8 +32,7 @@ def font(size, bold=False):
     return ImageFont.load_default(size=size)
 
 
-def camera(elevation=0.15):
-    azimuth = 0.62
+def camera(elevation=0.15, azimuth=0.62):
     right = np.array([math.cos(azimuth), 0, -math.sin(azimuth)])
     view = np.array(
         [math.sin(azimuth) * math.cos(elevation), math.sin(elevation),
@@ -56,13 +55,14 @@ def to_screen(points, scale, offset):
     return points[..., :2] * [scale, -scale] + offset
 
 
-def graph_image(graph, size, bare=False):
+def graph_image(graph, size, bare=False, *, rotation=None, bounds=None):
     """Painter-sorted tapered wood and physical leaf/spray envelopes."""
     width, height = size
     supersample = 2
     width, height = width * supersample, height * supersample
-    rotation = camera()
-    low, high = np.array(graph["bounds"])
+    if rotation is None:
+        rotation = camera()
+    low, high = np.array(graph["bounds"] if bounds is None else bounds)
     corners = np.array([[x, y, z] for x in [low[0], high[0]]
                         for y in [low[1], high[1]] for z in [low[2], high[2]]])
     scale, offset = fit(corners @ rotation.T, width, height, 24)
@@ -178,7 +178,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--revision", default="R02", choices=["R01", "R02"])
+    parser.add_argument("--revision", default="R03", choices=["R01", "R02", "R03"])
     options = parser.parse_args()
     out = options.out or options.directory
     out.mkdir(parents=True, exist_ok=True)

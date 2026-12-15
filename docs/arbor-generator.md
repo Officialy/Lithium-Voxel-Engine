@@ -1,6 +1,6 @@
 # Standalone oak and coast-redwood generator
 
-R02, 14 December 2026. The Rust `lithium_gen::arbor` module constructs physical
+R03, 15 December 2026. The Rust `lithium_gen::arbor` module constructs physical
 tree assets independently of the current terrain tree stage. It provides an
 inspectable parent-attached branch graph, reproducible species recipes,
 physically sized foliage, and a CPU sampler for bounded 1 cm detail crops.
@@ -8,8 +8,8 @@ The [research](research/procedural-trees.md) explains the algorithm comparison
 and the later constrained-growth direction. The
 [session handoff](1cm-next-steps.md) records the publication and verification.
 The [R02 coverage checkpoint](arbor-coverage.md) records the conservative
-woody voxelization and support audit. The graph generator and physical
-recipes remain at version 1; voxel occupancy is now version 2.
+woody voxelization and support audit. The [crown study](arbor-crowns.md) explains graph version 2,
+its viewer and catalogue migration. Voxel occupancy remains at version 2.
 
 ## What is implemented
 
@@ -29,7 +29,7 @@ foliage density leaves wood, buds and the skeleton hash unchanged.
 The architecture rules distinguish:
 
 - **Pedunculate oak** (`Quercus robur`): competing scaffold axes, curved limbs,
-  parent-local branching cones, an irregular ellipsoidal crown, root flare and
+  parent-local branching cones, unequal reach and inherited vigour, root flare and
   individual lobed leaves. Young, open-grown and woodland recipes differ in
   physical dimensions, crown position and scaffold count.
 - **Coast redwood** (`Sequoia sempervirens`): a dominant tapered bole, irregular
@@ -68,8 +68,8 @@ directory: the exporter refuses to replace its existing files.
 
 ```sh
 cargo run --release --locked -p lithium-gen --example arbor_export -- \
-  --out target/arbor-r02
-python3 scripts/arbor_preview.py target/arbor-r02 --revision R02
+  --out target/arbor-r03
+python3 scripts/arbor_preview.py target/arbor-r03 --revision R03
 ```
 
 The optional preview script requires Pillow and NumPy. It creates three
@@ -89,15 +89,15 @@ capacity, elapsed times, occupancy and geometry digests.
 
 ### Measured six-specimen output
 
-These values come from the release exporter on the R01 implementation. MiB
+These values come from the release exporter on the R03 implementation. MiB
 means 1,048,576 bytes; memory is retained vector capacity, not peak process RSS.
 An oak foliage record is one leaf; a redwood record is one needle-bearing spray.
 
 | Specimen | Measured height | Branches | Foliage records | Graph MiB | BVH MiB |
 |---|---:|---:|---:|---:|---:|
-| Young oak | 7.662 m | 1,929 | 13,201 | 1.58 | 3.86 |
-| Open-grown oak | 21.211 m | 4,533 | 101,686 | 11.04 | 20.91 |
-| Woodland oak | 29.676 m | 2,533 | 40,102 | 5.55 | 8.88 |
+| Young oak | 8.226 m | 1,343 | 10,231 | 1.53 | 2.86 |
+| Open grown oak | 22.500 m | 3,073 | 82,543 | 10.60 | 16.47 |
+| Woodland oak | 30.539 m | 1,920 | 36,880 | 5.33 | 7.83 |
 | Young coast redwood | 18.002 m | 2,085 | 18,674 | 3.01 | 4.91 |
 | Mature coast redwood | 60.003 m | 3,217 | 54,666 | 5.61 | 11.91 |
 | Old coast redwood | 90.009 m | 5,693 | 143,003 | 21.15 | 28.83 |
@@ -107,8 +107,8 @@ precision. Their twelve 96³-cell crops evaluate 10,616,832 cell positions in
 total. The specimen graph digests, in catalogue order, are:
 
 ```text
-5e7f4648b2407976  a451f2a230f820cc  8f924ed9660e9c99
-74588209f4b7ced0  7f327209d98df390  753c25eeb3e0068b
+6c5c1a4688317e8a  bd73daae8f351bd5  f00d7398e1637a8b
+a471f0bd5316cd89  8ba4cf5ad3e60a8d  a9e7797b59f6eb05
 ```
 
 The fixture acceptance tests check geometry and repeatability, not botanical
@@ -149,12 +149,12 @@ not intended to stay resident together.
 
 ### Actual 10,000-graph audit
 
-The R01 release audit completed all 10,000 graphs with master seed `20261214`,
+The R03 release audit completed all 10,000 graphs with master seed `20261214`,
 including graph validation and distinct geometry digests. Round-robin expansion
 produced 5,001 oak and 4,999 coast-redwood recipes. The retained manifest and CSV
 were independently checked for matching names/seeds, unique hashes and budgets.
 All exported height/crown bounds also met the fixture tolerances: oak heights
-were 91.6–100.9% of target and maximum horizontal widths 84.9–101.5%; redwood
+were 94.8–104.6% of target and maximum horizontal widths 89.9–124.2%; redwood
 heights were 100.0–100.1% and widths 87.3–120.2%. Exported DBHs differed from
 their recipe values by less than one micrometre at CSV precision. These are
 geometric checks, not biological accuracy or perceived-diversity measurements.
@@ -163,9 +163,9 @@ geometric checks, not biological accuracy or perceived-diversity measurements.
 |---|---:|
 | Completed graphs | 10,000 |
 | Distinct geometry digests | 10,000 |
-| Overall sequential audit time | 333.0 s |
-| Mean `generate` time | 23.512 ms |
-| p99 `generate` time | 80.462 ms |
+| Overall sequential audit time | 215.9 s |
+| Mean `generate` time | 14.715 ms |
+| p99 `generate` time | 51.604 ms |
 | Largest graph vector capacity | 22,288,576 bytes / 21.26 MiB |
 | Largest branch count | 6,831 |
 | Largest foliage record count | 227,336 |
@@ -177,7 +177,7 @@ includes the audit's hashing and CSV work. These are measurements from this
 host under load, not client hardware or engine frame-time promises. The audit
 does not visually review all specimens or bake 10,000 full voxel trees.
 
-This run found a seed-dependent endpoint rounding defect at variant 6 before
+The original R01 run found a seed-dependent endpoint rounding defect at variant 6 before
 completion. Stem endpoints now preserve their declared height exactly, and a
 regression covers that recipe. The complete reported run uses the fix.
 
@@ -261,22 +261,13 @@ by this checkpoint.
 
 ## Verification
 
-R02 coverage, support diagnostics and final workspace checks are recorded in
-[the coverage checkpoint](arbor-coverage.md). The following R01 evidence is
-retained for the unchanged graph generator and its 10,000-variant audit.
-
-`bash scripts/check.sh` passed on the R01 source: formatting, strict
-workspace/all-target Clippy, 1,763 workspace tests with 0 failed and 98 existing
-ignores, plus the script's repeated built-in default-pack check. The total
-includes 26 new arbor tests: 5 growth, 9 voxel and 12 integration cases. The
-existing terrain golden hashes also passed. No GPU tests were run.
-
-The final-source release build reproduced all six recorded specimen hashes.
-The diagnostic JSON record counts/hashes and all twelve crop headers, lengths
-and occupied-cell counts were independently checked against the exported CSV.
-All previews were rendered from those data files and inspected. The complete
-10,000-graph audit is described above; it is additional execution evidence,
-not a claim that all 10,000 specimens received visual review.
+The [crown study](arbor-crowns.md) records the comparison against R02, the
+native support audit and offline viewer. The [session handoff](1cm-next-steps.md)
+records the workspace checks. Diagnostic graph counts and hashes match the
+six exported summaries. All twelve native crop headers, lengths, semantic
+classes and occupied-cell counts agree with the exporter. The catalogue
+audit covers graph generation and dimension checks. Visual review covers
+the reference specimens and six woodland seeds.
 
 ## Integration boundary and next work
 
@@ -286,10 +277,9 @@ only by the standalone example, not the built-in terrain pack loader. No shader,
 streaming stage, world mutation, physics rule or centimetre persistence format
 is changed to consume these assets.
 
-Next, compare the parametric oak scaffold with constrained crown growth and
-reference silhouettes, improve old-redwood reiteration, and extend occupancy
-validation toward complete assets. Then implement a material-resolved bounded bulk importer with
-uniform interior classification, region budgets, paging and recoverable asset
-metadata. Full-size redwoods require a larger scene than the current centimetre
+Next, build sparse bounded export with uniform interior classification,
+region budgets, paging and recoverable metadata. Continue calibrating major
+limb angles, upper crown density and old-redwood reiteration against references.
+Full-size redwoods require a larger scene than the current centimetre
 GPU preview window. Whole-tree 1 cm rendering and runtime performance remain
 separate acceptance gates.

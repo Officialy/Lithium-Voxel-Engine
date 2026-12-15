@@ -616,7 +616,9 @@ export layout, species controls and the remaining integration work.
 
 Voxelizer version 2 includes closed-cell woody overlap rather than requiring
 wood to contain the cell centre. Regenerate version 1 crop caches when adopting
-it; graph recipes and geometry hashes remain version 1. `arbor_support` is an
+it. [Graph version 2](../arbor-crowns.md) separately changes oak growth and
+all versioned digests. Use R02 for old catalogues or update the version to
+regenerate the assets. `arbor_support` is an
 offline diagnostic example for six-neighbour wood and 26-neighbour foliage
 paths. It does not select material reach values or bind physics. The
 [coverage guide](../arbor-coverage.md) explains the audit's bounded scope.

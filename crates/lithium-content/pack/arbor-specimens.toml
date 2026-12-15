@@ -1,6 +1,6 @@
 # Standalone botanical fixtures. These do not replace terrain species.
 # Dimensions are art-directed targets, not fitted age/allometry estimates.
-version = 1
+version = 2
 
 [[specimen]]
 name = "young_oak"

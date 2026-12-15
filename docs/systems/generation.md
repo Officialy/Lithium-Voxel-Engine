@@ -905,20 +905,13 @@ centimetre rendering, material integration, fine bark relief, growth under
 competition and foliage LOD remain separate work.
 
 The authoring module has zero runtime per-frame CPU/GPU work: no application or streaming path
-calls this authoring API. Its six-specimen release export measured 1.58–21.15 MiB
-of graph vector capacity and 3.86–28.83 MiB of BVH vector capacity per specimen.
-Each default detail crop is 884,736 cell bytes. A separate sequential audit
-constructed and validated 10,000 graphs, averaging 23.512 ms per `generate`
-call with 80.462 ms p99 on the shared Linux x86-64 build host. That audit built
-no indices or full-tree voxel volumes. See [the arbor checkpoint](../arbor-generator.md)
-for commands, measured populations, digests and the limits of these figures.
-The [coverage checkpoint](../arbor-coverage.md) records version 2's before/after
-occupancy and support checks; the R01 graph timings are not its voxel timings.
-The final R02 release export took 5.654 s for six graphs, indices, output files
-and twelve 96³-cell crops on the shared Linux host. Crop pairs took 373–586 ms;
-these are single-run authoring measurements under concurrent load, not runtime
-frame costs. The expanded support diagnostic checked 24,576 isolated records
-in 10.934 s without constructing a complete dense tree volume.
+calls this authoring API. [Graph version 2](../arbor-crowns.md) introduces unequal
+oak scaffold growth with inherited vigour and whole-shoot admission. The
+opportunity field approximates uneven growing space. The independent
+voxelizer remains at version 2. Each default detail crop has 884,736 cells.
+The [generator guide](../arbor-generator.md) records R03 vector capacities,
+the 10,000-graph audit, timings and limits. See [R02 coverage](../arbor-coverage.md)
+for the original closed-cell comparisons.
 
 ## 10. The world seed
 

@@ -980,6 +980,12 @@ generator's $v_0 = 1/16$ m and existing terrain tree rules remain as above.
 `ARBOR_VERSION` versions the graph/recipe interpretation;
 `VOXELIZER_VERSION` versions these occupancy rules.
 
+**Oak growth.** [Graph version 2](../arbor-crowns.md) varies the opportunity
+for horizontal direction $d$ as $1-a\max(0,d\cdot r)^2$ using a seeded
+restriction $a$ and direction $r$. Descendant shoot lengths derive from
+parent growth. The convex hull of the four Bézier controls must fit a loose
+cylindrical guard or the complete shoot is declined.
+
 **Cell address and crop.** For a signed integer cell coordinate
 $q = (q_x, q_y, q_z)$, sample at
 
@@ -1022,7 +1028,8 @@ This rule covers the entire swept tube. It differs from version 1, which
 tested only the voxel centre at the nearest centreline parameter. A tapered
 swept-ball union is also slightly different from that older projection rule.
 Both occupancy and this geometric refinement are covered by
-`VOXELIZER_VERSION = 2`; authored point radii and `ARBOR_VERSION = 1` are unchanged.
+`VOXELIZER_VERSION = 2`. The sampler preserves supplied radii. Graph version
+2 separately changes how oak branches and their radii are generated.
 
 **Wood appearance.** The centre $p$ still selects the simple inner-wood and
 bark classes. With $d=b-a$,

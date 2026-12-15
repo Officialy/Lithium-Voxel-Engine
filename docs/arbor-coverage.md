@@ -4,7 +4,8 @@ R02, 14 December 2026. This checkpoint changes `VOXELIZER_VERSION` from 1 to 2
 while retaining `ARBOR_VERSION = 1`, the six physical recipes and graph
 generation. It is independent of the current 16-cell-per-metre runtime.
 The [arbor guide](arbor-generator.md) describes species architecture, export
-formats, dimensions and the completed R01 10,000-graph audit.
+formats and current measurements. These R02 results precede the
+[R03 crown changes](arbor-crowns.md).
 
 ## Coverage decision
 

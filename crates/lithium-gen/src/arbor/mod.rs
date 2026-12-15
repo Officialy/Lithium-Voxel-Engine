@@ -16,7 +16,7 @@ pub use species::{GenerationLimits, Habit, Species, TreeCatalogue, TreeRecipe};
 pub use voxel::{VOXELIZER_VERSION, VoxelCrop, VoxelSampler};
 
 /// Version of the standalone tree graph and seeded recipe interpretation.
-pub const ARBOR_VERSION: u32 = 1;
+pub const ARBOR_VERSION: u32 = 2;
 
 /// Invalid inputs or a refused bounded generation request.
 #[derive(Debug, thiserror::Error)]

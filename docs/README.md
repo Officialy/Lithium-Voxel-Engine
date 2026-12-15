@@ -57,6 +57,9 @@ Rust oak/coast-redwood graph generator, six physical specimen recipes,
 10,000-recipe catalogue expansion, CPU previews and bounded native 1 cm crops.
 It remains independent of the live terrain stage and centimetre world importer.
 
+[Woodland oak crown study](arbor-crowns.md) covers the shared clipping defect,
+fixed-seed comparisons and offline 3D viewer.
+
 [Centimetre tree coverage](arbor-coverage.md) records the version 2 woody
 overlap policy, native before/after fixtures and isolated foliage support audit.
 

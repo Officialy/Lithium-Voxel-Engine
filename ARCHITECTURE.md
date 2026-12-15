@@ -2064,7 +2064,9 @@ redwood foliage) are semantic bytes, not material registry IDs. A future world
 importer must resolve materials and use the command/import path with separate
 allocation budgets. No full-tree dense volume or runtime cache is created.
 Voxelizer version 2 uses closed-cell overlap with swept, linearly varying woody
-balls; authored radii and graph version 1 are preserved. Redwood ribs and
+balls and preserves input radii. Graph version 2 gives oak scaffolds distinct
+reach and inherited vigour. It admits whole descendant shoots without
+trimming them to a shared surface. Redwood ribs and
 selected feather axes supplement the separate foliage masks with closed-cell
 coverage. Bounded support diagnostics distinguish six-neighbour
 wood components from 26-neighbour foliage paths; these do not install or

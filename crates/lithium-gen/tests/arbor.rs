@@ -291,13 +291,15 @@ fn recipe_roundtrips_preserve_full_seed_range_and_reject_wrong_versions() {
     let encoded = toml::to_string(&source).expect("all u64 seeds have a TOML representation");
     let decoded = TreeCatalogue::from_toml(&encoded).expect("seed catalogue parses");
     assert_eq!(source.specimens, decoded.specimens);
-    source.version = ARBOR_VERSION + 1;
-    let encoded =
-        toml::to_string(&source).expect("unsupported version serializes for the negative case");
-    assert!(matches!(
-        TreeCatalogue::from_toml(&encoded),
-        Err(TreeError::InvalidRecipe(_))
-    ));
+    for version in [1, ARBOR_VERSION + 1] {
+        source.version = version;
+        let encoded =
+            toml::to_string(&source).expect("unsupported version serializes for the negative case");
+        assert!(matches!(
+            TreeCatalogue::from_toml(&encoded),
+            Err(TreeError::InvalidRecipe(_))
+        ));
+    }
 }
 
 #[test]

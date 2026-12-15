@@ -10,6 +10,9 @@ records the first working graph generator, physical specimens, bounded detail
 voxelizer and actual verification. The research comparisons below remain the
 design rationale; proposed growth and runtime features are not implied complete.
 
+The [R03 crown study](../arbor-crowns.md) uses seeded directional growth.
+The space colonization and light simulation proposals remain open.
+
 ## 1. Recommended direction
 
 Build a deterministic, species-aware **branch graph in local physical units**,
