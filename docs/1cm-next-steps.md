@@ -1,5 +1,48 @@
 # Centimetre development — next steps and session handoff
 
+## Native 1080p and 1440p · 16 December 2026
+
+- Branch `hard-fork/1cm-foundation`, [implementation 48be341](https://github.com/Officialy/Lithium-Voxel-Engine/commit/48be341f83f46c023a9d8be4194a4d565a4bb4a8),
+  tree `2d9f9c3bf080b55ed38d24243b2e6b12af1c0390`. Committed, pushed and matched
+  to the remote branch. This handoff and the [HD checkpoint](1cm-showcase.md#hd-execution-checkpoint)
+  are the only follow-up changes. [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains in draft.
+- Run `& 'D:\Lithium-Build\cm_showcase.exe' --fullscreen --resolution 1440p`
+  or use `1080p`. **F11** toggles borderless fullscreen. **I** cycles
+  the preset. The HUD distinguishes the selected limit and actual
+  ray grid. The default stays at 360p. Packet capacity grows on
+  demand, and centre picks now have even-sized verification coverage.
+- `cargo test --locked -p lithium-render --example cm_showcase --example cm_viewer`
+  passed 31 showcase and 19 viewer tests with seven viewer GPU tests
+  ignored. Clippy passed on both examples with warnings denied.
+  `cargo build --locked --release -p lithium-render --example cm_showcase`
+  passed on Windows and WSL. The release copy and Cargo binary matched.
+- `--verify-hd` on the RTX 3070 Ti passed both native HD sizes and
+  resize recovery, 5,876,202 pixels and 22,879 CPU rays. A competing
+  desktop application delayed one attempt. No benchmark was run.
+  Software Vulkan initially refused the 1440p binding. Its 128 MiB
+  limit now produces an explicit skip and the verified 1080p path.
+  Hardware verification still requires both sizes. See the
+  [device results](1cm-showcase.md#native-frame-checks).
+- The software `--verify` regression covered 11 scenes and 33 views.
+  A [private X11 session](1cm-showcase.md#window-behaviour) verified
+  native 1080p fullscreen, F11 restore, cycling and B06 repair.
+  Native Windows fullscreen, physical mixed-DPI moves, forced driver
+  loss and Apple hardware remain untested.
+- An initial format check identified wrapping in the shared display
+  setup. After rustfmt, `scripts/check.sh` passed on the verified LF
+  tree with three Cargo jobs and one test thread. Windows passed
+  1,856 workspace tests with zero failures and 103 ignored, then
+  loaded the default pack. The standalone Rust tests, B05 parser
+  and Metal checks passed 72, 12 and 66 checks respectively.
+- Both [hosted jobs](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49912315151)
+  passed for `48be341` with 1,858 Linux workspace passes, zero failures
+  and 103 ignored. Software results matched the two local suites.
+  [Full verification](1cm-showcase.md#full-verification) records the
+  source and limits. Build outputs remain outside Git under
+  `D:\Lithium-Build`. No unrelated changes remain.
+
+See [next actions and acceptance](#next-actions-and-acceptance).
+
 ## Interactive 1 cm showcase · 16 December 2026
 
 | Item | Verified state |
@@ -16,8 +59,8 @@ undone or reset. Switching scenes regenerates the selected world in
 the background. A new compact snapshot replaces the entire active
 upload on a geometry change.
 
-Run the Windows build for this checkpoint with
-`& 'D:\Lithium-Build\cm_showcase.exe'`. For a fresh build, set
+Run the previous Windows build for this checkpoint with
+`& 'D:\Lithium-Build\cm_showcase-6e6021e.exe'`. For a fresh build, set
 `$env:CARGO_TARGET_DIR = 'D:\Lithium-Build\b06-windows-target'`
 and run `cargo run --locked --release -p lithium-render --example cm_showcase`.
 
@@ -595,13 +638,17 @@ adapters and results.
 
 ## Next actions and acceptance
 
-1. **Review the showcase in a native Windows window.** Exercise the
-   scene picker, including the forest and random slab, with the RTX
-   available. Check that the HUD and picks stay aligned after changing
-   monitor scale. Confirm **Esc** releases the pointer, **X** cycles
-   one structure to two and back, and the B01 and B09 50 m views agree.
+1. **Review native Windows fullscreen.** On a 16:9 display, confirm
+   the HUD's actual size matches the chosen 1080p or 1440p grid when
+   the display can fit it. Exercise the forest and random slab, then
+   toggle **F11** twice. Check that the HUD and centre picks remain
+   aligned across display scales. Confirm **Esc** releases the pointer,
+   **X** cycles one structure to two and back, and the B01 and B09
+   50 m views agree.
    Report scene, resolution, view mode and input sequence for any
-   discrepancy. Keep this manual review separate from timing runs.
+   discrepancy. Separately profile camera movement at 720p, 1080p and
+   1440p on the same scene and path. Separate CPU packet generation,
+   upload, GPU traversal and presentation costs before choosing defaults.
 2. **Profile B05 before changing traversal defaults.** With exclusive
    access on an idle host, repeat `cm_b01 --time` and the B05 paired
    suite with clock telemetry. Use the hardware selector above. The

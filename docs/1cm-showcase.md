@@ -151,6 +151,74 @@ camera rejection and recovery, internal growth and shrink, the reticle,
 all presentation modes, freehand removal and placement, the B06 script
 and exact image restoration. Blocking reads are exclusive to verification.
 
+## HD execution checkpoint
+
+[48be341](https://github.com/Officialy/Lithium-Voxel-Engine/commit/48be341f83f46c023a9d8be4194a4d565a4bb4a8)
+on `hard-fork/1cm-foundation` produced the HD release. The verified
+source tree is `2d9f9c3bf080b55ed38d24243b2e6b12af1c0390`. The checkpoint and
+[handoff](1cm-next-steps.md) follow in a documentation-only commit.
+
+### Native frame checks
+
+Built `cargo build --locked --release -p lithium-render --example cm_showcase`
+on Windows and WSL Ubuntu. The Windows release at
+`D:\Lithium-Build\cm_showcase.exe` has SHA-256
+`9881a8a1cfec6d4a7303d7ac7a949ded47712d5c1b561693c3d8ab3fe848fa5c`.
+The previous executable was preserved as `cm_showcase-6e6021e.exe`.
+
+| Vulkan adapter | B06 render size | Occupied pixels | Exact CPU reference rays |
+|---|---|---|---|
+| RTX 3070 Ti, NVIDIA 621.47 | 1920 × 1080 | 560,424 | 8,072 |
+| RTX 3070 Ti, NVIDIA 621.47 | 2560 × 1440 | 996,319 | 14,347 |
+| llvmpipe, Mesa 25.2.8, LLVM 20.1.2 | 1920 × 1080 | 560,424 | 8,072 |
+
+The Windows `--verify-hd` run in `hd-checked-rtx` used native
+`SHADER_INT64` and a 176,947,200-byte binding limit. Including the
+small baseline before and after resizing, four views checked
+5,876,202 pixels and 22,879 CPU rays. An availability check deferred
+one run while another application was active. A later check cleared.
+This was a correctness run on a desktop with background activity.
+No interactive throughput measurement was made.
+
+The initial software attempt correctly refused a 1440p binding above
+the driver's 134,217,728-byte limit. The final software check records
+the skip, verifies 1080p and shrinks back to 321 × 181. It checked
+2,189,802 pixels and 8,532 CPU rays in `cm-unlit/hd-verified`.
+The two 1080p images differed by at most one 8-bit level per channel.
+Both runs retained CPU and GPU slot capacity on shrink, and restored
+the starting hits and image bytes exactly.
+
+### Window behaviour
+
+A private 1920 × 1080 Xvfb window on llvmpipe started with
+`--scene 9 --resolution 1080p --fullscreen`. The HUD reported
+1920 × 1080. F11 released capture, restored the 1280 × 800 window
+and returned to fullscreen on a second press. With the HUD hidden,
+the initial, returned, fully cycled and repaired B06 images matched
+byte for byte. Removing the partition changed the capture. The
+Windows tests exercised the RTX offscreen. Interactive Windows
+presentation, mixed-monitor DPI and a physical 1440p fullscreen
+session remain open.
+
+### Full verification
+
+All 33 software-rendered regression PNGs matched the previous
+showcase release byte for byte. The unchanged `--verify` check
+covered 11 scenes, 1,775,657 pixels and 7,031 reference rays.
+On Windows, `scripts/check.sh` ran on the LF archive verified against
+all 1,506 tree entries, including 22 links. The workspace passed
+1,856 tests with zero failures and 103 ignored, followed by a
+successful default pack load. The standalone foundation had 72
+passes, the B05 parser had 12 and Metal translation had 66.
+
+Both jobs in [run 49912315151](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49912315151)
+passed on the implementation commit. Hosted Linux passed 1,858
+workspace tests with zero failures and 103 ignored, the default
+pack check, 72 standalone tests and 66 Metal checks. Hosted llvmpipe
+Mesa 26.2.4 matched all 34 `--verify` lines and all four `--verify-hd`
+result lines, including the summaries. The hosted driver also
+limited software verification to 1080p.
+
 ## Execution checkpoint
 
 The tested source on `hard-fork/1cm-foundation` is
@@ -162,7 +230,7 @@ tree `5321eb45cad7c2262086f258101bc7353d86bd89`. This checkpoint and the
 
 Built with `cargo build --locked --release -p lithium-render --example cm_showcase`
 on Windows and WSL Ubuntu. Build products and logs are under
-`D:\Lithium-Build`. The Windows copy at `D:\Lithium-Build\cm_showcase.exe`
+`D:\Lithium-Build`. The Windows copy saved as `cm_showcase-6e6021e.exe`
 and the Cargo release had the same SHA-256 digest
 `7b3c4e46d5da19b80331c3a990543539cb12e8cb6df7479db4139c240ebb24bd`.
 The copy is specific to this checkpoint. Use the Cargo command above
