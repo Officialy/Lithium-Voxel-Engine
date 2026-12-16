@@ -1,4 +1,88 @@
-# B01/B09 and wide rendering checkpoint · 15 December 2026
+# B01/B09 and wide rendering checkpoints
+
+## Compact preview · 16 December 2026
+
+[2937626](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2937626d5e9d5ab975105e287a8fe8e522c470f9)
+on `hard-fork/1cm-foundation` has tree
+`905f97d207046f94dcf22226bdc5005fb30601c7`. The [compact plane](1cm-b01.md#compact-plane-storage)
+keeps every root and shares repeated subtrees. Preview and timing
+upload 26,604 bytes per anchor. The untimed parity commands also
+upload the 1,898,844-byte copied reference and replay the same
+packets against all four buffers, including the first failing budgets.
+
+The size regression failed at 1,898,844 bytes before integration.
+All 18 example tests passed afterward, including the compact
+12-branch and 246-reference refusals. The copied export still
+refuses 430,710 references. Windows and WSL release builds printed
+the same 44 lines from `cm_b01 --measure`.
+
+On WSL llvmpipe (LLVM 20.1.2, Mesa 25.2.8), `--software` enabled
+`SHADER_INT64` and passed all 15,053 exact pairs and 15,053 reduced
+pairs across both layouts. The 24-view camera digest stayed
+`0x5667df38adf01389`. Two `--preview` runs checked 541,728 pixels
+each at both anchors. Each included eight 50 m views with 180,576
+oracle checks, 109,152 hits, 71,424 misses and 3,284,535 probes,
+with at most 25 probes per ray.
+
+The [workflow](../.github/workflows/cm-foundation.yml) pins all six
+PNG hashes to the copied reference from the `22b6a1f` comparison.
+The 50 m SHA-256 values are
+`f8f4a8afb215599c2a134234ffea4a7ae114ad499c89f9ab3cf96dbb624c6b7c`
+for material and
+`ff8efa473799a5524318f58d56a98b5130d94b9a5b568740a8c3ccdb164fa3a0`
+for diagnostics. Both WSL captures matched all six original sheets.
+The [wide rendering checks](1cm-wide-render.md#verification) compare
+records, points, colors and flags before writing each image.
+
+### RTX preview and parity
+
+On Windows the release binary selected the discrete NVIDIA GeForce
+RTX 3070 Ti, Vulkan driver 621.47 with `SHADER_INT64` enabled. The
+independent compute job had ended. Two earlier preflight checks
+retired before launch. The final check sampled Windows GPU engines
+and monitored for competing compute jobs throughout execution.
+Desktop composition and browser video decoding continued.
+
+The full compact preview finished all 24 views, including the 50 m
+orbit. All six files matched the copied references from both Windows
+and WSL and both new llvmpipe captures by SHA-256. The 29 result lines
+from parity and preview matched llvmpipe in order, excluding the
+adapter description and Cargo output.
+
+### Compact trace timings
+
+Two release runs of `cm_b01 --time --hardware "NVIDIA GeForce RTX 3070 Ti"`
+checked the compact orbit records and used 100 warmup and 300 measured
+rounds per set. Times are nearest-rank device milliseconds for the
+trace dispatch. The combined batch had 15,048 rays and 140,296 probes.
+
+| Orbit | Median A | p99 A | Median B | p99 B |
+|---|---:|---:|---:|---:|
+| 2 m | 0.0205 | 0.0225 | 0.0205 | 0.0215 |
+| 10 m | 0.0328 | 0.0348 | 0.0328 | 0.0338 |
+| 50 m | 0.0973 | 0.0993 | 0.0973 | 0.0983 |
+| Combined | 0.1024 | 0.1055 | 0.1024 | 0.1034 |
+
+The host was also running CPU checks. GPU clocks were unlocked.
+Graphics clock samples before and after the runs were 1,770 / 1,770 MHz
+and 225 / 1,770 MHz respectively. The historical copied measurements
+were taken separately. These runs establish neither a trace speedup
+nor a frame time.
+
+### Integrated checks
+
+`scripts/check.sh` passed on a verified Windows archive of the
+implementation tree. It reported 1,816 workspace tests passed, zero
+failed and 103 ignored. The separate default pack check passed.
+Both jobs of [hosted run 49839011273](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49839011273)
+passed on `2937626`. Linux reported 71 standalone passes and 1,818
+workspace passes with zero failures and 103 ignored. All 19 B01
+summary, parity and preview lines on hosted llvmpipe (LLVM 22.1.2,
+Mesa 26.2.4) matched the local software run. All six image hashes
+and 65 Metal translation and pattern checks passed. This validates
+translation only. No Apple device ran this revision.
+
+## Original wide rendering · 15 December 2026
 
 Three implementation commits on `hard-fork/1cm-foundation` follow the
 [indexed palette checkpoint](1cm-indexed-checkpoint.md). This record
@@ -158,9 +242,9 @@ The pinned SHA-256 of the V1 `cm_material_preview` image still
 matched. That check is independent of `material_pixel`, so it shows
 the default `CM_MATERIAL_EXTENT` left V1 material output unchanged.
 
-The workflow does not run `cm_b01 --preview`.
+These three workflow runs predate the `cm_b01 --preview` check.
 
-## Not run
+## Checks omitted on the original three commits
 
 - **Physical RTX 3070 Ti.** Twelve samples over 60 s showed
   `nvcontainer` encoding at 17–18%, NVIDIA Broadcast using the 3D

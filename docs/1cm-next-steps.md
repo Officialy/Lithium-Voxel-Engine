@@ -1,5 +1,56 @@
 # Centimetre development — next steps and session handoff
 
+## Compact B01 preview · 16 December 2026
+
+| Item | Verified state |
+|---|---|
+| Branch | `hard-fork/1cm-foundation` |
+| Implementation | [2937626](https://github.com/Officialy/Lithium-Voxel-Engine/commit/2937626d5e9d5ab975105e287a8fe8e522c470f9), tree `905f97d207046f94dcf22226bdc5005fb30601c7` |
+| Publication | Pushed and verified against the remote branch. This handoff and the [B01 checkpoint](1cm-b01-checkpoint.md) follow as a documentation-only commit. [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains in draft. |
+| Hosted checks | Both jobs of [run 49839011273](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49839011273) passed for `2937626`. Linux had 1,818 workspace passes, zero failures and 103 ignored. The 19 B01 log checks against local results, all six PNG hashes and 65 Metal checks passed. |
+
+The [compact plane](1cm-b01.md#compact-plane-storage) now feeds
+`cm_b01 --preview` and `--time`. Both buffers hold 26,604 bytes each,
+down from 1,898,844. Untimed parity also uploads the copied reference
+at both anchors. It requires exact records at full budget and with
+one fewer probe. The CPU report counts shared branches once per
+stored record. The interactive viewer still uses narrow windows.
+
+### Validation of 2937626
+
+- The size test failed against the copied default before integration.
+  `cargo test --locked -p lithium-render --example cm_b01` then passed
+  18 tests. Targeted Clippy, 71 standalone Rust tests from
+  `scripts/cm_foundation.rs` and 12 tests from
+  `python -B scripts/test_cm_b05_bench.py` passed.
+- Windows Git Bash ran `scripts/check.sh` on an LF archive matching
+  all 1,486 entries of the implementation tree, including 22 links.
+  Formatting, workspace Clippy and the default pack check passed.
+  Workspace tests had 1,816 passes, zero failures and 103 ignored.
+- `cargo build --locked --release -p lithium-render --example cm_b01`
+  built the Windows and WSL executables under `D:\Lithium-Build`.
+  The two `--measure` reports agreed on all 44 lines.
+  WSL llvmpipe ran `--software` and `--preview DIR` twice. All ten
+  workflow log checks and six image hashes passed locally. An initial
+  wrapper for the repeat lost the output directory during shell
+  expansion. Explicit WSL paths fixed it.
+- Windows ran `cm_b01 --hardware "NVIDIA GeForce RTX 3070 Ti"` and
+  the same selector with `--preview DIR` and twice with `--time`.
+  Native Vulkan Int64 matched all 15,053 pairs and 15,053 short
+  replays across both layouts. Each preview checked 541,728 pixels
+  at both anchors. The 50 m orbit had 109,152 hits, 71,424 misses
+  and 3,284,535 probes. All six PNGs matched the copied references
+  and llvmpipe. See the [execution record](1cm-b01-checkpoint.md)
+  for hashes, host conditions and timings.
+
+Logs and images remain under `D:\Lithium-Build` in
+`b01-verified-rtx`, `b01-integration-software`,
+`b01-integration-validation`, `cm-unlit\b01-integration.log`,
+`b01-integrated-windows.log` and `gate-b01-compact.log`.
+No generated files or unrelated changes remain in the checkout.
+No shader or application changes were needed. No Apple GPU or
+interactive viewer checks ran. See [next actions](#next-actions-and-acceptance).
+
 ## B06 test building · 16 December 2026
 
 | Item | Verified state |
@@ -121,8 +172,9 @@ All 15,053 pairs and their short replays passed for each form. The
 copied preview completed, as did the compact 2 m and 10 m orbits.
 An independent GPU job restarted, so the monitor stopped the optional
 comparison before the compact 50 m orbit finished. All ten completed
-PNGs matched their software references. The repository's B01 export
-path is unchanged. No physical trace speedup was measured.
+PNGs matched their software references. That experiment left the
+repository's B01 export path unchanged. The compact integration
+above completed the missing 50 m check.
 
 Builds, captures and logs stay under `D:\Lithium-Build`, including
 `b06-validation.log`, `cm-unlit\b06-verified.log`, `gate-b06-edits.log`
@@ -130,8 +182,8 @@ and the experiment's `run.log` and `preview.log`.
 
 ### Resume
 
-The smaller B01 export and the next B06 geometry tests are independent
-of the outstanding shader profile.
+The next B06 geometry tests are independent of the outstanding shader
+profile.
 See [the ordered work and acceptance criteria](#next-actions-and-acceptance).
 
 ## Scene verification checkpoint · 15 December 2026
@@ -435,18 +487,13 @@ adapters and results.
    [Shader Profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
    exposes them. Keep missing spill counts unknown. Compare B03
    forest measurements with its 0.311 CPU lane proxy separately.
-2. **Integrate the compact B01 preview.** Keep the per-occurrence
-   admission test and its one-reference-short refusal. Finish the
-   compact 50 m preview on the RTX, require identical orbit hits and
-   all six preview sheets, and pin the 26,604-byte upload. The current
-   `cm_viewer` still uses the narrow window path.
-3. **Extend the [B06 edit fixture](1cm-b06.md)** to the full
+2. **Extend the [B06 edit fixture](1cm-b06.md)** to the full
    20 × 10 × 8 m target. Track structural components before and after
    each edit and add the ten-minute PERF-005 churn run. Verify bounded
    residency, exact restores and repeatable p99 measurements. For
    mixed edits replace count-only invalidation with explicit change
    tracking.
-4. **Add a wide indexed material output** only when a wide consumer
+3. **Add a wide indexed material output** only when a wide consumer
    needs deferred palette lookup. Require byte-equal indexed words at
    both anchors on software Vulkan and the RTX.
 
