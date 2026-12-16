@@ -1956,6 +1956,8 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "bytemuck",
+ "egui",
+ "egui-wgpu",
  "env_logger",
  "glam 0.34.1",
  "image",

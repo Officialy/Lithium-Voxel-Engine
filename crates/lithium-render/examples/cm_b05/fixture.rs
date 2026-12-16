@@ -75,7 +75,7 @@ impl Scene {
         })
     }
 
-    fn present(self) -> u128 {
+    pub(super) fn present(self) -> u128 {
         match self {
             Self::Checker => 512_u128.pow(3) / 2,
             Self::Random => RANDOM_PRESENT.iter().sum(),
@@ -114,6 +114,20 @@ impl Scene {
             + cap.leaf_bytes / 4
     }
 
+    /// Materialize the same seeded region with room for later interactive
+    /// edits when the caller supplies a larger budget.
+    pub(super) fn build(self, limits: TreeLimits) -> Result<TreeWorld> {
+        let mut world = TreeWorld::new(RegistryKey([0xb5; 32]), limits);
+        let revision = world.fill_region(0, RegionKey::new([-1, 0, 0])?, 0)?;
+        world.generate_region(
+            revision,
+            RegionKey::new([0; 3])?,
+            REGION_GENERATION_WORK,
+            |p| self.leaf(p),
+        )?;
+        Ok(world)
+    }
+
     pub(super) fn generate(self) -> Result<TreeSnapshot> {
         let cap = self.limits();
         let (unique, charged, serialized) = match self {
@@ -122,23 +136,13 @@ impl Scene {
             Self::Sparse => (LEAF_CELL_COUNT, LEAF_CELL_COUNT * 32, LEAF_CELL_COUNT * 12),
             Self::Random | Self::Slab(_) => (cap.leaves, cap.leaves * 1024, cap.leaf_bytes),
         };
-        let mut world = TreeWorld::new(
-            RegistryKey([0xb5; 32]),
-            TreeLimits {
-                leaf_bytes: charged,
-                leaf_entries: unique,
-                branches: cap.branches,
-                regions: cap.roots,
-                edits: 0,
-            },
-        );
-        let revision = world.fill_region(0, RegionKey::new([-1, 0, 0])?, 0)?;
-        world.generate_region(
-            revision,
-            RegionKey::new([0; 3])?,
-            REGION_GENERATION_WORK,
-            |p| self.leaf(p),
-        )?;
+        let world = self.build(TreeLimits {
+            leaf_bytes: charged,
+            leaf_entries: unique,
+            branches: cap.branches,
+            regions: cap.roots,
+            edits: 0,
+        })?;
         let stats = world.leaf_stats();
         let snapshot = world.snapshot();
         let region = CellBox::new([0; 3], [REGION_EDGE_CM; 3])?;

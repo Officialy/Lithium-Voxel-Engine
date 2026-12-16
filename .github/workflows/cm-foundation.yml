@@ -150,6 +150,10 @@ jobs:
           repair-partition 170663920 546 8 31424 152780 29196 63352 170663920
           repair-wall 170663936 544 1 4100 152641 28936 63160 170663936
           FULL
+          cargo run --locked -p lithium-render --example cm_showcase -- --verify "${RUNNER_TEMP}/showcase" --software 2>&1 | tee "${RUNNER_TEMP}/showcase.log"
+          grep -Fq 'Showcase verified 11 scenes, 33 views,' "${RUNNER_TEMP}/showcase.log"
+          cmp "${RUNNER_TEMP}/showcase/01-plane.png" "${RUNNER_TEMP}/showcase/10-farplane.png"
+          cmp "${RUNNER_TEMP}/showcase/09-destruction.png" "${RUNNER_TEMP}/showcase/09-restored.png"
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1

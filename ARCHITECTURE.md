@@ -260,6 +260,15 @@ Each image batch owns at most one of these material outputs. The
 standalone material pass and preview keep the two raw targets.
 No windowing dependency enters the renderer library.
 
+The [showcase](docs/1cm-showcase.md) uses the native wide path in a
+separate example. A bounded scene supplies the finite range for each
+camera ray. A centre pick reconstructs the identical CPU segment.
+The active world owns one mutable Tree64 and one compact V2 upload.
+A switch builds one replacement on a background thread and publishes
+only after validation. Inactive scenes retain bounded edit histories.
+The showcase reuses the viewer's flight inputs and surface handling.
+HUD and window dependencies stay in example code.
+
 ### 3.1 Threads and the work pool
 
 **One engine work pool** (`lithium_core::work`). All off-frame CPU work in the

@@ -16,6 +16,7 @@ mod cm_walk;
 mod fixture;
 mod gpu;
 mod measure;
+mod plane;
 mod preview;
 mod rays;
 mod time;
@@ -24,25 +25,12 @@ use cm_software::Result;
 use fixture::Layout;
 use glam::UVec2;
 use gpu::Target;
-use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
 use lithium_core::cm_tree::{ExportWindow, Query, SnapshotExport, TreeSnapshot};
 use lithium_render::cm_gpu::{CmGpuError, CmRayQ12, HEADER_WORDS, PackedSnapshot, WideRayQ12};
+use plane::{CENTER, HALF_EDGE, windows};
 use rays::Segment;
 
-const REGIONS: [u32; 3] = [24, 11, 24];
-const CENTER: [i64; 3] = [6160, 2560, 6160];
-const HALF_EDGE: i64 = 6000;
 const WORK: u32 = 256;
-
-fn windows() -> Result<[ExportWindow; 2]> {
-    let edge = WORLD_LIMIT_CM / REGION_EDGE_CM;
-    let near = RegionKey::new([-12, -5, -12])?;
-    let far = RegionKey::new([edge - 24, edge - 11, -edge])?;
-    Ok([
-        ExportWindow::new(near, REGIONS)?,
-        ExportWindow::new(far, REGIONS)?,
-    ])
-}
 
 struct Scene {
     window: ExportWindow,

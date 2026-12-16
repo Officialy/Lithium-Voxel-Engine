@@ -1,6 +1,6 @@
 //! Surface lifecycle only. The last submitted centimetre image lives separately.
 
-use crate::cm_preview::Result;
+use crate::Result;
 use glam::UVec2;
 use lithium_render::present::choose_surface_format;
 use std::sync::Arc;
@@ -18,14 +18,25 @@ pub(super) struct Display {
 }
 
 impl Display {
-    pub fn new(window: &Arc<Window>) -> Result<Self> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    pub fn new(window: &Arc<Window>, wide: bool) -> Result<Self> {
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        if wide {
+            descriptor.backends = wgpu::Backends::VULKAN;
+        }
+        let instance = wgpu::Instance::new(descriptor);
         let surface = instance.create_surface(window.clone())?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
+            power_preference: if wide {
+                wgpu::PowerPreference::HighPerformance
+            } else {
+                wgpu::PowerPreference::default()
+            },
             ..Default::default()
         }))?;
+        if wide && !adapter.features().contains(wgpu::Features::SHADER_INT64) {
+            return Err("The wide showcase requires a Vulkan adapter with SHADER_INT64".into());
+        }
         let config = configuration(&surface, &adapter)?;
         let (device, queue) =
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {

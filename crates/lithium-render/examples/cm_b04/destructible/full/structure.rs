@@ -94,10 +94,17 @@ fn flood(volumes: &mut [u128], [nx, ny, nz]: [usize; 3]) -> Vec<u128> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{LIMITS, windows};
-    use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey};
+    use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
     use lithium_core::cm_store::RegistryKey;
-    use lithium_core::cm_tree::TreeWorld;
+    use lithium_core::cm_tree::{TreeLimits, TreeWorld};
+
+    const LIMITS: TreeLimits = TreeLimits {
+        leaf_bytes: 1 << 16,
+        leaf_entries: 64,
+        branches: 64,
+        regions: 2,
+        edits: 0,
+    };
 
     #[test]
     fn edges_corners_and_row_wraps_do_not_connect() {
@@ -123,7 +130,7 @@ mod tests {
 
     #[test]
     fn invalid_partitions_are_rejected_before_counting() -> Result<()> {
-        let window = windows([1; 3], [0; 3])?[0];
+        let window = ExportWindow::new(RegionKey::new([0; 3])?, [1; 3])?;
         let mut world = TreeWorld::new(RegistryKey([0; 32]), LIMITS);
         world.fill_region(0, RegionKey::new([0; 3])?, 0)?;
         let empty = world.snapshot();
@@ -145,7 +152,9 @@ mod tests {
     #[test]
     fn one_cell_cut_disconnects_across_a_region_seam_at_both_anchors() -> Result<()> {
         let planes = [vec![508, 511, 512, 520], vec![5, 6], vec![2, 3]];
-        for window in windows([2, 1, 1], [-1; 3])? {
+        let edge = WORLD_LIMIT_CM / REGION_EDGE_CM;
+        for near in [[-1; 3], [edge - 2, edge - 1, -edge]] {
+            let window = ExportWindow::new(RegionKey::new(near)?, [2, 1, 1])?;
             let mut world = TreeWorld::new(RegistryKey([0; 32]), LIMITS);
             let [x, y, z] = window.anchor_cm();
             let [rx, ry, rz] = window.anchor_cm().map(|v| v.div_euclid(REGION_EDGE_CM));

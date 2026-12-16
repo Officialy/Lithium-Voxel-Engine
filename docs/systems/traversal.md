@@ -51,6 +51,18 @@ with a maximum combined payload of 63,352 bytes per anchor. During
 replacement the previous set and staged changes coexist, up to
 89,400 bytes. The example alone pays for these checks. It rebuilds
 the structural graph from the exact snapshot after each change.
+
+The [interactive showcase](../1cm-showcase.md) renders these scenes
+with one compact V2 upload at a time. It caps each ray at 65,536 probes
+and the internal image at 1280 × 720. The wide pass reserves 128 bytes per
+slot and eight per pixel, at most 125,337,600 bytes combined, plus the
+1,024-byte palette. The packed scene has a separate 128 MiB limit.
+The host reserves 48 bytes per packet. A camera change records one
+trace and material resolve. An edit retraces retained packets. Changing
+the display mode only draws the presentation pass. An idle window
+sleeps. Scene generation, overlay and explicit verification are separate
+from the normal application frame.
+
 The [B05 correctness check](../1cm-b05.md) uses this same tracer with
 integer packets and a complete CPU reference. At default limits, each
 random-material upload covers one 128 cm layer and its rays stay in

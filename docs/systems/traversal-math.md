@@ -73,6 +73,17 @@ Summing the volumes in each component preserves the count of unit
 cells. A partial or unresolved box fails the check. No voxel graph is
 allocated for the 1.6 billion cells inside the outer bounds.
 
+The [showcase camera](../1cm-showcase.md) defines a finite range
+independently for each ray. For local origin o in ticks, window extent
+e and unit direction d, use the smallest positive wall distance over
+nonzero axes. A positive axis contributes (e − 1 − o) / d and a
+negative axis contributes (o − 1) / |d|. Cap that distance at
+12,288 × 4,096 ticks, round each displacement component to nearest
+with ties to even, then use the checked wide encoder. The one-tick
+inset absorbs rounding. The eye must be at least two ticks inside
+each wall. The pick decodes the packet for (floor(width / 2),
+floor(height / 2)). The fixed-range benchmark cameras are unchanged.
+
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.

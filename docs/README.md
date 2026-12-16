@@ -41,6 +41,8 @@ integration decisions behind that slice. Current work, pending checks and
 the next session's concrete tasks live in
 [next steps and session handoff](1cm-next-steps.md).
 
+Run the [unified 1 cm showcase](1cm-showcase.md) to fly through
+the benchmark scenes, edit voxels and split or repair a building.
 Run the [interactive centimetre viewer](1cm-viewer.md) to explore the
 checked fixture. Press V for materials and L for directional light,
 edit a bar and inspect missing-data and budget states.

@@ -48,6 +48,8 @@ objc2-metal = { version = "0.3.2", optional = true, default-features = false, fe
 objc2-metal-fx = { version = "0.3", optional = true, default-features = false, features = ["std", "MTLFXTemporalScaler"] }
 
 [dev-dependencies]
+egui.workspace = true
+egui-wgpu.workspace = true
 lithium-gen = { workspace = true, features = ["testutil"] }
 lithium-core = { workspace = true, features = ["testutil"] }
 env_logger.workspace = true
@@ -56,6 +58,10 @@ winit.workspace = true
 
 [[example]]
 name = "cm_viewer"
+test = true
+
+[[example]]
+name = "cm_showcase"
 test = true
 
 [[example]]

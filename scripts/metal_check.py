@@ -124,7 +124,9 @@ def main():
             (os.path.basename(p), None)
             for p in paths
             if os.path.basename(p) not in CM_PARTS
-            and (os.path.basename(p) not in included or not re.search(r"@(compute|vertex|fragment)", open(p).read()))
+            # cm_present is also compiled on its own by the small viewer.
+            and (os.path.basename(p) == "cm_present.wgsl" or os.path.basename(p) not in included
+                 or not re.search(r"@(compute|vertex|fragment)", open(p).read()))
         ]
         cm_sources = {}
         # Match cm_gpu::surface's compile-time concatenation. Both helpers
