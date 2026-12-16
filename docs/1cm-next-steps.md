@@ -1,5 +1,139 @@
 # Centimetre development — next steps and session handoff
 
+## B06 test building · 16 December 2026
+
+| Item | Verified state |
+|---|---|
+| Branch | `hard-fork/1cm-foundation` |
+| Implementation | [22b6a1f](https://github.com/Officialy/Lithium-Voxel-Engine/commit/22b6a1f3094dd1f65faf4f69f666a9f3f79297f2), tree `9f809e3175c4d2774781d37f6b6dab535fe28444` |
+| Publication | Pushed and checked against the remote branch. This handoff follows as a documentation-only commit. No other local changes. [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains in draft. |
+| Hosted checks | Both jobs passed for the previous [9deee56 run](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49672747214). The next commit, `114f9aa`, changed only this file. Both jobs passed for [22b6a1f](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49814357097), including workspace tests, software Vulkan and 65 Metal checks. All 20 hosted B06 result lines matched the local Vulkan run. |
+
+[The B06 example](1cm-b06.md) reuses the B04 test building. The drill
+clears eight wall cells in one region. The cut clears 68,640 floor
+cells across four regions. Each repair reverses one change. Tests
+recheck old snapshots, reject stale revisions and require recovery
+after a failed cache update. Every immediate repeat leaves the
+revision and all root uploads unchanged.
+
+### Checks on the implementation
+
+- The CLI regression failed before `--destructible` existed.
+  `cargo test --locked -p lithium-render --example cm_b04 --example cm_b03 --example cm_b01`
+  passed 14, 10 and 15 tests respectively. Targeted Clippy and formatting passed.
+- Windows Git Bash ran `scripts/check.sh` from an LF archive matching
+  all 1,486 Git tree entries, including 22 links. Formatting, workspace
+  Clippy and the default pack check passed. Workspace tests had
+  1,813 passes, zero failures and 103 ignored tests.
+- `rustc --edition=2024 --test scripts/cm_foundation.rs` and its test
+  binary passed all 71 tests. `python -B scripts/test_cm_b05_bench.py`
+  passed all 12 tests.
+- WSL release runs of `cm_b03 --software`, `cm_b04 --software` and
+  `cm_b04 --destructible --software` passed on CPU Vulkan with
+  llvmpipe, LLVM 20.1.2, Mesa 25.2.8 and `SHADER_INT64`.
+  The workflow's four B03/B04 and 15 B06 checks matched the log.
+  All five B06 states matched across both anchors for 56,518 wide
+  rays each, including the one-probe-short replay. Each lookup pass
+  checked 89,868 cells per anchor. V1 root traffic for the drill and
+  cut was 5,312 and 21,012 bytes per anchor. The separate V2 checks
+  uploaded complete windows. See [the traffic table](1cm-b06.md#what-gets-uploaded).
+- The RTX 3070 Ti matched the B06 results, including every root byte
+  count and probe total. The native B01/B09 check matched all 15,053
+  ray pairs and one-probe-short replays. The B03 tree and forest and
+  both B04 scenes reproduced their previous exact results.
+  No shader source changed. Metal translation passed on hosted Linux.
+  No Apple GPU runtime checks ran.
+
+### Hardware verification
+
+The earlier independent GPU run had ended before the hardware checks.
+Windows GPU engine samples showed desktop activity only. The release
+programs selected `NVIDIA GeForce RTX 3070 Ti`, Vulkan driver 621.47
+and native `SHADER_INT64`. Each of these calls used the suffix
+`--hardware "NVIDIA GeForce RTX 3070 Ti"` and the build directory
+`D:\Lithium-Build\release\examples`.
+
+- `cm_b01` and `cm_b01 --time`
+- `cm_b03` and `cm_b03 --forest`
+- `cm_b04`, `cm_b04 --city` and `cm_b04 --destructible`
+
+The first repeat stopped before dispatch on a desktop load spike.
+It restarted after three consecutive quiet samples. GPU clocks were
+unlocked. Each timing used 100 warmup and 300 measured rounds per set.
+The table reports nearest-rank device medians for the full ray sets.
+Use the recorded clock samples as context. Small differences do not
+establish a speedup.
+
+| Scene and export | Run 1 (ms) | Run 2 (ms) |
+|---|---:|---:|
+| B01 orbit, per occurrence | 0.1055 | Not run |
+| B03 forest, shared | 2.2088 | 2.2098 |
+| B03 forest, compact | 2.1944 | 2.1944 |
+| B04 building, per occurrence | 0.1638 | 0.1638 |
+| B04 building, shared | 0.1638 | 0.1638 |
+| B04 building, compact | 0.1618 | 0.1618 |
+| B04 city, shared | 0.2836 | 0.2836 |
+| B04 city, compact | 0.2806 | 0.2806 |
+
+Sustained desktop activity prevented a second quiet B01 timing run
+and a new paired B05 suite. The installed tools did not include Nsight
+Graphics. Shader registers, spills and active lanes remain unmeasured.
+No traversal default changed. Hardware logs and clock samples are in
+`D:\Lithium-Build\b06-rtx-22b6a1f`.
+
+### CPU edit times
+
+One Windows release run of `cm_b04 --destructible` on a Ryzen 9 3900X
+with 64 GiB RAM, Windows build 28120, used 100 warmups and 300 timed
+transactions per operation. Nearest-rank percentiles cover the edit
+calls only. Other workloads were active. These are single-run samples.
+
+| Operation | p50 (ms) | p99 (ms) |
+|---|---:|---:|
+| Drill | 0.0246 | 0.0352 |
+| Floor cut | 0.1766 | 0.2372 |
+| Repair floor | 0.1196 | 0.1580 |
+| Repair wall | 0.0247 | 0.0367 |
+
+### B01 compact export experiment
+
+A separate archive of `22b6a1f` under `D:\Lithium-Build\b01-probe-22b6a1f`
+added a temporary comparison example. It timed `export` and
+`export_compact` on the same snapshot in alternating order. Each
+anchor had 100 warmup and 300 measured pairs in WSL release mode.
+Verification and buffer creation ran outside each CPU timer.
+
+| Export | Branches | Child references | V2 bytes | Near p50 / p99 (ms) | Far p50 / p99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| Per occurrence | 9,412 | 430,711 | 1,898,844 | 5.603 / 7.800 | 5.283 / 7.096 |
+| Compact | 13 | 247 | 26,604 | 3.936 / 5.454 | 3.684 / 4.931 |
+
+The repeated plane shares branch subtrees even with zero mixed leaves.
+Both forms retained all 6,336 roots. The 15,053 packet pairs and
+full-budget hit records matched on llvmpipe, and both forms passed the
+one-probe-short replay. Each preview verified 541,728 pixels across
+24 views at both anchors. All six material and diagnostic PNGs matched
+by SHA-256 between forms on llvmpipe.
+
+The first Windows experiment stopped during CPU setup when another
+Cargo process started. The retry checked both forms on the RTX.
+All 15,053 pairs and their short replays passed for each form. The
+copied preview completed, as did the compact 2 m and 10 m orbits.
+An independent GPU job restarted, so the monitor stopped the optional
+comparison before the compact 50 m orbit finished. All ten completed
+PNGs matched their software references. The repository's B01 export
+path is unchanged. No physical trace speedup was measured.
+
+Builds, captures and logs stay under `D:\Lithium-Build`, including
+`b06-validation.log`, `cm-unlit\b06-verified.log`, `gate-b06-edits.log`
+and the experiment's `run.log` and `preview.log`.
+
+### Resume
+
+The smaller B01 export and the next B06 geometry tests are independent
+of the outstanding shader profile.
+See [the ordered work and acceptance criteria](#next-actions-and-acceptance).
+
 ## Scene verification checkpoint · 15 December 2026
 
 | Item | State |
@@ -55,7 +189,7 @@ The compact uploads stayed at 592,296 bytes for the forest and
 physical GPU results or hardware timings.
 Logs and build output remain under `D:\Lithium-Build` outside Git.
 
-### Next steps
+### Next steps at the previous checkpoint
 
 1. Verify hosted CI against the latest pushed revision,
    including the pinned B01/B03/B04 results.
@@ -287,34 +421,34 @@ adapters and results.
 
 ## Next actions and acceptance
 
-1. **Profile the B05 shaders and repeat on an idle host** before
-   changing any default. Two more [RTX suites](1cm-rtx-checkpoint.md#two-repeat-suites)
-   with recorded clocks confirmed a 14–17% device-time gain from leaf
-   reuse on the checkerboard and sparse band in every round, and no
-   resolved difference on random layers. The host still ran desktop
-   applications (21–24% GPU busy), clocks were unlocked, and no shader
-   profile exists: Nsight Compute does not profile Vulkan compute, so
-   register use, spills and active lanes need Nsight Graphics or an
-   equivalent, which is not installed. Root traversal stays the
-   default. The same profile should measure active lanes on the B03
-   forest, whose timing points to its slowest rays, and set them
-   against its 0.311 CPU lane proxy.
-2. **Add a wide indexed material output** only if a wide consumer needs
-   deferred palette lookup. Wrap `CmIndexedOutput` as `WideMaterialPass`
-   wraps the raw output, with the same extent override, and require
-   byte-equal indexed words at both anchors on lavapipe and the RTX.
-3. **Use the compact export for wide uploads** where exports are built
-   for the GPU (the wide preview and viewer), since it is exact and no
-   slower in B03 and B04. Measure export time and upload size for B01
-   first; its aligned plane already shares little. Keep `export` and
-   `export_shared` for callers that need per-occurrence records.
-4. **B06 destructible building**: reuse the B04 building, apply a fixed
-   1 cm drill and large-cut edit script through `TreeWorld` edits, and
-   measure edit p50/p99, the dirty regions re-exported and uploaded, and
-   exact rays before and after each edit against the brute-force walk.
-5. **Repeat the B01, B03 and B04 timing** on an idle host with recorded
-   clocks, at least two runs each, before drawing conclusions from
-   differences under 3%.
+1. **Profile B05 before changing traversal defaults.** With exclusive
+   access on an idle host, repeat `cm_b01 --time` and the B05 paired
+   suite with clock telemetry. Use the hardware selector above. The
+   [earlier RTX suites](1cm-rtx-checkpoint.md#two-repeat-suites) found
+   a repeatable benefit on checkerboard and sparse scenes. Root
+   traversal stays the default. A Vulkan shader profiler is still
+   needed. For headless `cm_b05 --bench sparse --hardware "NVIDIA GeForce RTX 3070 Ti"`
+   and the same command with `--leaf-cache`, use
+   [GPU Trace submit limits](https://docs.nvidia.com/nsight-graphics/UserGuide/gpu-trace-overview.html)
+   to isolate warmed dispatches. Repeat for checker and random.
+   Record registers per thread and active threads per warp when
+   [Shader Profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
+   exposes them. Keep missing spill counts unknown. Compare B03
+   forest measurements with its 0.311 CPU lane proxy separately.
+2. **Integrate the compact B01 preview.** Keep the per-occurrence
+   admission test and its one-reference-short refusal. Finish the
+   compact 50 m preview on the RTX, require identical orbit hits and
+   all six preview sheets, and pin the 26,604-byte upload. The current
+   `cm_viewer` still uses the narrow window path.
+3. **Extend the [B06 edit fixture](1cm-b06.md)** to the full
+   20 × 10 × 8 m target. Track structural components before and after
+   each edit and add the ten-minute PERF-005 churn run. Verify bounded
+   residency, exact restores and repeatable p99 measurements. For
+   mixed edits replace count-only invalidation with explicit change
+   tracking.
+4. **Add a wide indexed material output** only when a wide consumer
+   needs deferred palette lookup. Require byte-equal indexed words at
+   both anchors on software Vulkan and the RTX.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.
