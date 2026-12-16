@@ -3,7 +3,7 @@
 //! anchor. Every record, point and pixel is compared across anchors and with
 //! the CPU references before the GPU images are saved.
 
-use super::gpu::Target;
+use super::gpu::{Pair, Target};
 use super::{Prepared, Result, Scene, WORK, rays};
 use glam::UVec2;
 use image::{ImageFormat, RgbaImage};
@@ -240,22 +240,15 @@ fn verify_pixel(scene: &Scene, packet: WideRayQ12, hit: CmHit, totals: &mut Tota
 /// Render and verify all prescribed views on `target`, then save the GPU
 /// material and diagnostic sheets per radius.
 pub(super) fn run(target: &Target, prepared: &Prepared, out: &Path) -> Result<()> {
-    let Prepared {
-        near,
-        far,
-        a,
-        b,
-        words,
-    } = prepared;
+    let Prepared { near, far, compact } = prepared;
     std::fs::create_dir_all(out)?;
-    let (device, queue) = target.device()?;
-    let near_gpu = WideSnapshotGpu::new(&device, a, *words)?;
-    let far_gpu = near_gpu.with_snapshot(&device, b, *words)?;
-    let table = CmMaterialTable::new(a.registry(), colors());
+    let pair = Pair::new(target, compact, None)?;
+    let (device, queue, near_gpu, far_gpu) = pair.parts();
+    let table = CmMaterialTable::new(compact.a.registry(), colors());
     let palette = colors();
     let mut lanes = [
-        Lane::new(&device, &near_gpu, &table)?,
-        Lane::new(&device, &far_gpu, &table)?,
+        Lane::new(device, near_gpu, &table)?,
+        Lane::new(device, far_gpu, &table)?,
     ];
     let mut packets = Vec::with_capacity(COUNT);
     let mut far_packets = Vec::with_capacity(COUNT);
@@ -283,11 +276,11 @@ pub(super) fn run(target: &Target, prepared: &Prepared, out: &Path) -> Result<()
             }
             let mut encoder = device.create_command_encoder(&Default::default());
             for lane in &mut lanes {
-                lane.record(&queue, &mut encoder, &packets)?;
+                lane.record(queue, &mut encoder, &packets)?;
             }
             queue.submit([encoder.finish()]);
-            lanes[0].read(&device, &mut view)?;
-            lanes[1].read(&device, &mut far_view)?;
+            lanes[0].read(device, &mut view)?;
+            lanes[1].read(device, &mut far_view)?;
             if view != far_view || view.hits.len() != COUNT || view.material.len() != COUNT {
                 return Err("B09 changed wide records, points or images".into());
             }

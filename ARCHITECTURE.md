@@ -183,7 +183,10 @@ with a version 2 header admitting up to 24 roots per axis. Its 52-bit
 crossing products require native `SHADER_INT64`, with no fallback.
 V1 types and passes keep the two-root limit. The full
 [B01/B09 layered plane](docs/1cm-b01.md) checks this wide query at
-both ends of the world against an independent plane oracle.
+both ends of the world against an independent plane oracle. Its
+preview and timer share identical subtrees within each V2 upload.
+The parity check also traces the per-occurrence layout and requires
+identical records at full and reduced probe budgets.
 `WideQ12Batch`, `WideSurfacePass`, `WideMaterialPass` and
 `cm_camera::WidePerspectiveQ12` wrap the V1 batch, surface, material
 and camera machinery in separate types, so V1 APIs admit no wider

@@ -4,7 +4,7 @@
 
 use super::cm_walk::{Limit, Q, Time, Walk};
 use super::rays::{self, Entry, Segment};
-use super::{Prepared, Result, Scene, WORK};
+use super::{Layout, Prepared, Result, Scene, WORK, exports};
 use lithium_core::cm_tree::{ExportRef, Query, SnapshotExport};
 use std::collections::BTreeSet;
 /// Flat-walk cube edges in centimetres: unit cells, uniform tiles, roots.
@@ -178,7 +178,8 @@ fn payload(export: &SnapshotExport) -> Result<Vec<Level>> {
             frontier.push(index);
         }
     }
-    let mut visited = 0;
+    // Several roots or children can point to a single stored branch.
+    let mut seen = vec![false; export.branches().len()];
     while !frontier.is_empty() {
         let mut level = Level::default();
         let mut next = Vec::new();
@@ -187,7 +188,10 @@ fn payload(export: &SnapshotExport) -> Result<Vec<Level>> {
                 .branches()
                 .get(index as usize)
                 .ok_or("B01 export branch index out of range")?;
-            visited += 1;
+            if seen[index as usize] {
+                continue;
+            }
+            seen[index as usize] = true;
             level.branches += 1;
             let explicit = u64::from(branch.mask.count_ones());
             let first = branch.first_child as usize;
@@ -211,7 +215,7 @@ fn payload(export: &SnapshotExport) -> Result<Vec<Level>> {
         frontier = next;
     }
     let explicit: u64 = levels[1..].iter().map(Level::explicit).sum();
-    if visited != export.branches().len() || explicit != export.children().len() as u64 {
+    if seen.contains(&false) || explicit != export.children().len() as u64 {
         return Err("B01 payload walk did not visit every branch and child once".into());
     }
     Ok(levels)
@@ -246,8 +250,16 @@ fn report_payload(levels: &[Level], export: &SnapshotExport) {
 /// Measure every orbit and the seams at both anchors, requiring identical
 /// counts and the recorded GPU probe totals.
 pub(super) fn run(prepared: &Prepared) -> Result<()> {
-    for export in [&prepared.a, &prepared.b] {
-        report_payload(&payload(export)?, export);
+    let copied = exports(&prepared.near, &prepared.far, Layout::Copied)?;
+    for pair in [&copied, &prepared.compact] {
+        for export in [&pair.a, &pair.b] {
+            eprintln!(
+                "payload {} anchor={:?}",
+                pair.layout.name(),
+                export.window().anchor_cm()
+            );
+            report_payload(&payload(export)?, export);
+        }
     }
     let mut sets = Vec::new();
     for radius in [200, 1000, 5000] {
@@ -287,6 +299,28 @@ pub(super) fn run(prepared: &Prepared) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_children_count_once_per_stored_branch() -> Result<()> {
+        let window = crate::windows()?[0];
+        let tree = crate::fixture::build(window)?;
+        let levels = payload(&Layout::Compact.export(&tree, window)?)?;
+        assert_eq!(levels.len(), 3);
+        assert_eq!(levels[0].branch_refs, 576);
+        assert_eq!(
+            (
+                levels[1].branches,
+                levels[1].branch_refs,
+                levels[1].implicit_air
+            ),
+            (9, 100, 476)
+        );
+        assert_eq!(
+            (levels[2].branches, levels[2].solid, levels[2].implicit_air),
+            (4, 147, 109)
+        );
+        Ok(())
+    }
 
     fn segment(start: [i64; 3], delta: [i32; 3]) -> Segment {
         Segment { start, delta }

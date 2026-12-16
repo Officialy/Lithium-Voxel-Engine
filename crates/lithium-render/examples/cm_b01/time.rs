@@ -25,8 +25,8 @@ fn lane_utilization(hits: &[CmHit]) -> f64 {
 }
 
 pub(super) fn run(target: &Target, prepared: &Prepared) -> Result<()> {
-    let pair = Pair::new(target, &prepared.a, &prepared.b, prepared.words)?;
-    let (device, queue, near) = pair.parts();
+    let pair = Pair::new(target, &prepared.compact, None)?;
+    let (device, queue, near, _) = pair.parts();
     let orbits = checked_orbits()?;
     let count = orbits.len() * rays::COUNT;
     let mut all_packets = Vec::with_capacity(count);

@@ -37,6 +37,9 @@ See [the camera and Q12 contract](../1cm-perspective.md).
 `WideSnapshotGpu` reuses this module with a V2 window of up to 24 roots
 per axis and native u64 products only. The
 [B01/B09 fixture](../1cm-b01.md) checks it on the full layered plane.
+Its [compact export](../1cm-b01.md#compact-plane-storage) shares stored
+branches. The compact and copied paths must agree on the probe count
+and on the budget failure when given one fewer probe.
 The [forest](../1cm-b03.md) and [city](../1cm-b04.md) compare results
 across export forms and anchors. Their CPU reference verifies both the
 reported work and the first failing budget before timing.

@@ -21,6 +21,7 @@ mod rays;
 mod time;
 
 use cm_software::Result;
+use fixture::Layout;
 use glam::UVec2;
 use gpu::Target;
 use lithium_core::centimetres::{REGION_EDGE_CM, RegionKey, WORLD_LIMIT_CM};
@@ -50,10 +51,9 @@ struct Scene {
 
 impl Scene {
     fn build(window: ExportWindow) -> Result<Self> {
-        Ok(Self {
-            window,
-            tree: fixture::build(window)?,
-        })
+        let tree = fixture::build(window)?;
+        fixture::check(&tree, window)?;
+        Ok(Self { window, tree })
     }
 
     fn verify(&self, segment: Segment) -> Result<Option<u64>> {
@@ -137,10 +137,15 @@ fn check_camera(scenes: [&Scene; 2], radius: i64, segments: &[Segment]) -> Resul
     Ok(())
 }
 
-/// Both complete scenes, their identical exports and the packed word count.
+/// Preview and timing need only the compact snapshots.
 struct Prepared {
     near: Scene,
     far: Scene,
+    compact: Exports,
+}
+
+struct Exports {
+    layout: Layout,
     a: SnapshotExport,
     b: SnapshotExport,
     words: usize,
@@ -150,8 +155,13 @@ fn prepare() -> Result<Prepared> {
     let [near, far] = windows()?;
     let near = Scene::build(near)?;
     let far = Scene::build(far)?;
-    let a = fixture::export(&near.tree, near.window)?;
-    let b = fixture::export(&far.tree, far.window)?;
+    let compact = exports(&near, &far, Layout::Compact)?;
+    Ok(Prepared { near, far, compact })
+}
+
+fn exports(near: &Scene, far: &Scene, layout: Layout) -> Result<Exports> {
+    let a = layout.export(&near.tree, near.window)?;
+    let b = layout.export(&far.tree, far.window)?;
     if a.roots() != b.roots()
         || a.branches() != b.branches()
         || a.children() != b.children()
@@ -166,7 +176,8 @@ fn prepare() -> Result<Prepared> {
         return Err("V1 packer did not reject the B01 root grid".into());
     }
     eprintln!(
-        "B01/B09 roots={} branches={} refs={} leaves={} bytes={} anchors={:?}/{:?}",
+        "B01/B09 {} roots={} branches={} refs={} leaves={} bytes={} anchors={:?}/{:?}",
+        layout.name(),
         a.roots().len(),
         a.branches().len(),
         a.children().len(),
@@ -175,9 +186,8 @@ fn prepare() -> Result<Prepared> {
         near.window.anchor_cm(),
         far.window.anchor_cm()
     );
-    Ok(Prepared {
-        near,
-        far,
+    Ok(Exports {
+        layout,
         a,
         b,
         words,
@@ -203,15 +213,10 @@ fn checked_orbits() -> Result<Vec<(i64, Vec<Segment>)>> {
 }
 
 fn run(target: Option<gpu::Target>) -> Result<()> {
-    let Prepared {
-        near,
-        far,
-        a,
-        b,
-        words,
-    } = prepare()?;
+    let Prepared { near, far, compact } = prepare()?;
+    let copied = exports(&near, &far, Layout::Copied)?;
     let pair = target
-        .map(|target| gpu::Pair::new(&target, &a, &b, words))
+        .map(|target| gpu::Pair::new(&target, &compact, Some(&copied)))
         .transpose()?;
     let mut native = 0;
     let mut verify = |segments: &[Segment]| -> Result<()> {
@@ -239,6 +244,7 @@ fn run(target: Option<gpu::Target>) -> Result<()> {
     verify(&rays::seams())?;
     if pair.is_some() {
         eprintln!("B01/B09 native parity: {native} exact pairs and {native} one-probe-short pairs");
+        eprintln!("B01/B09 copied parity: {native} exact pairs and {native} one-probe-short pairs");
     }
     Ok(())
 }
@@ -298,6 +304,15 @@ fn main() -> Result<()> {
 #[test]
 fn complete_b01_and_b09() -> Result<()> {
     run(None)
+}
+
+#[test]
+fn compact_plane_fits_the_preview_budget() -> Result<()> {
+    let prepared = prepare()?;
+    assert_eq!(prepared.compact.words * 4, 26_604);
+    let copied = exports(&prepared.near, &prepared.far, Layout::Copied)?;
+    assert_eq!(copied.words * 4, 1_898_844);
+    Ok(())
 }
 
 #[test]

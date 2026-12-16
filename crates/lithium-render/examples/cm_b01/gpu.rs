@@ -1,8 +1,8 @@
 //! Explicit native-Int64 parity, including first failing probe allowances,
 //! on a CPU Vulkan adapter or one exactly named discrete adapter.
 
-use super::{Result, Scene, Segment, WORK, cm_clock, cm_discrete, cm_software};
-use lithium_core::cm_tree::{Query, SnapshotExport};
+use super::{Exports, Result, Scene, Segment, WORK, cm_clock, cm_discrete, cm_software};
+use lithium_core::cm_tree::Query;
 use lithium_render::cm_gpu::{CmHit, CmStatus, WideRayQ12, WideSnapshotGpu};
 
 /// Where wide GPU work runs. Neither choice falls back to the other.
@@ -54,6 +54,7 @@ pub(super) struct Pair {
     queue: wgpu::Queue,
     near: WideSnapshotGpu,
     far: WideSnapshotGpu,
+    copied: Option<[WideSnapshotGpu; 2]>,
 }
 
 /// Full-budget inputs and the exact records checked at both anchors.
@@ -62,24 +63,46 @@ pub(super) struct Verified {
     pub hits: Vec<CmHit>,
 }
 
-impl Pair {
-    pub fn new(
-        target: &Target,
-        a: &SnapshotExport,
-        b: &SnapshotExport,
-        words: usize,
-    ) -> Result<Self> {
-        let (device, queue) = target.device()?;
-        let near = WideSnapshotGpu::new(&device, a, words)?;
-        let far = WideSnapshotGpu::new(&device, b, words)?;
-        for (gpu, cpu) in [(&near, a), (&far, b)] {
-            if gpu.window() != cpu.window()
-                || gpu.registry() != cpu.registry()
-                || gpu.revision() != cpu.revision()
-            {
-                return Err("incorrect wide upload metadata".into());
-            }
+fn upload(
+    device: &wgpu::Device,
+    exports: &Exports,
+    shared: Option<&WideSnapshotGpu>,
+) -> Result<[WideSnapshotGpu; 2]> {
+    let Exports {
+        layout,
+        a,
+        b,
+        words,
+    } = exports;
+    let near = match shared {
+        Some(gpu) => gpu.with_snapshot(device, a, *words)?,
+        None => WideSnapshotGpu::new(device, a, *words)?,
+    };
+    let far = near.with_snapshot(device, b, *words)?;
+    for (gpu, cpu) in [(&near, a), (&far, b)] {
+        if gpu.window() != cpu.window()
+            || gpu.registry() != cpu.registry()
+            || gpu.revision() != cpu.revision()
+            || gpu.size_bytes() != 4 * *words as u64
+        {
+            return Err("incorrect wide upload metadata or buffer size".into());
         }
+    }
+    eprintln!(
+        "B01/B09 {} upload: {} bytes per anchor",
+        layout.name(),
+        near.size_bytes()
+    );
+    Ok([near, far])
+}
+
+impl Pair {
+    pub fn new(target: &Target, compact: &Exports, copied: Option<&Exports>) -> Result<Self> {
+        let (device, queue) = target.device()?;
+        let [near, far] = upload(&device, compact, None)?;
+        let copied = copied
+            .map(|exports| upload(&device, exports, Some(&near)))
+            .transpose()?;
         eprintln!(
             "B01/B09 SHADER_INT64 enabled: {}",
             device.features().contains(wgpu::Features::SHADER_INT64)
@@ -89,12 +112,20 @@ impl Pair {
             queue,
             near,
             far,
+            copied,
         })
     }
 
-    /// The device, its queue and the near-anchor upload, for timing.
-    pub fn parts(&self) -> (&wgpu::Device, &wgpu::Queue, &WideSnapshotGpu) {
-        (&self.device, &self.queue, &self.near)
+    /// Preview and timing share the compact uploads and pipeline.
+    pub fn parts(
+        &self,
+    ) -> (
+        &wgpu::Device,
+        &wgpu::Queue,
+        &WideSnapshotGpu,
+        &WideSnapshotGpu,
+    ) {
+        (&self.device, &self.queue, &self.near, &self.far)
     }
 
     /// Full-budget packets of `segments`, required identical at both
@@ -126,6 +157,14 @@ impl Pair {
             || hits != self.far.trace(&self.device, &self.queue, packets)?
         {
             return Err("B09 changed wide Q12 records".into());
+        }
+        // Replay the very same packets, including the reduced budgets.
+        if let Some(copied) = &self.copied {
+            for gpu in copied {
+                if hits != gpu.trace(&self.device, &self.queue, packets)? {
+                    return Err("B01 compact and copied records differ".into());
+                }
+            }
         }
         Ok(hits)
     }

@@ -103,7 +103,9 @@ pipelines, refuse a retrace until a fresh upload and match the edited
 image's first three pixels.
 
 `--preview` renders all prescribed orbit views at 198 × 114, six times
-the verification grid in each dimension. Two retained lanes, one per
+the verification grid in each dimension. It uploads only the
+[compact plane](1cm-b01.md#compact-plane-storage), checking 26,604
+bytes per buffer on a shared trace pipeline. Two retained lanes, one per
 anchor, receive the same packets in one submission per view. Each lane
 keeps its `WideMaterialPass`, `CmDiagnostic` and capture buffers across
 all views. Hits, points and both images must be byte-identical at both
@@ -120,10 +122,9 @@ On llvmpipe (LLVM 20.1.2, Mesa 25.2.8) with `SHADER_INT64` enabled:
 | 10 m | 180,576 | 109,152 | 71,424 | 180,576 | 1,084,104 | 9 |
 | 50 m | 180,576 | 109,152 | 71,424 | 180,576 | 3,284,535 | 25 |
 
-Under `time cargo run` the run with material and diagnostic images
-took 40 s of wall time. Cargo's up-to-date check over the WSL mount
-reported 20 s of that before the example started. This is a
-correctness run, not a timing. The example writes the GPU material and
+The software Vulkan workflow checks the 50 m counts above and the
+SHA-256 hashes of all six PNGs against the per-occurrence reference.
+The example writes the GPU material and
 diagnostic images of all eight views as one sheet each per radius. The
 view geometry and range scale with the radius and every segment ends
 inside the footprint, so all three sheets show the same top face and

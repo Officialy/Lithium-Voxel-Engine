@@ -18,7 +18,7 @@ const SUBTREES: usize = 94 * 94;
 const BRANCHES: usize = 24 * 24 + SUBTREES;
 const TILES: usize = 375 * 375;
 const LAYER_WORK: usize = BRANCHES + TILES;
-const LIMITS: ExportLimits = ExportLimits {
+const COPIED: ExportLimits = ExportLimits {
     roots: ROOTS,
     branches: BRANCHES,
     // The 128 cm cubes contain at least as much air as any one material.
@@ -26,6 +26,13 @@ const LIMITS: ExportLimits = ExportLimits {
     child_refs: SUBTREES + 3 * TILES,
     leaves: 0,
     leaf_bytes: 0,
+};
+// On each horizontal axis a root has leading, interior and trailing
+// forms. Its 128 cm children have only leading and full forms.
+const COMPACT: ExportLimits = ExportLimits {
+    branches: 3 * 3 + 2 * 2,
+    child_refs: (3 + 4 + 3) * (3 + 4 + 3) + 3 * (3 + 4) * (3 + 4),
+    ..COPIED
 };
 
 fn layer_min(window: ExportWindow, material: u8) -> [i64; 3] {
@@ -109,8 +116,8 @@ fn check_faces(snapshot: &TreeSnapshot, window: ExportWindow, id: u8) -> Result<
     Ok(faces)
 }
 
-/// Check layer coverage, the surrounding air and exact export admission.
-pub(super) fn export(snapshot: &TreeSnapshot, window: ExportWindow) -> Result<SnapshotExport> {
+/// Check layer coverage and the surrounding air once per source tree.
+pub(super) fn check(snapshot: &TreeSnapshot, window: ExportWindow) -> Result<()> {
     let min = window.anchor_cm();
     let max = std::array::from_fn(|i| min[i] + i64::from(window.extent_cm()[i]));
     let whole = CellBox::new(min, max)?;
@@ -131,29 +138,87 @@ pub(super) fn export(snapshot: &TreeSnapshot, window: ExportWindow) -> Result<Sn
         return Err(format!("B01 exterior faces {faces:?} do not total {EXTERIOR_FACES}").into());
     }
     eprintln!("B01 exposed unit faces {faces:?} total {EXTERIOR_FACES}");
-    let short = ExportLimits {
-        child_refs: LIMITS.child_refs - 1,
-        ..LIMITS
-    };
-    if !matches!(
-        snapshot.export(window, short),
-        Err(ExportError::ChildRefBudget)
-    ) {
-        return Err("B01 expected a child-reference budget refusal".into());
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Layout {
+    Compact,
+    Copied,
+}
+
+impl Layout {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Compact => "compact",
+            Self::Copied => "copied",
+        }
     }
-    let export = snapshot.export(window, LIMITS)?;
-    if export.roots().contains(&ExportRef::Unknown)
-        || export.branches().len() != BRANCHES
-        || export.children().len() != LIMITS.child_refs
-    {
-        return Err("B01 unexpected export shape or missing data".into());
+
+    pub fn export(self, snapshot: &TreeSnapshot, window: ExportWindow) -> Result<SnapshotExport> {
+        let (limits, export) = match self {
+            Self::Compact => (COMPACT, snapshot.export_compact(window, COMPACT)?),
+            Self::Copied => {
+                let short = ExportLimits {
+                    child_refs: COPIED.child_refs - 1,
+                    ..COPIED
+                };
+                if !matches!(
+                    snapshot.export(window, short),
+                    Err(ExportError::ChildRefBudget)
+                ) {
+                    return Err("B01 expected a copied child-reference budget refusal".into());
+                }
+                (COPIED, snapshot.export(window, COPIED)?)
+            }
+        };
+        if export.roots().len() != ROOTS
+            || export.roots().contains(&ExportRef::Unknown)
+            || export.branches().len() != limits.branches
+            || export.children().len() != limits.child_refs
+            || !export.leaves().is_empty()
+        {
+            return Err(format!(
+                "B01 unexpected {} export shape or missing data",
+                self.name()
+            )
+            .into());
+        }
+        Ok(export)
     }
-    Ok(export)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_budgets_count_distinct_subtrees() -> Result<()> {
+        let window = crate::windows()?[0];
+        let tree = build(window)?;
+        let short = ExportLimits {
+            branches: 12,
+            ..COMPACT
+        };
+        assert!(matches!(
+            tree.export_compact(window, short),
+            Err(ExportError::BranchBudget)
+        ));
+        let short = ExportLimits {
+            child_refs: 246,
+            ..COMPACT
+        };
+        assert!(matches!(
+            tree.export_compact(window, short),
+            Err(ExportError::ChildRefBudget)
+        ));
+        let export = Layout::Compact.export(&tree, window)?;
+        assert_eq!(
+            (export.branches().len(), export.children().len()),
+            (13, 247)
+        );
+        Ok(())
+    }
 
     #[test]
     fn full_footprint_and_material_order_at_origin() -> Result<()> {
