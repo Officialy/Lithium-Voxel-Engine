@@ -57,6 +57,12 @@ count `p` only for `1 ≤ p ≤ work`. The CPU must return the same hit or
 miss at `p` and exhaust its budget at `p - 1`. The first check detects
 undercounting and the second detects overcounting.
 
+For [B06](../1cm-b06.md), every changed cell in one transaction
+moves from air to occupied or every changed cell moves the other way.
+The absolute difference of a root's occupied counts therefore equals
+the number of cells changed in it. Mixed operations or substitutions
+between two occupied materials invalidate this identity.
+
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.

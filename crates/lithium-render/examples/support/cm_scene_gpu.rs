@@ -34,22 +34,22 @@ pub(super) enum Target {
 }
 
 impl Target {
-    fn device(&self) -> Result<(wgpu::Device, wgpu::Queue)> {
+    pub(super) fn device(&self) -> Result<(wgpu::Device, wgpu::Queue)> {
         let required = wgpu::Features::SHADER_INT64;
-        let Self::Hardware(name) = self else {
-            return cm_software::software_device(required);
-        };
-        let adapter = cm_discrete::adapter(name)?;
-        let mut features = required;
-        if adapter.features().contains(cm_clock::FEATURES) {
-            features |= cm_clock::FEATURES;
-        }
-        let (device, queue) =
+        let (device, queue) = if let Self::Hardware(name) = self {
+            let adapter = cm_discrete::adapter(name)?;
+            let mut features = required;
+            if adapter.features().contains(cm_clock::FEATURES) {
+                features |= cm_clock::FEATURES;
+            }
             pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("cm scene native hardware parity"),
                 required_features: features,
                 ..Default::default()
-            }))?;
+            }))?
+        } else {
+            cm_software::software_device(required)?
+        };
         if !device.features().contains(required) {
             return Err("SHADER_INT64 was not enabled on the device".into());
         }
@@ -133,6 +133,18 @@ pub(super) fn check(
     with_v1: bool,
 ) -> Result<Parity> {
     let (device, queue) = target.device()?;
+    check_on_device(device, queue, anchors, segments, with_v1, SCENE)
+}
+
+/// Reuse the selected device across successive immutable scene revisions.
+pub(super) fn check_on_device(
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    anchors: [Anchor; 2],
+    segments: &[Segment],
+    with_v1: bool,
+    label: &str,
+) -> Result<Parity> {
     let mut v1 = Vec::new();
     let mut wide = Vec::new();
     for anchor in &anchors {
@@ -155,7 +167,7 @@ pub(super) fn check(
         let ray = segment.exact(window)?;
         let packet = WideRayQ12::from_exact(window, &ray, WORK)?;
         if packet != WideRayQ12::from_exact(far, &segment.exact(far)?, WORK)? {
-            return Err(format!("{SCENE} translation changed a packet: {segment:?}").into());
+            return Err(format!("{label} translation changed a packet: {segment:?}").into());
         }
         if with_v1 {
             v1_packets.push(CmRayQ12::from_exact(window, &ray, WORK)?);
@@ -182,18 +194,18 @@ pub(super) fn check(
     if short.iter().zip(&hits).any(|(short, full)| {
         !empty_result(*short, CmStatus::Budget) || short.probes != full.probes - 1
     }) {
-        return Err(format!("{SCENE} one-probe-short replay did not exhaust its budget").into());
+        return Err(format!("{label} one-probe-short replay did not exhaust its budget").into());
     }
     let probes = Probes(probes);
     eprintln!(
-        "{SCENE} native parity: {} records identical across {} uploads, {} one probe short, probes={}",
+        "{label} native parity: {} records identical across {} uploads, {} one probe short, probes={}",
         hits.len(),
         v1.len() + wide.len(),
         short.len(),
         probes.total()
     );
     let sizes: Vec<_> = wide.iter().map(WideSnapshotGpu::size_bytes).collect();
-    eprintln!("{SCENE} wide upload bytes {sizes:?}");
+    eprintln!("{label} wide upload bytes {sizes:?}");
     Ok(Parity {
         probes,
         device,

@@ -3,6 +3,7 @@
 //! against an independent brute-force walk over the integer membership
 //! function. Exports are compared by leaf codec and record counts. Build
 //! and export times are printed for information only.
+//! The B06 edit script reuses the single building with --destructible.
 
 mod city;
 #[path = "../support/cm_capture.rs"]
@@ -21,6 +22,7 @@ mod cm_software;
 mod cm_timing;
 #[path = "../support/cm_walk.rs"]
 mod cm_walk;
+mod destructible;
 #[path = "../support/cm_scene_gpu.rs"]
 mod gpu;
 #[path = "../support/cm_scene_oracle.rs"]
@@ -305,14 +307,20 @@ fn pitch_sets(count: usize) -> Vec<time::Set> {
     ]
 }
 
-const USAGE: &str = "usage: cm_b04 [--city] [--software | --hardware NAME]";
+const USAGE: &str = "usage: cm_b04 [--city | --destructible] [--software | --hardware NAME]";
 
-/// Parsed command line: whether to build the city, and where GPU parity
-/// runs, if anywhere.
-fn parse(args: &[&str]) -> Result<(bool, Option<Target>)> {
-    let (city, rest) = match args {
-        ["--city", rest @ ..] => (true, rest),
-        rest => (false, rest),
+#[derive(Debug, PartialEq)]
+enum Fixture {
+    Building,
+    City,
+    Destructible,
+}
+
+fn parse(args: &[&str]) -> Result<(Fixture, Option<Target>)> {
+    let (fixture, rest) = match args {
+        ["--city", rest @ ..] => (Fixture::City, rest),
+        ["--destructible", rest @ ..] => (Fixture::Destructible, rest),
+        rest => (Fixture::Building, rest),
     };
     let target = match rest {
         [] => None,
@@ -322,30 +330,35 @@ fn parse(args: &[&str]) -> Result<(bool, Option<Target>)> {
         }
         _ => return Err(USAGE.into()),
     };
-    Ok((city, target))
+    Ok((fixture, target))
 }
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match parse(&args)? {
-        (false, target) => run(one()?, target),
-        (true, target) => run(city()?, target),
+        (Fixture::Building, target) => run(one()?, target),
+        (Fixture::City, target) => run(city()?, target),
+        (Fixture::Destructible, target) => destructible::run(target),
     }
 }
 
 #[test]
 fn arguments_select_scene_and_target_without_fallback() {
-    assert!(matches!(parse(&[]), Ok((false, None))));
-    assert!(matches!(parse(&["--city"]), Ok((true, None))));
+    assert!(matches!(
+        parse(&["--destructible", "--software"]),
+        Ok((Fixture::Destructible, Some(Target::Software)))
+    ));
+    assert!(matches!(parse(&[]), Ok((Fixture::Building, None))));
+    assert!(matches!(parse(&["--city"]), Ok((Fixture::City, None))));
     assert!(matches!(
         parse(&["--city", "--software"]),
-        Ok((true, Some(Target::Software)))
+        Ok((Fixture::City, Some(Target::Software)))
     ));
     assert_eq!(
         parse(&["--hardware", "NVIDIA GeForce RTX 3070 Ti"]).ok(),
         Some((
-            false,
+            Fixture::Building,
             Some(Target::Hardware("NVIDIA GeForce RTX 3070 Ti".into()))
         ))
     );
@@ -354,6 +367,8 @@ fn arguments_select_scene_and_target_without_fallback() {
         &["--hardware", ""],
         &["--software", "--city"],
         &["--city", "--city"],
+        &["--city", "--destructible"],
+        &["--destructible", "--city"],
         &["--hardware", "x", "--software"],
     ] {
         assert!(parse(bad).is_err(), "{bad:?}");

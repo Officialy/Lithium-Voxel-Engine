@@ -38,7 +38,7 @@ pub(super) struct Timing {
     pub hits: Vec<CmHit>,
 }
 
-fn summary(mut samples: Vec<f64>) -> Result<Summary> {
+pub(super) fn summary(mut samples: Vec<f64>) -> Result<Summary> {
     if samples.is_empty() {
         return Err("no timing samples".into());
     }

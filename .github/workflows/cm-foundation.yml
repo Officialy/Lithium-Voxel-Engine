@@ -106,6 +106,18 @@ jobs:
           cargo run --locked -p lithium-render --example cm_b04 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b04.log"
           grep -Fxq 'B04 building rays=56436 misses=35329 ground=7487 mortar=1297 frame=260 floor=3258 brick=6884 mosaic=1771 sign=150 faces x=5642 y=10804 z=4658 two=2 three=1' "${RUNNER_TEMP}/cm-b04.log"
           grep -Fxq 'B04 native parity: 56436 records identical across 6 uploads, 56436 one probe short, probes=1142087' "${RUNNER_TEMP}/cm-b04.log"
+          cargo run --locked -p lithium-render --example cm_b04 -- --destructible --software 2>&1 | tee "${RUNNER_TEMP}/cm-b06.log"
+          while read -r step cells misses roots bytes probes; do
+            grep -Fxq "B06 $step uploaded_root_bytes_per_anchor=$bytes" "${RUNNER_TEMP}/cm-b06.log"
+            grep -Fxq "B06 $step cells=$cells rays=56518 misses=$misses dirty_roots=$roots packed_bytes=$bytes lookups=89868" "${RUNNER_TEMP}/cm-b06.log"
+            grep -Fxq "B06 $step native parity: 56518 records identical across 2 uploads, 56518 one probe short, probes=$probes" "${RUNNER_TEMP}/cm-b06.log"
+          done <<'B06'
+          initial 37442560 35329 18 72596 1143385
+          drill 37442552 35331 1 5312 1143464
+          cut 37373912 35363 4 21012 1144490
+          repair-floor 37442552 35331 4 19664 1143464
+          repair-wall 37442560 35329 1 5088 1143385
+          B06
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1
