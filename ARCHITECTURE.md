@@ -133,6 +133,145 @@ Coordinates:
   rays (from the inverse view-projection, never from a rasterized geometry
   pass) and motion vectors.
 
+### Experimental centimetre backend
+
+The additive `lithium-core::{centimetres, cm_scale, units, cm_leaf, cm_store,
+cm_tree, cm_ray}` modules implement a separate geometry prototype with
+100 cells per metre. They do not change the active constants above, the
+legacy world, GPU layout, content, saves or command path. The project bible
+describes the target migration; an implemented prototype is not a passed
+runtime migration gate.
+
+The prototype has checked i64 cell addresses, 512³ region roots, three
+4³-way branch levels, canonical compressed 8³ leaves, immutable snapshots,
+revision-checked atomic edits/fills and bounded exact non-air counts.
+Missing regions are unknown. Branch mask bits denote exceptions from a
+default uniform material, not necessarily occupied children. Live leaf and
+branch admission budgets include retained snapshots but do not bound the
+entire process heap. `TreeWorld::generate_region` stages one full root
+from a deterministic sequence of 8³ leaf inputs under those same budgets.
+The [B06 building example](docs/1cm-b06.md) exercises revision-checked
+edits and keeps independent immutable root buffers for point lookups.
+`TreeSnapshot::shares_region` permits reuse across revisions of one
+registry when uniform materials agree or mixed roots still share an
+allocation. A rebuilt mixed root requires a new upload even when its
+occupied count is unchanged. Cross-region rays still use a complete
+wide snapshot. The full building fixture verifies face connectivity
+from exact solid counts on a bounded partition of the assembly.
+The [B05 correctness fixture](docs/1cm-b05.md) uses it to check full
+checkerboard and sparse uploads and four bounded random layers against
+complete CPU regions. It verifies default-limit refusal before an
+optional second CPU Vulkan device can accept the full random pack.
+The second device owns all of its pipelines and resources.
+The separate [B05 measurement mode](docs/1cm-b05-bench.md) keeps four
+independent Q12 batches resident. It verifies the CPU reference and
+hit checksum before measuring serial submissions on one selected adapter.
+
+`TreeSnapshot::raycast` accepts a split integer/fractional centimetre origin
+and a half-open displacement segment. Exact dyadic comparisons determine
+cell/face ownership, while uniform air cubes are skipped and reported metre
+distance is approximate. Unknown data and work exhaustion are explicit.
+This is the CPU reference for bounded GPU parity. `TreeSnapshot::export`
+makes a deterministic, capped, owned region window, preserving unknown
+roots, branch defaults, canonical leaf bytes and pinned registry metadata.
+The independent `lithium-render::cm_gpu` consumer packs and uploads an
+immutable V1 representation, decodes all leaf codecs and performs exact
+quarter-origin/integer-displacement or Q12 tick segment queries in at most
+two roots per axis. Lossless adapters reject off-lattice binary64 rays.
+`lithium-render::cm_camera::PerspectiveQ12` explicitly quantizes host
+pixel-centre perspective rays once; CPU and GPU trace the identical ticks.
+Q12 event ordering uses native u64 cross-products when the device has
+enabled `SHADER_INT64`. The baseline comparator constructs the same
+products in two u32 words. Both share traversal and wire layouts.
+A separate `WideSnapshotGpu` composes the same decoder and traversal
+with a version 2 header admitting up to 24 roots per axis. Its 52-bit
+crossing products require native `SHADER_INT64`, with no fallback.
+V1 types and passes keep the two-root limit. The full
+[B01/B09 layered plane](docs/1cm-b01.md) checks this wide query at
+both ends of the world against an independent plane oracle. Its
+preview and timer share identical subtrees within each V2 upload.
+The parity check also traces the per-occurrence layout and requires
+identical records at full and reduced probe budgets.
+`WideQ12Batch`, `WideSurfacePass`, `WideMaterialPass` and
+`cm_camera::WidePerspectiveQ12` wrap the V1 batch, surface, material
+and camera machinery in separate types, so V1 APIs admit no wider
+input. See [wide rendering](docs/1cm-wide-render.md).
+By default each lookup begins at the root. An opt-in Q12 pipeline
+can reuse the previous mixed leaf of the same ray while still charging
+all logical probes and validating each addressed cell. The reference
+expires on leaving that aligned leaf. No cache persists across rays.
+Synchronous queries remain available for validation.
+`Q12Batch` records the same traversal into a caller-owned encoder using two
+`48 * capacity` byte buffers. Exact active binding ranges exclude unused
+capacity, and receipts retain the actual immutable upload association.
+The caller submits before another upload reuses that batch; independent
+batches can be recorded together. Explicit growth replaces the buffers,
+requiring downstream hit consumers to rebind.
+
+The separate diagnostic image pass keeps hits on the GPU and writes color
+and status/face textures at eight bytes per pixel, with an explicit
+1,024-byte RGBA palette. It preserves initial/multi-face and unavailable
+outcomes without inventing a geometry normal. Fixed-size recording has no
+application-owned allocation, readback or completion wait; palette and
+texture replacement are explicit. Callers track camera, snapshot and
+palette invalidation. This remains separate from the application's frame
+loop, persistence and collision-material policy.
+
+The optional [surface pass](docs/1cm-surface.md) pairs each trace with
+its actual Q12 packets to reconstruct window-local points. Each axis is
+within half a tick of the rational intersection. Exact cell ownership and
+time remain in `CmHit`. The frame preview requests `SHADER_INT64` when
+available. The pass widens the displacement product to `u64` before
+rounding and division. Devices without that feature use a separate
+baseline shader with the same bounded error and ABI.
+A point's material belongs to the registry of the
+recorded upload. The frame preview validates these records separately
+from the diagnostic image. Lighting, material translation and hardware
+performance remain open integration gates.
+
+The optional [unlit material image](docs/1cm-materials.md) owns a private
+batch and surface pass. It admits an immutable RGBA table only for the
+upload's full registry key. A new upload invalidates the paired results
+even when revision and registry match. Appearance changes reuse both
+outputs and dispatch only the material shader. Its separate status
+texture preserves missing data, errors and signed face classifications.
+
+See [tree storage](docs/1cm-tree.md), [ray traversal](docs/1cm-ray-traversal.md)
+and [GPU snapshot contract](docs/1cm-gpu-snapshot.md), plus the
+[perspective numerical contract](docs/1cm-perspective.md) and
+[reusable GPU frame contract](docs/1cm-gpu-frame.md).
+
+The [cm_viewer example](docs/1cm-viewer.md) owns an independent winit
+surface, camera and editable fixture. It accepts only complete bounded
+images of finite Q12 segments. Same-window edits share compiled query
+pipelines through `SnapshotGpu::with_snapshot` and retrace retained packets
+against a fresh immutable buffer. Both modes share one `CmImageBatch`.
+The default reads diagnostic color alone. Material mode lazily adds
+[registry-checked material output](docs/1cm-materials.md) and reads its
+color and status together. An optional directional light uses the signed
+face in that status during presentation. Initial and tied hits stay
+unlit. Unresolved pixels keep their diagnostic patterns. The raw images,
+query pipeline and exact geometry are independent of the lighting choice.
+The viewer's optional [indexed mode](docs/1cm-viewer.md#indexed-materials)
+uses one R32Uint material target containing the same checked flags
+and a byte material ID. It defers palette lookup to presentation. A
+table-only update writes the retained palette before the next submission.
+Each image batch owns at most one of these material outputs. The
+standalone material pass and preview keep the two raw targets.
+No windowing dependency enters the renderer library.
+
+The [showcase](docs/1cm-showcase.md) uses the native wide path in a
+separate example. A bounded scene supplies the finite range for each
+camera ray. A centre pick reconstructs the identical CPU segment.
+The active world owns one mutable Tree64 and one compact V2 upload.
+A switch builds one replacement on a background thread and publishes
+only after validation. Inactive scenes retain bounded edit histories.
+The showcase reuses the viewer's flight inputs and surface handling.
+Its physical ray grid fits the window and the selected 16:9 preset.
+Only the showcase requests the larger image binding for 2560 × 1440
+when supported. At default device limits it can reach 1920 × 1080.
+HUD and window dependencies stay in example code.
+
 ### 3.1 Threads and the work pool
 
 **One engine work pool** (`lithium_core::work`). All off-frame CPU work in the

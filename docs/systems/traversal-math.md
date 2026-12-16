@@ -9,6 +9,159 @@ Paths are relative to the repository root. `trace.wgsl` and `beam.wgsl`
 are in `crates/lithium-render/shaders/`, `raycast.rs` is
 `crates/lithium-core/src/raycast.rs`.
 
+## Experimental centimetre reference
+
+The separate `cm_ray` implementation uses a split integer cell and
+binary64 fractional centimetres, with a displacement segment parameter
+in `[0,1)`. For each moving axis it represents the distance to an integer
+plane as an exact dyadic numerator. Comparing two crossing times uses
+cross-products with the represented displacement significands and separate
+exponents. Exact equality advances every tied axis; no epsilon merges
+nearby crossings. Integer binary searches establish cell ownership after
+uniform-subtree skips. Only the reported Euclidean metre distance uses
+floating division and a norm. [The numerical contract and fixed-array
+bounds](../1cm-ray-traversal.md#traversal-and-numerical-decisions) describe
+this CPU reference.
+
+The isolated centimetre WGSL tracer accepts integer displacement `d` and
+quarter origin fraction `q`. A positive crossing at integer plane `p` from
+cell `c` has time `(4*(p-c)-q)/(4*abs(d))`; the negative direction uses
+`(4*(c-p)+q)/(4*abs(d))`. All planes and segments are confined to a
+region-aligned window at most 1,024 cm wide, so numerator and denominator
+are at most 4,096 and cross-products at most 2^24. Integer comparisons,
+all-axis tie advancement and bounded plane binary searches determine
+ownership without an epsilon. The adapter rejects unsupported CPU rays.
+See [the full GPU contract](../1cm-gpu-snapshot.md#exact-restricted-ray-contract).
+
+The Q12 shader uses `Q=4096`, fractional ticks `f` and displacement ticks
+`d`. The positive event is `(Q*(p-c)-f)/abs(d)`; negative travel uses
+`(Q*(c-p)+f)/abs(d)`. Terms are bounded by `2^22` and products by `2^44`.
+With `SHADER_INT64` enabled both factors widen to u64 before the multiply.
+The baseline uses two 16-bit limbs per u32 to produce exact
+`(low32,high32)` products for lexicographic comparison. Both order
+near ties and detect exact ties identically. The visit guard is
+`4 + sum(ceil(abs(d_axis)/Q)) <= 3076`. The host camera rounds once,
+nearest ties to even, then constructs the identical CPU dyadic segment.
+These operations refine ray coordinates, not cell size. See
+[the full proof and quantization bounds](../1cm-perspective.md).
+
+The wide V2 module keeps the same formulas with at most 24 roots per
+axis. Terms are then at most `24*512*Q = 3*2^24` and products at most
+`9*2^48`, which needs 52 bits, so only native u64 products are allowed.
+Starts stay below `2^26` and endpoints in `[-3*2^24, 6*2^24)`, so the
+i32 coordinate arithmetic still fits. The visit guard is at most
+`3*12288 + 4`. See [the V2 bounds](../1cm-b01.md#native-wide-v2-query).
+
+The [scene parity check](../1cm-b03.md#native-parity) accepts a probe
+count `p` only for `1 ≤ p ≤ work`. The CPU must return the same hit or
+miss at `p` and exhaust its budget at `p - 1`. The first check detects
+undercounting and the second detects overcounting.
+
+For [B06](../1cm-b06.md), two regions with equal occupied counts can
+differ in material or location. Reuse requires equal registry keys
+and a shared immutable mixed root or equal uniform materials. Missing
+roots return `Pending`. For old resident payload R and incoming
+changed payload D the peak staged V1 payload is R + D, since unchanged
+buffers are shared. The full fixture reaches 63,352 + 26,048 = 89,400
+bytes when cutting the partition.
+
+The full fixture partitions the building at every solid/air boundary.
+An interval box with side lengths a, b, c must contain either zero or
+a × b × c occupied cells. Adjacent solid boxes along one axis share
+a face, so six-neighbour flood fill is exact on the Cartesian product.
+Summing the volumes in each component preserves the count of unit
+cells. A partial or unresolved box fails the check. No voxel graph is
+allocated for the 1.6 billion cells inside the outer bounds.
+
+The [showcase camera](../1cm-showcase.md) defines a finite range
+independently for each ray. For local origin o in ticks, window extent
+e and unit direction d, use the smallest positive wall distance over
+nonzero axes. A positive axis contributes (e − 1 − o) / d and a
+negative axis contributes (o − 1) / |d|. Cap that distance at
+12,288 × 4,096 ticks, round each displacement component to nearest
+with ties to even, then use the checked wide encoder. The one-tick
+inset absorbs rounding. The eye must be at least two ticks inside
+each wall. The pick decodes the packet for (floor(width / 2),
+floor(height / 2)). The fixed-range benchmark cameras are unchanged.
+
+Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
+input/hit buffer, so rounded-up 64-lane dispatches retain the same active
+array bounds as synchronous queries. It does not change ray arithmetic.
+Diagnostic conversion uses integer palette factors and preserves signed
+entry-face flags in a separate status texture. Zero faces mark an initial
+hit; multiple faces retain their edge/corner classification. Neither case
+is silently converted into a unique unit geometry normal. The display
+mapping is independent of exact cell ownership and rational time; see
+[the GPU frame contract](../1cm-gpu-frame.md).
+
+For nonnegative window-local cells `a` and `b`, each component of
+`a XOR b` is below eight exactly when their aligned 8³ leaf coordinates
+agree. Test all three components after stepping every tied axis.
+Only a mixed leaf returns a nonzero tagged reference. On reuse, mask
+off the low three coordinate bits to recover the origin and decode the
+new local index. Charge one root plus three child probes, returning
+budget exhaustion after the remaining allowance if fewer than four
+are available. A cache hit changes no crossing fraction or visit bound.
+
+The [B05 benchmark](../1cm-b05-bench.md) uses 20 workgroups per layer,
+four layers per submission. Each measured submission owns two timestamp
+slots. Subtract the beginning tick from the ending tick as integers
+before scaling by the queue period in nanoseconds and dividing by
+1,000,000 for milliseconds. This device interval overlaps the host
+submit and wait intervals. Missing timestamps stay unavailable.
+
+The optional [surface pass](../1cm-surface.md) adds signed travel rounded
+to the nearest tick to the integer local start. For each displacement
+component `d` and hit time `n/k`, the rounded travel `s` satisfies
+`2 * abs(s*k - d*n) <= k`. At equality the residual has the sign of
+`d`. With `SHADER_INT64`, WGSL computes the unsigned magnitude as
+`(u64(abs(d))*u64(n) + u64(k/2)) / u64(k)` before restoring the sign.
+The numerator is below `2^44`. The 32-bit fallback reaches the same
+quotient using three base-512 digits. On a crossed plane the residual
+is exactly zero. Rounding another
+axis onto a plane does not add a face or change the hit cell.
+
+The [unlit pass](../1cm-materials.md) checks each unsigned material ID
+against the V1 range 1–255 before lookup. For hit cell c the signed tick
+offset `p - 4096*c` must lie in [0,4096], equal to 0 for a negative
+entry face and 4096 for a positive one. All tied axes satisfy this test
+independently. Unresolved queries bypass the table. A valid entry's RGBA
+bytes survive the UNORM store, including zero alpha. Status stays separate.
+
+The [viewer](../1cm-viewer.md) stores local signed ticks `t`. The split
+origin is `anchor_cm + t.div_euclid(4096)` and `t.rem_euclid(4096)/4096`
+per axis. Each pixel must satisfy `0 <= t < extent_cm * 4096` and
+`0 <= t + d <= extent_cm * 4096`. A central direction can reach a
+boundary before all four corner directions, so the check covers every
+sample. With capacity C and N active pixels the GPU allocations above
+use `96C + 8N + 1024` logical bytes initially, `128C + 16N + 2048`
+with raw materials or `128C + 12N + 2048` with indexed materials.
+All modes select the same nearest source pixel.
+
+For the indexed path form `word = flags | (id << 17)`, where `id`
+is zero unless a checked hit passed the same surface tests as the raw
+path. Mask with `0x1ffff` before selecting a signed face. On a valid
+hit the remaining `word >> 17` must be in 1–255 before loading the
+color. A zero or out-of-range ID produces the malformed overlay.
+The palette lookup never changes the signed axes or alpha transfer.
+Material presentation reads status there and preserves diagnostic
+patterns for non-hits. Unlit UNORM takes display bytes directly.
+An sRGB store requires decoding RGB to linear first.
+
+For optional directional shading let `s = (-2,3,-1)/sqrt(14)` point
+toward the light. For each of the six outward unit axes `n`, compute
+`g(n) = 0.25 + 0.75 max(0, dot(n,s))` once at pipeline creation. The
+fragment selects that gain only for a valid hit with a single entry
+face. Initial and tied hits use gain one. The shaded linear color is
+`g(n) * sRGB_decode(rgb)`. A plain UNORM target takes the forward sRGB
+transfer of the result. sRGB and float targets take the linear value.
+Alpha passes through unchanged. This uses neither rounded positions
+nor a reconstructed ray direction to choose a face.
+
+These experimental modules remain separate from the active legacy WGSL
+tracer documented below. Its inverse-projection direction reconstruction
+is not the authoritative direction of a host-quantized Q12 packet.
+
 ## Notation
 
 | Symbol | Meaning | Code |

@@ -10,6 +10,146 @@ Equations, pseudocode and
 proofs are on [traversal-math.md](traversal-math.md). The data being walked
 is described in [world-model.md](world-model.md).
 
+## Experimental centimetre query
+
+The independent `lithium-core/src/cm_ray.rs` query operates on experimental
+`cm_tree::TreeSnapshot`, with a split centimetre origin and half-open
+displacement segment. It skips known uniform air, returns explicit unknown
+and work-budget outcomes, and reports first non-air geometry. Its cell and
+entry-face choices use exact represented-value comparisons.
+
+The separate `lithium-render/src/cm_gpu` owner uploads a bounded immutable
+export and queries `cm_snapshot.wgsl` / `cm_trace.wgsl`. Its strict input
+subset uses quarter-cell origins, integer displacements and at most two
+512 cm roots per axis. Unknown data, exhausted work and malformed inputs
+remain explicit outcomes. General camera inputs are not rounded into this
+subset. See [the CPU contract](../1cm-ray-traversal.md) and
+[GPU API, bounds and validation](../1cm-gpu-snapshot.md).
+
+The separate `cm_trace_q12.wgsl` module accepts exact 1/4096 cm ray ticks
+over the same cells and window. `cm_camera::PerspectiveQ12` supplies
+perspective inputs with explicit nearest-even quantization; its samples
+include the identical reconstructed CPU ray and rounding differences.
+Neither strict GPU adapter silently rounds. The Q12 tracer selects
+native u64 crossing products on devices with `SHADER_INT64` enabled
+and exact two-word products on other devices.
+See [the camera and Q12 contract](../1cm-perspective.md).
+`WideSnapshotGpu` reuses this module with a V2 window of up to 24 roots
+per axis and native u64 products only. The
+[B01/B09 fixture](../1cm-b01.md) checks it on the full layered plane.
+Its [compact export](../1cm-b01.md#compact-plane-storage) shares stored
+branches. The compact and copied paths must agree on the probe count
+and on the budget failure when given one fewer probe.
+The [forest](../1cm-b03.md) and [city](../1cm-b04.md) compare results
+across export forms and anchors. Their CPU reference verifies both the
+reported work and the first failing budget before timing.
+The [B06 edit script](../1cm-b06.md) repeats these checks on five
+building states at both anchors. An independent lookup pass checks
+63,898 cells per anchor for the full building and 89,868 for the
+smaller floor-cut regression. The full case retains 16 V1 buffers
+with a maximum combined payload of 63,352 bytes per anchor. During
+replacement the previous set and staged changes coexist, up to
+89,400 bytes. The example alone pays for these checks. It rebuilds
+the structural graph from the exact snapshot after each change.
+
+The [interactive showcase](../1cm-showcase.md) renders these scenes
+with one compact V2 upload at a time. It caps each ray at 65,536 probes
+and the internal image at 2560 × 1440. The wide pass reserves 128 bytes per
+slot and eight per pixel, at most 501,350,400 bytes combined, plus the
+1,024-byte palette. The packet and hit bindings each require 176,947,200
+bytes at 1440p. With a 128 MiB binding limit, the largest preset is
+1920 × 1080. Both sizes fit the default 65,535 workgroup limit with
+57,600 and 32,400 groups respectively. The packed scene has a separate
+128 MiB limit. The host grows its 48-byte packet array to the next
+preset capacity and retains it on shrink. A camera change records one
+trace and material resolve. An edit retraces retained packets. Changing
+the display mode only draws the presentation pass. An idle window
+sleeps. Scene generation, overlay and explicit verification are separate
+from the normal application frame.
+
+The [B05 correctness check](../1cm-b05.md) uses this same tracer with
+integer packets and a complete CPU reference. At default limits, each
+random-material upload covers one 128 cm layer and its rays stay in
+that layer. The optional full upload must reproduce the layer results
+and trace additional segments across every internal Z boundary.
+The Q12 reference pipeline descends from the root at every interval.
+The optional last-leaf pipeline keeps a single tagged word per ray,
+discarded on crossing an aligned leaf boundary. Both paths must agree
+on every result word with sufficient work and one probe short.
+
+The separate [B05 measurement mode](../1cm-b05-bench.md) records four
+1,280-ray batches in one command buffer per sample. It keeps 491,520
+query bytes plus 22,103,384 checkerboard bytes, 138,495,584 random
+layer bytes or 797,080 sparse bytes between submissions. The timed loop excludes generation,
+upload and hit readback. A serial wait measures completed wall time.
+Optional timestamps bracket the four passes on the device.
+
+Snapshot bytes are `64 + 4R + 16B + 4C + 8L + P` for roots, branches,
+child references, leaves and canonical payload bytes. Each synchronous
+N-query batch uses three 48N-byte GPU buffers plus its host result vector;
+caller export/packing limits and actual device buffer limits are checked.
+`Q12Batch` instead owns two `48 * capacity` byte buffers and records into a
+caller-owned encoder. Its exact active binding ranges keep unused capacity
+outside the shader's `arrayLength`; changing count rebinds, while explicit
+growth replaces storage. Retained receipts identify the actual immutable
+snapshot buffer, not only its registry/revision values.
+
+A separate diagnostic conversion consumes those hits directly on the GPU,
+writing RGBA8 color and R32Uint status/face textures at eight bytes per
+pixel, plus a 1,024-byte palette. All active pixels receive a result,
+including initial and multi-face hits, pending data, exhausted budgets and
+invalid inputs. Fixed-size recording performs no application-owned
+allocation, readback or completion wait. Submit before reusing a batch's
+upload; use independent batches for multiple views in one submission.
+Callers explicitly invalidate packets, tracing and display conversion when
+their respective inputs change, and rebind diagnostics after batch growth.
+See [the reusable GPU frame contract](../1cm-gpu-frame.md).
+
+The frame preview also requests [surface positions](../1cm-surface.md).
+`CmSurfacePass` records the existing trace once, then dispatches
+`ceil(N/64)` workgroups over the same N packets and hits. Each active
+record writes 32 bytes. Storage adds 32 bytes per reserved slot. Each
+hit uses a widened `u64` vector product and rounded integer division on
+devices with `SHADER_INT64`. The compatibility shader uses three base-512
+steps when the device lacks that feature. Pipeline selection happens once. CPU
+recording checks buffer identity and count in constant time, with no
+extra packet upload, mapping or wait. Callers that omit this pass retain
+the original query and image budgets.
+
+The [material owner](../1cm-materials.md) keeps its batch and surface
+pass private. It adds 1,024 bytes for the immutable table and eight bytes
+per active pixel for unlit color and status. Its one additional dispatch
+uses 8×8 groups. Table-only updates reuse the hits and points. A clean
+image needs no dispatch. The CPU compares a 32-byte registry key and up
+to 1,024 color bytes on table changes. Fixed-size recording takes constant
+host work beyond packet upload and never waits for completion.
+
+The [cm_viewer example](../1cm-viewer.md) checks up to 480×360 camera
+segments on the CPU when packet inputs change. A full update uploads 48
+bytes per pixel, traces one ray per pixel, converts the hits and presents
+one fullscreen triangle. Geometry edits skip packet generation, palette
+changes also skip tracing and idle views sleep. Selecting material output
+adds one point reconstruction per newly consumed trace and one material
+resolve per change of points or raw table. The diagnostic path skips both.
+The [indexed viewer](../1cm-viewer.md#indexed-materials) resolves
+once per consumed trace. Changing only the palette queues a 1,024-byte
+write and reuses the existing index image. Presentation reads a
+palette word per valid hit at the physical output resolution.
+The [paired benchmark](../1cm-palette-bench.md) includes this draw.
+Switching directional lighting changes only the fullscreen draw. It
+requires a second material presentation pipeline and binding on first
+use. The fragment cost scales with physical surface area, bounded by
+16,777,216 pixels. It adds no per-pixel storage or compute dispatch.
+At capacity the host packet vector holds 8,294,400 logical bytes. GPU
+buffers, textures and palettes total 17,972,224 bytes initially and
+24,885,248 after first raw material use, or 24,194,048 with indexed
+materials. The immutable upload, swapchain and
+queued resource lifetimes are additional.
+
+The prototype remains separate from the application's frame loop. No
+target-device per-frame cost follows from these APIs or software execution.
+The remainder of this page describes the active legacy tracer.
+
 ## Contents
 
 1. [Where it sits](#1-where-it-sits)

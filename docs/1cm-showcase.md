@@ -1,0 +1,316 @@
+# Interactive 1 cm showcase
+
+Run from the repository root with a Vulkan adapter supporting
+`SHADER_INT64` and exclusive access to the GPU.
+
+```powershell
+$env:CARGO_TARGET_DIR = 'D:\Lithium-Build\b06-windows-target'
+cargo run --locked --release -p lithium-render --example cm_showcase
+```
+
+The window opens on B06. Press **X** to split the building into two
+coloured wings and **X** again to rejoin them. **G** drills a 1 cm²
+bore. **J** moves the camera 12 cm in front of it. Press **G** again
+to close it and **R** to return to the original viewpoint.
+
+## Native resolution
+
+To open at the monitor's physical resolution on a 16:9 display, pick
+the matching preset. These commands also accept `--scene 5` or any
+other scene key.
+
+```powershell
+cargo run --locked --release -p lithium-render --example cm_showcase -- --fullscreen --resolution 1080p
+cargo run --locked --release -p lithium-render --example cm_showcase -- --fullscreen --resolution 1440p
+```
+
+**F11** switches between windowed and borderless fullscreen on the
+current display. The monitor mode stays unchanged. **I** selects a
+limit. From the default 360p preset, press it three times for 1080p or
+four times for 1440p. The HUD shows the preset and actual ray grid
+separately. For example, `I 1440p   2560 x 1440` means one ray for
+every physical pixel on a 2560 × 1440 display.
+
+The renderer preserves aspect ratio and never exceeds the client
+area. A maximized window may lose pixels to its title bar or taskbar.
+On a larger display, omit `--fullscreen` to request an exact window
+size. `--resolution` accepts preset names or dimensions such as
+`1920x1080` and `2560x1440`. The initial window without a preset stays
+1280 × 800. Frame cost can rise sharply as the pixel count increases.
+
+The [preset limits](../crates/lithium-render/examples/cm_showcase/resolution.rs)
+require 99,532,800 bytes per ray or hit buffer at 1080p and 176,947,200
+at 1440p. A device limited to 128 MiB per binding cycles through 1080p
+and skips 1440p. Requesting 1440p explicitly on that device returns
+an error. The packed scene budget stays at 128 MiB on both paths.
+
+## Scenes
+
+Click the top-left panel or press **Tab** to open the scene picker.
+Click a row, press its shortcut or start directly with a key such as
+`cargo run --locked --release -p lithium-render --example cm_showcase -- --scene 5`.
+
+| Key | Scene | What to try |
+|---|---|---|
+| 1 | [B01](1cm-b01.md) layered plane | **O** cycles 50 m, 10 m and 2 m orbit positions. Look over the edge to see all three layers. |
+| 2 | [B03](1cm-b03.md) tree | Approach the perforated centimetre leaf sheets. |
+| 3 | B03 forest | Fly between 256 repeated trees across a 64 m footprint. |
+| 4 | [B04](1cm-b04.md) building | Inspect window frames, masonry and coloured bands. |
+| 5 | B04 city | Fly between the eight blocks. |
+| 6 | [B05](1cm-b05.md) checkerboard | Compare the lit view with probe counts. |
+| 7 | B05 sparse band | Inspect isolated cells in a 64 cm band. |
+| 8 | B05 random slab | Inspect the first verified 128 cm layer of the seeded region. The full random buffer exceeds the default 128 MiB binding limit. |
+| 9 | [B06](1cm-b06.md) destruction | Split, rejoin, drill and repair a 20 × 10 × 8 m building. |
+| 0 | B09 world-edge plane | Compare the same local camera and orbit positions with scene 1. |
+| F | [Frame and bars](1cm-viewer.md) | Compare 1, 2 and 4 cm bars. |
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Click in the view, mouse, Esc | Capture, look and release. The first click captures without editing. Focus loss also releases. |
+| WASD, Q / E, Shift | Fly horizontally, descend / rise, boost speed by 3×. Arrow keys look without capture. |
+| Minus / equals, R | Widen / narrow the horizontal FOV. Reset the camera with R. |
+| Left / right / middle click while captured | Remove a cube, place against the hit face, or sample a material. |
+| Wheel or [ and ] | Choose a 1, 3, 9, 17, 33 or 65 cm cube. |
+| Z, Backspace | Undo the last edit or reset the active scene. |
+| G, J, X, C in B06 | Toggle the drill, inspect the bore, toggle the partition and toggle colour highlighting of the split in shaded mode. |
+| V or top-right panel | Cycle shaded, albedo, entry normals and probe heat map. Cool to hot indicates increasing work, including rays through air. |
+| L, H | Switch between shaded and unlit. Hide or restore the controls and crosshair. |
+| I | Cycle through 360p, 540p, 720p, 1080p, 1440p when supported, 180p and 270p. |
+| F11 | Toggle borderless fullscreen and release mouse capture. |
+| F5, close window | Recreate the surface, or exit. |
+
+The [camera](../crates/lithium-render/examples/cm_showcase/camera.rs)
+flies freely through solids and stops at the scene window boundary.
+Every pixel gets an explicit distance to that boundary before
+[Q12 quantization](systems/traversal-math.md). The interactive orbit
+presets use the first B01 azimuth and an angle camera. The B01
+benchmark retains its rational lens and fixed finite ray range.
+
+## Editing and drawing
+
+The [generators](../crates/lithium-render/examples/cm_showcase/scenes.rs)
+build the benchmark geometry at its original coordinates. Some scenes
+add known-air roots around it to allow exterior views. Every load
+checks occupied volume and the initial eye cell. One worker prepares
+a replacement world and compact export while the previous image
+remains usable. Wait for the scene title to change before editing.
+
+Each scene remembers up to 256 commands until exit. Switching back or
+undoing rebuilds from the generator and the retained commands. The
+CPU pick decodes the centre GPU ray and queries the current snapshot.
+A placement sits flush against the first entering face in XYZ order.
+A brush crossing the window boundary is rejected. New commands go
+through revision-checked box fills. B06 rechecks six-face connectivity
+after every scripted edit. Freehand work can create new boundaries,
+so undo or reset those edits to re-enable the structural tools.
+There is no gravity, collision, detached-body simulation or save file.
+
+The [frame](../crates/lithium-render/examples/cm_showcase/frame.rs)
+uploads one compact wide snapshot per accepted change. This is a
+whole-window upload, separate from B06's per-region lookup benchmark.
+Unchanged camera packets are reused on edits. Changing the view mode
+or highlighting only redraws the presentation. Shaded mode adds face
+lighting, screen-space contact shading, depth haze, a metre grid on
+the plane and a masonry finish on B06. Albedo uses the registry-checked
+material output. Presentation effects never enter geometry queries.
+
+The HUD shows the packed scene buffer size and the recent interval
+between redraws. Total device memory includes the [wide image
+buffers](systems/traversal.md), the surface and UI resources.
+Frame intervals include CPU work and presentation. GPU pass time
+requires separate timestamp measurements.
+
+## Automated verification
+
+Use one selector at a time. Software verification requires a Vulkan
+CPU driver with native Int64. Hardware verification requires the named
+discrete device. Each invocation writes PNGs into its output directory.
+
+```powershell
+$env:CARGO_TARGET_DIR = 'D:\Lithium-Build\b06-windows-target'
+cargo test --locked -p lithium-render --example cm_showcase
+$exe = Join-Path $env:CARGO_TARGET_DIR 'release\examples\cm_showcase.exe'
+& $exe --verify 'D:\Lithium-Build\showcase-rtx' --hardware 'NVIDIA GeForce RTX 3070 Ti'
+& $exe --verify 'D:\Lithium-Build\showcase-software' --software
+& $exe --verify-hd 'D:\Lithium-Build\hd-release-rtx' --hardware 'NVIDIA GeForce RTX 3070 Ti'
+```
+
+`--verify-hd` exercises B06 at 321 × 181, 1920 × 1080 and 2560 × 1440,
+then shrinks back to the initial grid and compares exact hits and
+image bytes. Hardware verification requires both HD sizes. Software
+verification reports and skips 1440p only when the binding limit is
+too small. Centre picks use the integer half of each image dimension.
+
+The [capture path](../crates/lithium-render/examples/cm_showcase/verify.rs)
+checks resolved hits, every surface point, material colour and status,
+plus sampled exact CPU traversal at the reported probe budget and one
+probe below. It exercises all scene switches, the orbit presets,
+camera rejection and recovery, internal growth and shrink, the reticle,
+all presentation modes, freehand removal and placement, the B06 script
+and exact image restoration. Blocking reads are exclusive to verification.
+
+## HD execution checkpoint
+
+[48be341](https://github.com/Officialy/Lithium-Voxel-Engine/commit/48be341f83f46c023a9d8be4194a4d565a4bb4a8)
+on `hard-fork/1cm-foundation` produced the HD release. The verified
+source tree is `2d9f9c3bf080b55ed38d24243b2e6b12af1c0390`. The checkpoint and
+[handoff](1cm-next-steps.md) follow in a documentation-only commit.
+
+### Native frame checks
+
+Built `cargo build --locked --release -p lithium-render --example cm_showcase`
+on Windows and WSL Ubuntu. The Windows release at
+`D:\Lithium-Build\cm_showcase.exe` has SHA-256
+`9881a8a1cfec6d4a7303d7ac7a949ded47712d5c1b561693c3d8ab3fe848fa5c`.
+The previous executable was preserved as `cm_showcase-6e6021e.exe`.
+
+| Vulkan adapter | B06 render size | Occupied pixels | Exact CPU reference rays |
+|---|---|---|---|
+| RTX 3070 Ti, NVIDIA 621.47 | 1920 × 1080 | 560,424 | 8,072 |
+| RTX 3070 Ti, NVIDIA 621.47 | 2560 × 1440 | 996,319 | 14,347 |
+| llvmpipe, Mesa 25.2.8, LLVM 20.1.2 | 1920 × 1080 | 560,424 | 8,072 |
+
+The Windows `--verify-hd` run in `hd-checked-rtx` used native
+`SHADER_INT64` and a 176,947,200-byte binding limit. Including the
+small baseline before and after resizing, four views checked
+5,876,202 pixels and 22,879 CPU rays. An availability check deferred
+one run while another application was active. A later check cleared.
+This was a correctness run on a desktop with background activity.
+No interactive throughput measurement was made.
+
+The initial software attempt correctly refused a 1440p binding above
+the driver's 134,217,728-byte limit. The final software check records
+the skip, verifies 1080p and shrinks back to 321 × 181. It checked
+2,189,802 pixels and 8,532 CPU rays in `cm-unlit/hd-verified`.
+The two 1080p images differed by at most one 8-bit level per channel.
+Both runs retained CPU and GPU slot capacity on shrink, and restored
+the starting hits and image bytes exactly.
+
+### Window behaviour
+
+A private 1920 × 1080 Xvfb window on llvmpipe started with
+`--scene 9 --resolution 1080p --fullscreen`. The HUD reported
+1920 × 1080. F11 released capture, restored the 1280 × 800 window
+and returned to fullscreen on a second press. With the HUD hidden,
+the initial, returned, fully cycled and repaired B06 images matched
+byte for byte. Removing the partition changed the capture. The
+Windows tests exercised the RTX offscreen. Interactive Windows
+presentation, mixed-monitor DPI and a physical 1440p fullscreen
+session remain open.
+
+### Full verification
+
+All 33 software-rendered regression PNGs matched the previous
+showcase release byte for byte. The unchanged `--verify` check
+covered 11 scenes, 1,775,657 pixels and 7,031 reference rays.
+On Windows, `scripts/check.sh` ran on the LF archive verified against
+all 1,506 tree entries, including 22 links. The workspace passed
+1,856 tests with zero failures and 103 ignored, followed by a
+successful default pack load. The standalone foundation had 72
+passes, the B05 parser had 12 and Metal translation had 66.
+
+Both jobs in [run 49912315151](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49912315151)
+passed on the implementation commit. Hosted Linux passed 1,858
+workspace tests with zero failures and 103 ignored, the default
+pack check, 72 standalone tests and 66 Metal checks. Hosted llvmpipe
+Mesa 26.2.4 matched all 34 `--verify` lines and all four `--verify-hd`
+result lines, including the summaries. The hosted driver also
+limited software verification to 1080p.
+
+## Execution checkpoint
+
+The tested source on `hard-fork/1cm-foundation` is
+[6e6021e](https://github.com/Officialy/Lithium-Voxel-Engine/commit/6e6021e17fd872d48ab47dbd86d2b731679b6e88),
+tree `5321eb45cad7c2262086f258101bc7353d86bd89`. This checkpoint and the
+[handoff](1cm-next-steps.md) follow as a documentation-only change.
+
+### Release and device checks
+
+Built with `cargo build --locked --release -p lithium-render --example cm_showcase`
+on Windows and WSL Ubuntu. Build products and logs are under
+`D:\Lithium-Build`. The Windows copy saved as `cm_showcase-6e6021e.exe`
+and the Cargo release had the same SHA-256 digest
+`7b3c4e46d5da19b80331c3a990543539cb12e8cb6df7479db4139c240ebb24bd`.
+The copy is specific to this checkpoint. Use the Cargo command above
+after changing source.
+
+| Run | Adapter and driver | Result |
+|---|---|---|
+| `cm_showcase --verify D:\Lithium-Build\showcase-verified-rtx --hardware "NVIDIA GeForce RTX 3070 Ti"` | Windows Vulkan, RTX 3070 Ti, NVIDIA 621.47 | 11 scenes, 33 views, 1,775,657 pixels, 7,031 CPU rays |
+| `cm_showcase --verify /mnt/d/Lithium-Build/cm-unlit/showcase-verified --software` | WSL Vulkan, llvmpipe Mesa 25.2.8, LLVM 20.1.2 | Same 34 output lines including the summary |
+
+Both devices required native shader Int64. Each device produced
+byte-identical captures for the B01 and B09 starting views, B06
+before and after both repairs, and the close wall before and after
+the bore. Hardware runs waited for an independent GPU job to end and
+a valid activity sample. These were correctness checks. They give no
+frame-rate or clock-stability result.
+
+### Camera comparison
+
+Across the original Windows and Linux captures, 15 of the 1,775,657
+pixels differed by more than one level in any 8-bit channel. A separate
+CPU replay using the same release libraries isolated a one-unit change
+in the last place of the forest pitch and random slab yaw from
+`Pose::look_at`. This happens before packet generation. Of 58,101 rays
+per view, six forest rays and seven slab rays changed first cell or
+entry face. Two nearby forest pixels also changed through contact shading.
+
+Replaying both sets of angles on llvmpipe reproduced all 232,404
+displacements and CPU first hits. Every ray passed the exact entry
+and probe-budget checks. The Linux angles reproduced the Linux images
+exactly. The Windows angles reduced every channel difference against
+the RTX captures to at most one level. For reproduction at 321 × 181,
+the Windows forest pitch bits were `3198704698` and random yaw bits
+were `3222372951` (`f32::to_bits`). Linux gave `3198704699` and
+`3222372952`. The comparison used temporary CPU and software Vulkan
+probes in `showcase-lens-check` outside the checkout. Cross-platform
+comparison of exact traversal requires identical encoded rays.
+
+### Window checks
+
+Private Xvfb sessions with the CPU Vulkan driver exercised keyboard
+and clickable scene selection, mouse capture and release, movement,
+resolution changes, the B06 tools, brush removal, undo and all four
+display modes. Switching from the split building to the tree and back
+preserved the changes. Resetting the camera, undoing the brush stroke
+and recreating the surface with F5 each restored the original house
+image. A 773 × 535 resize survived minimize and restore. At 150% X11
+scale, a direct `--scene 4` launch, selection of the last menu row,
+loss of focus while moving and reselection of the house passed.
+The X11 test reported a transient active-window lookup warning
+on restore. The captured images and input checks passed.
+
+A single window then loaded all 11 scenes in succession. With the HUD
+hidden, B01 and B09 matched both at the starting position and from
+50 m. At 1280 × 720, the B06 image changed after the partition edit.
+The intact, rejoined and revisited captures all had SHA-256
+`8c2b30e418cd77bba2a0d0d4413bce0cf2a8a2bc9411ebaca090b1253b5a2574`.
+
+Native Windows window interaction and mixed-DPI moves for this example,
+forced driver loss and Apple GPU execution remain unverified. The
+interactive scenes use finite exports. The random scene presents one
+128 cm slab. The main application remains at 16 cells per metre.
+
+### Repository and hosted checks
+
+On Windows, `scripts/check.sh` used an LF archive of the source tree.
+All 1,505 entries, including 22 links, matched the Git tree. With
+two Cargo build jobs, two Rayon workers and one test thread, format,
+Clippy and 1,851 workspace tests passed. There were zero failures and
+103 ignored tests. The separate built-in content pack check passed.
+The standalone Rust test binary passed all 72 tests,
+`python -B scripts/test_cm_b05_bench.py` passed 12 tests and
+`python -B scripts/metal_check.py` passed 66 checks. Both
+`cm_present.wgsl` and `cm_showcase.wgsl` were translated.
+
+Both jobs of [run 49896046327](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49896046327)
+passed on the implementation commit. The hosted Linux workspace had
+1,853 passes, zero failures and 103 ignored. The pack check, all 72
+standalone tests, software Vulkan checks and 66 Metal checks passed.
+Hosted llvmpipe Mesa 26.2.4 (LLVM 22.1.2) matched all 33 per-view
+result lines and the summary from local llvmpipe. CI also compared
+the near and far plane PNGs and intact and repaired building PNGs
+within the hosted run.

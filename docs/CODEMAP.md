@@ -35,7 +35,7 @@ Quick lookup:
 | Foliage that falls when no wood holds it | `crates/lithium-core/src/foliage.rs` and `foliage/` (search, drop, fall, shed), `history/foliage.rs`, `save/foliage.rs`; the tick's part in `crates/lithium-sim/src/foliage.rs`; leaf particles in `lithium-sim/src/particles/leaves.rs` ([systems/simulation.md](systems/simulation.md) §9 "Foliage falls") |
 | Coarse level rebuild after edits | `crates/lithium-core/src/propagate.rs`, `lod.rs` |
 | CPU ray tracing | `crates/lithium-core/src/raycast.rs` (twin of `crates/lithium-render/shaders/trace.wgsl`) |
-| GPU traversal | `crates/lithium-render/shaders/trace.wgsl` (check it with the GPU tests, §5) |
+| GPU traversal | Active renderer: `crates/lithium-render/shaders/trace.wgsl` (check it with the GPU tests, §5). Experimental centimetre snapshot: `shaders/cm_snapshot.wgsl`, `cm_trace.wgsl`, `cm_trace_q12.wgsl`, `src/cm_gpu/` |
 | Lighting, GI | `crates/lithium-render/shaders/lighting.wgsl` and its parts `lighting_*.wgsl` (one module), `crates/lithium-render/src/passes/lighting.rs` and `lighting/` |
 | The light pages' shared buffers and sample queue | `crates/lithium-render/shaders/cache.wgsl`, `crates/lithium-render/shaders/cache_sample.wgsl`, `crates/lithium-render/src/passes/cache.rs`, changed bricks in `crates/lithium-core/src/dirty.rs` |
 | Light pages (per-brick face light: emitter light and bounce, dominant emitter, the sky a face sees; read by `baked_emitters` in `emissive.wgsl` and `baked_sky` in `lighting_sun.wgsl`) | `crates/lithium-render/shaders/light_pages.wgsl` (lookups), `light_work.wgsl`, `light_build.wgsl`, `light_queue.wgsl` (upkeep), `crates/lithium-render/src/passes/light_pages/` (layout, pools, passes, `index.rs` CPU twin), `passes/cache/pages.rs` (allocation, readback) |
@@ -218,6 +218,22 @@ in the generator), aarch64 untouched.
 Paths are relative to the repo root. "Key items" are exact names.
 
 ### 2.1 lithium-core (`crates/lithium-core/src/`)
+
+Experimental centimetre modules are additive; the active engine retains
+its legacy world and renderer. Their implemented contracts are summarized
+in [the CPU review checkpoint](1cm-review-checkpoint.md) and
+[the GPU snapshot contract](1cm-gpu-snapshot.md).
+
+| Experimental file | Responsibility | Key items |
+|---|---|---|
+| `centimetres.rs`, `cm_scale.rs`, `units.rs` | Checked global/local coordinates, proposed scale constants and physical-unit types | `WorldVoxel`, `WorldPoint`, `RegionKey`, `RegionLocal`, `RebasedVoxel` |
+| `cm_leaf.rs` | Canonical lossless 8³ material codecs | `CompressedLeaf`, `LeafCodec`, `DenseLeaf` |
+| `cm_store.rs` | Registry-scoped immutable interning and logical admission limits | `LeafStore`, `LeafHandle`, `RegistryKey`, `StoreStats` |
+| `cm_tree.rs`, `cm_tree/fill_tests.rs` | Snapshot Tree64, atomic cell/box edits, immutable root reuse, non-air counts and mixed fill/edit/snapshot differential tests | `TreeWorld`, `TreeSnapshot`, `TreeSnapshot::shares_region`, `CellBox`, `Query`, private `ray_block` |
+| `cm_tree/generate.rs` | Revision-checked bulk generation from region-local 8³ leaves, rollback and reuse | `TreeWorld::generate_region`, `REGION_GENERATION_WORK` |
+| `cm_tree/export.rs`, `cm_tree/export_tests.rs`, `cm_tree/export_compact.rs`, `cm_tree/export_compact_tests.rs` | Deterministic bounded owned export, unknown/default preservation and pinned metadata; optional shared leaves, or shared leaves and branch subtrees | `ExportWindow`, `ExportLimits`, `SnapshotExport`, `ExportRef`, `ExportBranch`, `TreeSnapshot::export`, `TreeSnapshot::export_shared`, `TreeSnapshot::export_compact` |
+| `cm_ray.rs`, `cm_ray/numeric.rs` | Half-open CPU segment traversal, hierarchical air skips and bounded exact dyadic event comparisons | `RayOrigin`, `ExactRay`, `RayHit`, `EntryFaces`, `TreeSnapshot::raycast` |
+| `cm_ray/tests.rs`, `cm_ray/differential_tests.rs` | Edge cases and independent dense integer-rational reference traversal | 4,096 seeded and 2,736 boundary/tie segments |
 
 | File | Responsibility | Key items |
 |---|---|---|
@@ -572,6 +588,56 @@ Paths are relative to the repo root. "Key items" are exact names.
 
 ### 2.4 lithium-render (`crates/lithium-render/`)
 
+The isolated centimetre consumer does not replace `GpuWorld` or the active
+frame loop. Its trace modules combine generated core scale constants,
+a shared snapshot decoder and distinct ray shaders. A separate diagnostic
+module converts hit records into GPU color/status textures. See
+[the snapshot contract](1cm-gpu-snapshot.md),
+[Q12 perspective contract](1cm-perspective.md), and
+[reusable GPU frame contract](1cm-gpu-frame.md).
+
+| Experimental file | Responsibility | Key items |
+|---|---|---|
+| `src/cm_gpu.rs` | Public surface, shared source composition and errors | `shader_source`, `shader_source_q12`, `CmGpuError`, version/header constants |
+| `src/cm_gpu/layout.rs` | Rust/WGSL I/O ABI and checked exact-subset adapter | `CmRay`, `CmHit`, `CmStatus`, layout assertions |
+| `src/cm_gpu/q12.rs` | Separate fine-tick wire format and lossless adapter | `CmRayQ12`, `Q12_TICKS_PER_CM` |
+| `src/cm_gpu/wide_batch.rs`, `wide_surface.rs`, `gpu_tests/wide_frame.rs` | [Reusable wide recording](1cm-wide-render.md) and point reconstruction over the V1 batch and surface machinery | `WideQ12Batch`, `WideTraceReceipt`, `WideSurfacePass`, `wide_surface_point` |
+| `src/cm_gpu/wide_material.rs`, `gpu_tests/wide_material.rs` | [Wide material image](1cm-wide-render.md#material-and-diagnostic-images) over the V1 image trace and material output, plus diagnostics of wide hits | `WideMaterialPass`, `wide_material_pixel` |
+| `examples/cm_showcase/`, `examples/support/cm_flight.rs`, `shaders/cm_showcase.wgsl` | [Unified showcase](1cm-showcase.md), scene generation and replay, window-bounded camera, exact brush and partition edits, physical resolution presets, retained wide image, presentation and blocking captures | `scenes::Kind`, `book::Book`, `edit::Loaded`, `camera::Pose`, `resolution::Preset`, `frame::Frame`, `verify::run`, `verify::run_hd` |
+| `src/cm_gpu/wide.rs`, `gpu_tests/wide.rs`, `shaders/cm_window_v1.wgsl`, `cm_window_wide.wgsl` | [Native Int64 V2 query](1cm-b01.md#native-wide-v2-query) of up to 24 roots per axis; per-version header and root limits spliced into the shared modules | `WideSnapshotGpu`, `WideRayQ12`, `WIDE_VERSION`, `ROOT_LIMIT` |
+| `src/cm_camera.rs` and `cm_camera/tests.rs` | Explicit perspective quantization and matching CPU reference; separately typed wide producer | `PerspectiveQ12`, `PerspectiveSample`, `WidePerspectiveQ12`, `WidePerspectiveSample`, `CameraRayError` |
+| `src/cm_camera/lens.rs` | Exact integer-basis lens whose directions are identical on every IEEE-754 platform | `RationalLens::new`, `RationalLens::from_triples`, `pixel_dir` |
+| `src/cm_gpu/snapshot.rs` | Capped contiguous GPU serialization | `PackedSnapshot` |
+| `src/cm_gpu/dispatch.rs` | Immutable upload, Q12 pipeline selection and bounded synchronous query/readback | `SnapshotGpu`, `Q12Traversal`, `with_q12_traversal` |
+| `src/cm_gpu/gpu_tests/q12/leaf.rs` | Same-leaf and boundary queries, budget and malformed-selector parity | `CM_REUSE_LAST_LEAF` |
+| `src/cm_gpu/batch.rs`, `batch_tests.rs` | Two reusable capacity buffers, exact active bindings, caller-owned recording and retained upload identity; admission bounds | `Q12Batch`, `Q12TraceReceipt`, `write_and_record`, `record_uploaded`, `set_count`, `grow`, `rebind_snapshot` |
+| `src/cm_gpu/diagnostic.rs`, `diagnostic_map.rs` | Reusable RGBA8/status textures, immutable display palette and integer reference mapping | `CmDiagnostic`, `DiagnosticPalette`, `DiagnosticPixel`, `diagnostic_pixel`, `diagnostic_shader_source` |
+| `src/cm_gpu/surface.rs`, `surface_point.rs` | Paired Q12 trace and local point reconstruction, storage ABI and signed integer reference | `CmSurfacePass`, `CmSurfacePoint`, `CmSurfaceKind`, `surface_point`, `surface_shader_source` |
+| `src/cm_gpu/gpu_tests/surface.rs` | CPU Vulkan checks for positions, exact entry planes, status, upload identity and active range | Queued edit, growth, shrink and registry switch |
+| `src/cm_gpu/image_batch.rs` | Share one trace across diagnostics and one optional material output. Replace targets atomically on resize | `CmImageBatch`, `prepare_material`, `prepare_indexed_material` |
+| `src/cm_gpu/indexed.rs`, `gpu_tests/material/indexed.rs` | Packed status and checked ID, retained palette and synthetic malformed pairs | `CmIndexedOutput`, `MATERIAL_ID_SHIFT` |
+| `src/cm_gpu/material.rs`, `material_map.rs`, `material_tests.rs`, `gpu_tests/material.rs` | [Registry-bound unlit image](1cm-materials.md), host oracle, ABI and CPU Vulkan checks | `CmMaterialPass`, `CmMaterialTable`, `material_pixel`, `record_materials` |
+| `src/cm_gpu/tests.rs`, `q12_tests.rs`, `frame_tests.rs` | Adapter-free packing, rejection, diagnostic mapping and actual WGSL layout tests | Naga baseline validation; byte/status reference cases |
+| `src/cm_gpu/gpu_tests.rs` and children | Ignored actual compute execution and CPU parity | Explicit Vulkan fallback, CPU-device requirement |
+| `examples/cm_snapshot_preview.rs` | Reproducible shader-traced centimetre fixture PNG | Software Vulkan only; explicit output path |
+| `examples/cm_perspective_preview.rs`, `examples/support/cm_perspective.rs` | Two perspective views and shared camera/exact per-pixel oracle | Every pixel compared against CPU; old orthographic camera retained |
+| `examples/cm_frame_preview.rs`, `examples/support/cm_capture.rs` | Repeated two-view submissions with reusable queries, GPU points, diagnostics and composition | Explicit final hit, surface, color and status comparison |
+| `examples/cm_material_preview.rs`, `examples/support/cm_pack.rs`, `examples/support/cm_colors.rs` | Two appearances of one trace and shared fixture export limits | CPU Vulkan recoloring and image verification |
+| `examples/cm_b05/`, `examples/support/cm_compare.rs` | [B05](1cm-b05.md) full references, default refusal, optional whole-region binding and layer crossings, exact Q12 parity shared with camera checks | `Scene`, `rays::packets`, `seams::packets`, `resident::verify`, `cm_compare::compare` |
+| `examples/cm_b05/bench.rs`, `examples/support/cm_clock.rs`, `examples/support/cm_discrete.rs`, `scripts/cm_b05_bench.py` | [B05 measurements](1cm-b05-bench.md), explicit device selection, four retained batches, timestamps and paired root/leaf runs | `bench::run`, `Clock`, `cm_discrete::adapter`, `comparison_schedule`, `summarize` |
+| `examples/support/cm_walk.rs` | Exact rational grid walk along Q12 segments with the CPU traversal's tie and boundary rules; flat-walk counts and brute-force references | `Walk`, `Step`, `Limit`, `Time` |
+| `examples/cm_b04/` | [B04](1cm-b04.md) brick buildings, window frames, mosaic and sign bands. The test building and eight-block city check leaf classes, codec counts, export forms, street views and exact corner entries at two anchors. | `city::Building`, `city::Scene`, `city::build`, `rays::grid`, `rays::seams`, `run` |
+| `examples/cm_b04/destructible.rs`, `destructible/` | [B06](1cm-b06.md) full two-storey building and smaller floor-cut regression, reversible edits, retained single-root buffers, cross-region parity, six-face components and ten-minute churn | `destructible::run_full`, `script::Script`, `resident::Resident`, `full::build`, `structure::components`, `churn::run`, `gpu::check_on_device` |
+| `examples/support/cm_segment.rs`, `cm_scene_oracle.rs`, `cm_scene_gpu.rs`, `cm_scene_time.rs` | Scene checking shared by B03 and B04: window-local Q12 segments and exact-lens grids, the brute-force walk oracle and tallies, wide and V1 native parity on CPU Vulkan or a named adapter, and per-form timing; the including crate supplies `SCENE` | `Segment`, `grid`, `oracle::check`, `Tally::summary`, `gpu::Target`, `gpu::check`, `time::run` |
+| `examples/cm_b03/`, `examples/support/cm_timing.rs` | [B03](1cm-b03.md): one thin-leaved tree and the 64 m forest of 256 identical trees from an integer membership function at two anchors, exact ground-walk lenses and seams, brute-force walk oracle, shared-leaf and compact exports, V1 and wide native parity on lavapipe or a named discrete adapter, lane-utilization proxy, RTX forest timing through the shared round-robin timer (also used by B01) | `tree::material_at`, `tree::build`, `forest::build`, `forest::TreeBlocks`, `rays::views`, `rays::grid`, `rays::seams`, `oracle::check`, `gpu::Target`, `gpu::check`, `time::run`, `cm_timing::time` |
+| `examples/cm_b01/` | [B01/B09](1cm-b01.md) full layered plane at two anchors, exposed-face counts, orbit and seam segments, plane oracle, copied and compact parity, compact [wide preview](1cm-wide-render.md) on CPU Vulkan or one named discrete adapter, CPU [work counts](1cm-b01.md#cpu-work-counts) and [device timing](1cm-b01.md#device-timing) | `fixture::build`, `fixture::Layout::export`, `exports`, `rays::orbit`, `rays::perspective`, `rays::digest`, `Segment::entry`, `gpu::Target`, `gpu::Pair`, `preview::run`, `measure::run`, `measure::flat_cells`, `time::run` |
+| `examples/cm_hardware_check.rs` | Opt-in native Q12 and material parity on one named discrete Vulkan adapter | Exclusive access and `SHADER_INT64`, separate isolated CPU Vulkan fixture test |
+| `examples/support/cm_preview.rs`, `cm_fixture.rs`, `cm_software.rs`, `cm_shade.rs` | Shared checked geometry, immutable preview wrapper, CPU Vulkan guard and original host reference shading | `checked_world`, `set_spindle`, `fixture`, `software_device` |
+| `examples/cm_viewer/main.rs`, `display.rs`, `present.rs` | winit lifecycle, surface recovery, diagnostic and material presentation, optional directional light | `Viewer`, `Display`, `Presenter`, `face_gains`, CPU Vulkan format tests |
+| `examples/cm_viewer/camera.rs`, `state.rs`, `scene.rs` | Integer navigation, bounded proposals and revision-checked fixture | `Pose`, `Input`, `Recovery`, `Lighting`, `View::due`, `Scene::stage` |
+| `examples/cm_viewer/frame.rs`, `frame_tests.rs`, `unlit_tests.rs`, `indexed_tests.rs` | Upload, reuse, resize and submit one view per encoder | `Frame::indexed`, `Frame::submit`, GPU edit, rejection and resize checks |
+| `examples/cm_viewer/indexed_bench.rs` | [Paired offscreen viewer measurement](1cm-palette-bench.md) with independent targets and byte comparisons | `--bench-palette`, `completed`, `verify`, `report` |
+
 | File | Responsibility | Key items |
 |---|---|---|
 | `build.rs` | Embeds every `crates/lithium-render/shaders/*.wgsl` into `$OUT_DIR/embedded.rs` | `EMBEDDED_SHADERS: &[(&str, &str)]` |
@@ -872,6 +938,41 @@ Paths are relative to the repo root. "Key items" are exact names.
 
 ### 2.6 Shaders (`crates/lithium-render/shaders/`)
 
+The experimental `cm_snapshot.wgsl` validates and decodes immutable
+centimetre words, including all six leaf codecs and default-material
+exception branches. `cm_trace.wgsl` defines the 48-byte I/O records and
+`cm_lookup_main` / `cm_trace_main` entries. It uses exact bounded rational
+events for quarter-origin/integer-displacement segments. Both are composed
+after `cm_scale::wgsl_constants()` by `cm_gpu::shader_source`; neither uses
+legacy `common.wgsl`. `shader_source_q12_for` combines the same decoder
+with `cm_q12_compare_int64.wgsl` for devices with `SHADER_INT64` enabled
+or `cm_q12_compare_fallback.wgsl` otherwise. Both feed
+`cm_trace_q12_main` in `cm_trace_q12.wgsl`. The public
+`shader_source_q12` returns the baseline source. Reusable batches bind exact
+active byte ranges. The Q12-only `CM_REUSE_LAST_LEAF` override lets
+`cm_lookup_from` resume at a retained mixed leaf of the same ray.
+`cm_diagnostic.wgsl` is standalone: it consumes `CmHit` records and an
+explicit packed RGBA palette, writing RGBA8 color plus R32Uint status/face
+flags through `cm_diagnostic_main`. Its source is exposed by
+`diagnostic_shader_source`; it imports neither world nor tracing code.
+`cm_present.wgsl` reads that color texture in diagnostic mode. The unlit
+and shaded entries read material color and status at the same nearest
+texel. The indexed entries read a single R32Uint texel and obtain
+valid hit colors from a storage palette. Both paths use the same
+signed-face gains when lighting is enabled.
+`cm_surface.wgsl` reads matched Q12 packets and hits and emits 32-byte
+point records through `cm_surface_main`. Its arithmetic comes from
+`cm_surface_int64.wgsl` on devices with `SHADER_INT64` enabled and
+`cm_surface_fallback.wgsl` otherwise. The Metal-check script composes
+both surface variants and both trace modules and checks the standalone
+diagnostic, presentation and material modules. `cm_material.wgsl` reads
+the active hits, points and 256 RGBA words through `cm_material_main`.
+It writes an unlit RGBA8 image and R32Uint status/face flags. Its
+`CM_MATERIAL_EXTENT` override defaults to the V1 window; only
+`WideMaterialPass` sets 12,288, and the Metal check covers that variant.
+The alternate `cm_indexed_main` entry binds only hits, points and
+one R32Uint target. It encodes a validated material ID in bits 17–24.
+
 Shaders are assembled by `ShaderLoader::load` (`crates/lithium-render/src/shader.rs`).
 A line starting with `#include "file.wgsl"` is replaced by that file, recursively,
 and each file is emitted once per module (at its first include), so cycles are
@@ -1087,6 +1188,12 @@ Load (F9, the panel's load button, or `--load` before the window opens):
 6. Later frames: `Streamer::update` → `World::resolve_stale_hashes` (renumbered loads) → `scan` queues every unloaded slot → a stored level 0 chunk is generated on a worker like any chunk and its delta patched on at insertion (`World::restore_stored_with`, 3c step 4); coarse chunks over edits are derived. Unedited chunks are regenerated.
 
 ## 4. GPU memory layout
+
+The experimental centimetre buffer has its own
+[V1 layout](1cm-gpu-snapshot.md#v1-gpu-format): 64-byte header, tagged
+4-byte roots/children, 16-byte branches, 8-byte leaf descriptors and packed
+canonical payload bytes. Its query inputs and outputs are each 48 bytes.
+These records do not share indices or pools with the active layouts below.
 
 Every Rust struct mirrored in WGSL has a `const _: () = assert!(size_of::<T>() == N)`
 next to it; `grep -rn "size_of::<" crates` lists them. The world-level ones:

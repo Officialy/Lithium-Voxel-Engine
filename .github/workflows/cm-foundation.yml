@@ -1,0 +1,218 @@
+name: Centimetre foundation and software Vulkan
+on:
+  push:
+    branches: [hard-fork/1cm-foundation]
+    paths:
+      - 'crates/**'
+      - 'scripts/cm_foundation.rs'
+      - 'scripts/cm_leaf_bench.rs'
+      - 'scripts/cm_store_bench.rs'
+      - 'scripts/cm_b05_bench.py'
+      - 'scripts/test_cm_b05_bench.py'
+      - 'scripts/check.sh'
+      - 'scripts/check_cm_foundation.sh'
+      - 'scripts/metal_check.py'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/cm-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test isolated Rust foundation
+        shell: bash
+        run: |
+          rustc --version
+          rustc --edition=2024 --test scripts/cm_foundation.rs -o "${RUNNER_TEMP}/cm_foundation"
+          "${RUNNER_TEMP}/cm_foundation"
+      - name: Synthetic leaf codec microbenchmark
+        shell: bash
+        run: |
+          rustc --edition=2024 -O scripts/cm_leaf_bench.rs -o "${RUNNER_TEMP}/cm_leaf_bench"
+          "${RUNNER_TEMP}/cm_leaf_bench"
+      - name: Synthetic leaf store and class comparison
+        shell: bash
+        run: |
+          rustc --edition=2024 -O scripts/cm_store_bench.rs -o "${RUNNER_TEMP}/cm_store_bench"
+          "${RUNNER_TEMP}/cm_store_bench"
+  integrated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Keep optimized tests/assertions; omit bulky debug and incremental data.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: Install Linux audio and software Vulkan prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - name: Run full CPU workspace checks
+        run: |
+          cargo metadata --locked --format-version 1 --no-deps > /dev/null
+          python3 -B scripts/test_cm_b05_bench.py
+          rustfmt --edition 2024 --check scripts/cm_foundation.rs scripts/cm_leaf_bench.rs scripts/cm_store_bench.rs
+          scripts/check.sh
+      - name: Test centimetre shaders on CPU software Vulkan
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cm_software_icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          if [ "${#cm_software_icds[@]}" -ne 1 ]; then
+            printf 'Expected one lavapipe ICD, found %s\n' "${#cm_software_icds[@]}" >&2
+            exit 1
+          fi
+          export VK_DRIVER_FILES="${cm_software_icds[0]}"
+          export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+          export WGPU_BACKEND=vulkan
+          export XDG_RUNTIME_DIR="${RUNNER_TEMP}/cm-software-vulkan"
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          unset DISPLAY WAYLAND_DISPLAY
+          printf 'Software Vulkan ICD: %s\n' "$VK_DRIVER_FILES"
+          # The test also restricts the instance to Vulkan and requires DeviceType::Cpu.
+          cargo test --locked -p lithium-render cm_gpu::gpu_tests -- --ignored --nocapture --test-threads=1
+          # Require actual 64-bit integer support in addition to the baseline run.
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::q12 -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-q12.log"
+          grep -Fxq 'Q12 native and baseline parity: 66 adversarial records' "${RUNNER_TEMP}/cm-q12.log"
+          grep -Fxq 'Q12 last-leaf parity: 354 budget records, 11 malformed-selector records' "${RUNNER_TEMP}/cm-q12.log"
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::wide -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-wide.log"
+          grep -Fxq 'Wide Q12 native records: 6 resolved, 7 malformed rays, 3 invalid snapshots' "${RUNNER_TEMP}/cm-wide.log"
+          grep -Fxq 'Wide batch reuse: 7 records, translated, retraced, prefix 3, grown to 64' "${RUNNER_TEMP}/cm-wide.log"
+          grep -Fxq 'Wide material images: 7 pixels, recolored, translated, retraced, resized to 3' "${RUNNER_TEMP}/cm-wide.log"
+          cargo run --locked -p lithium-render --example cm_b01 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fq 'B01/B09 compact roots=6336 branches=13 refs=247 leaves=0 bytes=26604 ' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 compact upload: 26604 bytes per anchor' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 copied upload: 1898844 bytes per anchor' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 native parity: 15053 exact pairs and 15053 one-probe-short pairs' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01/B09 copied parity: 15053 exact pairs and 15053 one-probe-short pairs' "${RUNNER_TEMP}/cm-b01.log"
+          grep -Fxq 'B01 camera packets: 24 views, FNV-1a 0x5667df38adf01389' "${RUNNER_TEMP}/cm-b01.log"
+          cargo run --locked -p lithium-render --example cm_b01 -- --preview "${RUNNER_TEMP}/cm-b01" 2>&1 | tee "${RUNNER_TEMP}/cm-b01-preview.log"
+          grep -Fxq 'B01/B09 compact upload: 26604 bytes per anchor' "${RUNNER_TEMP}/cm-b01-preview.log"
+          grep -Fxq 'preview radius_cm=5000 rays=180576 hits=109152 misses=71424 oracle=180576 probes=3284535 max_probes=25' "${RUNNER_TEMP}/cm-b01-preview.log"
+          grep -Fxq 'B01/B09 wide preview: 24 views, 541728 pixels identical at both anchors' "${RUNNER_TEMP}/cm-b01-preview.log"
+          # Compare both sheets at every radius with the original copied export.
+          while read -r radius diagnostic; do
+            printf '%s  %s\n' "$diagnostic" "${RUNNER_TEMP}/cm-b01/b01-r$radius-diagnostic.png" | sha256sum --check
+            printf '%s  %s\n' 'f8f4a8afb215599c2a134234ffea4a7ae114ad499c89f9ab3cf96dbb624c6b7c' "${RUNNER_TEMP}/cm-b01/b01-r$radius-material.png" | sha256sum --check
+          done <<'B01'
+          200 44731ba3c619cc9e2c85861c8a5478f23c1c6e4495757889049803a5c7be7617
+          1000 fb3aa2347a80c80a3ca382bf38d99ab31f44d1bde5eea7b9ce5767a8579b446b
+          5000 ff8efa473799a5524318f58d56a98b5130d94b9a5b568740a8c3ccdb164fa3a0
+          B01
+          cargo run --locked -p lithium-render --example cm_b03 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b03.log"
+          grep -Fxq 'B03 tree_cells=487986 rays=60198 misses=46871 soil=8720 bark=617 leaf=3990 faces x=1619 y=10349 z=1356 two=2 three=1' "${RUNNER_TEMP}/cm-b03.log"
+          grep -Fxq 'B03 native parity: 60198 records identical across 12 uploads, 60198 one probe short, probes=1655513' "${RUNNER_TEMP}/cm-b03.log"
+          cargo run --locked -p lithium-render --example cm_b04 -- --software 2>&1 | tee "${RUNNER_TEMP}/cm-b04.log"
+          grep -Fxq 'B04 building rays=56436 misses=35329 ground=7487 mortar=1297 frame=260 floor=3258 brick=6884 mosaic=1771 sign=150 faces x=5642 y=10804 z=4658 two=2 three=1' "${RUNNER_TEMP}/cm-b04.log"
+          grep -Fxq 'B04 native parity: 56436 records identical across 6 uploads, 56436 one probe short, probes=1142087' "${RUNNER_TEMP}/cm-b04.log"
+          cargo run --locked -p lithium-render --example cm_b04 -- --destructible --software 2>&1 | tee "${RUNNER_TEMP}/cm-b06.log"
+          while read -r step cells misses roots bytes probes; do
+            grep -Fxq "B06 $step uploaded_root_bytes_per_anchor=$bytes" "${RUNNER_TEMP}/cm-b06.log"
+            grep -Fxq "B06 $step cells=$cells rays=56518 misses=$misses dirty_roots=$roots packed_bytes=$bytes lookups=89868" "${RUNNER_TEMP}/cm-b06.log"
+            grep -Fxq "B06 $step native parity: 56518 records identical across 2 uploads, 56518 one probe short, probes=$probes" "${RUNNER_TEMP}/cm-b06.log"
+          done <<'B06'
+          initial 37442560 35329 18 72596 1143385
+          drill 37442552 35331 1 5312 1143464
+          cut 37373912 35363 4 21012 1144490
+          repair-floor 37442552 35331 4 19664 1143464
+          repair-wall 37442560 35329 1 5088 1143385
+          B06
+          cargo run --locked -p lithium-render --example cm_b04 -- --b06 --software 2>&1 | tee "${RUNNER_TEMP}/cm-b06-full.log"
+          while read -r step cells misses roots bytes probes wide resident components; do
+            log="${RUNNER_TEMP}/cm-b06-full.log"
+            grep -Fxq "B06 full $step cells=$cells rays=5844 misses=$misses dirty_roots=$roots packed_bytes=$bytes lookups=63898" "$log"
+            grep -Fxq "B06 full $step components=[$components] resident_bytes=$resident" "$log"
+            grep -Fxq "B06 full $step uploaded_root_bytes_per_anchor=$bytes" "$log"
+            grep -Fxq "B06 full $step native parity: 5844 records identical across 2 uploads, 5844 one probe short, probes=$probes" "$log"
+            grep -Fxq "B06 full $step wide upload bytes [$wide, $wide]" "$log"
+          done <<'FULL'
+          initial 170663936 544 16 63160 152641 28936 63160 170663936
+          drill 170663920 546 1 4292 152780 29196 63352 170663920
+          cut 157863920 2272 8 26048 197858 26156 57976 78931952, 78931968
+          repair-partition 170663920 546 8 31424 152780 29196 63352 170663920
+          repair-wall 170663936 544 1 4100 152641 28936 63160 170663936
+          FULL
+          cargo run --locked -p lithium-render --example cm_showcase -- --verify "${RUNNER_TEMP}/showcase" --software 2>&1 | tee "${RUNNER_TEMP}/showcase.log"
+          grep -Fq 'Showcase verified 11 scenes, 33 views,' "${RUNNER_TEMP}/showcase.log"
+          cmp "${RUNNER_TEMP}/showcase/01-plane.png" "${RUNNER_TEMP}/showcase/10-farplane.png"
+          cmp "${RUNNER_TEMP}/showcase/09-destruction.png" "${RUNNER_TEMP}/showcase/09-restored.png"
+          cargo run --locked -p lithium-render --example cm_showcase -- --verify-hd "${RUNNER_TEMP}/showcase-hd" --software 2>&1 | tee "${RUNNER_TEMP}/showcase-hd.log"
+          grep -Fq 'Showcase 09-1080p 1920x1080 ' "${RUNNER_TEMP}/showcase-hd.log"
+          if grep -q '^Skipped 1440p on software Vulkan\.' "${RUNNER_TEMP}/showcase-hd.log"; then
+            grep -Fq 'Showcase HD verified 3 views, 2189802 pixels' "${RUNNER_TEMP}/showcase-hd.log"
+          else
+            grep -Fq 'Showcase 09-1440p 2560x1440 ' "${RUNNER_TEMP}/showcase-hd.log"
+            grep -Fq 'Showcase HD verified 4 views, 5876202 pixels' "${RUNNER_TEMP}/showcase-hd.log"
+          fi
+          cmp "${RUNNER_TEMP}/showcase-hd/09-initial.png" "${RUNNER_TEMP}/showcase-hd/09-restored.png"
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
+          cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer unlit_viewer -- --ignored --nocapture --test-threads=1
+          LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --example cm_viewer indexed_viewer -- --ignored --nocapture --test-threads=1 2>&1 | tee "${RUNNER_TEMP}/cm-indexed.log"
+          grep -Fq 'Indexed viewer SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-indexed.log"
+          # Run the named adapter check's fixture under the CPU-only ICD.
+          cargo test --locked -p lithium-render --example cm_hardware_check native_fixture_on_software_vulkan -- --ignored --nocapture --test-threads=1
+          # Always test the refusal and layers. Try a second full binding on capable ICDs.
+          cargo run --locked -p lithium-render --example cm_b05 -- --full-if-supported 2>&1 | tee "${RUNNER_TEMP}/cm-b05.log"
+          grep -Fxq 'B05 Q12 trace SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b05.log"
+          grep -Fxq 'B05 root/leaf parity: 15360 exact and 15360 one-probe-short records' "${RUNNER_TEMP}/cm-b05.log"
+          if ! grep -q '^Skipped full binding: B05 --full unsupported:' "${RUNNER_TEMP}/cm-b05.log"; then
+            grep -Fxq 'B05 --full Q12 trace SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-b05.log"
+            grep -Fxq 'B05 --full verified binding=138495320 identical_records=5120 cross_layer_hits=1152' "${RUNNER_TEMP}/cm-b05.log"
+          fi
+          # Validate the benchmark protocol without treating debug smoke as performance data.
+          for scene in checker random sparse; do
+            for traversal in root leaf; do
+              flags=()
+              if [[ "$traversal" == leaf ]]; then flags=(--leaf-cache); fi
+              output="${RUNNER_TEMP}/cm-b05-$scene-$traversal.txt"
+              cargo run --locked -p lithium-render --example cm_b05 -- --bench "$scene" --software "${flags[@]}" --smoke > "$output"
+              python3 -B - "$scene" "$traversal" "$output" <<'PY'
+          import pathlib, sys
+          from scripts.cm_b05_bench import parse
+          scene, traversal, source = sys.argv[1:]
+          meta, rows = parse(pathlib.Path(source).read_text(), scene, None, smoke=True, traversal=traversal)
+          if meta["int64"] != "true":
+              sys.exit("expected native Int64 benchmark smoke")
+          print(f"B05 {scene} {traversal} smoke verified {len(rows)} submissions, timestamps={meta['timestamps']}")
+          PY
+            done
+          done
+          # Reused trace -> GPU image -> GPU composition, with every final
+          # hit/color/status checked. Keep both previous capture regressions.
+          cargo run --locked -p lithium-render --example cm_frame_preview -- "${RUNNER_TEMP}/cm-frame.png" 2>&1 | tee "${RUNNER_TEMP}/cm-frame.log"
+          grep -Fxq 'Q12 surface SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-frame.log"
+          cargo run --locked -p lithium-render --example cm_material_preview -- "${RUNNER_TEMP}/cm-material.png" 2>&1 | tee "${RUNNER_TEMP}/cm-material.log"
+          grep -Fxq 'Q12 surface SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-material.log"
+          printf '%s  %s\n' '34bca874e68abb7f39dfb590ccae547d8090472c7a3a91173fb04f5c433be4da' "${RUNNER_TEMP}/cm-material.png" | sha256sum --check
+          cargo run --locked -p lithium-render --example cm_perspective_preview -- "${RUNNER_TEMP}/cm-perspective.png" 2>&1 | tee "${RUNNER_TEMP}/cm-perspective.log"
+          grep -Fxq 'Q12 trace SHADER_INT64 enabled: true' "${RUNNER_TEMP}/cm-perspective.log"
+          cargo run --locked -p lithium-render --example cm_snapshot_preview -- "${RUNNER_TEMP}/cm-orthographic.png"
+          sha256sum "${RUNNER_TEMP}/cm-frame.png" "${RUNNER_TEMP}/cm-perspective.png"
+          printf '%s  %s\n' '6fdeccd3ed4f52e6a83f464de6c2de394eb4fec51e0d27d024e38ae4b8c552fb' "${RUNNER_TEMP}/cm-frame.png" | sha256sum --check
+          printf '%s  %s\n' '4c1199a686c01e7dfb86aed2a6515b2cb0df2c220612650e1e01cbdeff63cfa8' "${RUNNER_TEMP}/cm-perspective.png" | sha256sum --check
+          printf '%s  %s\n' '9e294412dc439dcee14e8922d0775ad92d4817132f56900479465942eb7ae5f7' "${RUNNER_TEMP}/cm-orthographic.png" | sha256sum --check
+      - name: Check Metal shader translation
+        shell: bash
+        run: |
+          CARGO_BUILD_JOBS=2 cargo install naga-cli --version 30.0.1 --locked --root "${RUNNER_TEMP}/cm-tools" --target-dir "${RUNNER_TEMP}/naga-target"
+          PATH="${RUNNER_TEMP}/cm-tools/bin:$PATH" python3 scripts/metal_check.py

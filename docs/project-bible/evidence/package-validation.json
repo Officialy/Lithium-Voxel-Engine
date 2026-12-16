@@ -1,0 +1,11 @@
+{
+  "markdown_documents": 21,
+  "markdown_words_whitespace_count": 18860,
+  "proposed_engine_tests": 151,
+  "research_hypotheses": 28,
+  "literature_references": 19,
+  "standalone_python_tests_passed": 10,
+  "engine_tests_executed": 0,
+  "broken_relative_markdown_links": 0,
+  "unit_audit_candidates": 716
+}

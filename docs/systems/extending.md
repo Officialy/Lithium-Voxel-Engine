@@ -6,6 +6,13 @@ A game configures the engine through content packs first and through the Rust AP
 
 ## The crates and what a game depends on
 
+For a standalone centimetre diagnostic frontend, see the
+[viewer example](../1cm-viewer.md). Keep the creating device, use
+`SnapshotGpu::with_snapshot` to share query pipelines across immutable
+uploads, and rebind each dependent batch. Supply a fixture-specific
+`DiagnosticPalette`. A different fullscreen consumer can read the color
+and status views without changing traversal or using the main app.
+
 | Crate | What it gives a game | GPU? |
 |---|---|---|
 | `lithium-core` | The world: levels, pools, materials, edits, undo, the command path (built-in and custom commands), saves and recordings, CPU raycast, dynamic objects and their physics, destruction and tools, wind and gusts | No |
@@ -2950,6 +2957,145 @@ A game that brings its own assets follows the same pattern: convert them once in
 ## Deliberately not in scope
 
 From [ARCHITECTURE §1](../../ARCHITECTURE.md#1-goals-and-non-goals): **scripting and skeletal animation** are non-goals, along with a general rigid-body engine. The design does not preclude them: a game brings its own scripting layer calling the Rust API and its own character animation. Audio ([audio.md](audio.md)) and networking ([Multiplayer](#multiplayer), [networking.md](networking.md)) are built in, and a game that wants another audio library can replace `AudioBackend` or read `World`'s `Observer` directly.
+
+## Experimental centimetre geometry
+
+The additive `lithium_core::cm_tree::TreeWorld` has its own registry identity,
+logical admission limits, immutable snapshots and revision-checked writes.
+It is not yet an alternative `World` implementation for a game or content
+pack. `cm_ray::{RayOrigin, ExactRay}` adds CPU non-air segment queries on a
+snapshot, with explicit unknown and budget outcomes. A consumer must handle
+both before using a result for an authoritative action; material presence
+does not define solidity or opacity. Read [the API and numerical
+contract](../1cm-ray-traversal.md) before adapting metre-based inputs.
+
+To generate a complete experimental region, supply
+`TreeWorld::generate_region` with the expected revision, region key,
+`REGION_GENERATION_WORK` and a callback from region-local leaf minima
+in centimetres to 512 x-fastest material IDs. Derive materials from the
+seed and coordinates so independently generated parts agree. Keep the
+callback free of external writes because admission can fail after a
+prefix. See [Tree64](../1cm-tree.md#whole-region-generation) and the
+[B05 example](../1cm-b05.md).
+For a [B05 measurement](../1cm-b05-bench.md), preserve packet order,
+the complete CPU oracle, independent query buffers and the checksum
+for each scene. Give changed workloads their own generator revision
+and compare timings only within a matching configuration.
+
+`TreeSnapshot::export` and `lithium_render::cm_gpu::{PackedSnapshot,
+SnapshotGpu}` let an experimental consumer choose explicit export budgets,
+an integer region window, a caller-owned device and per-query work limits.
+The GPU adapter rejects arbitrary camera rays outside its exact restricted
+input subset. Immutable upload ownership preserves snapshot association;
+registry plus revision is not a globally unique cache key. See
+[the format and integration limits](../1cm-gpu-snapshot.md).
+
+For an offscreen perspective consumer, `cm_camera::PerspectiveQ12` takes a
+split centimetre origin, existing camera orientation/FOV, image size and
+finite range. Each sample exposes explicitly quantized `CmRayQ12` ticks,
+the matching CPU `ExactRay` and rounding differences. `trace_q12` executes
+those ticks on the same immutable upload. Handle failed containment and
+query statuses explicitly; there is no automatic clipping or fallback to
+air. See [the numerical camera contract](../1cm-perspective.md).
+
+For windows wider than two roots, `cm_gpu::WideSnapshotGpu::new` packs a
+V2 upload of up to 24 roots per axis on a device with `SHADER_INT64`
+enabled, and returns `Int64Required` otherwise. Encode packets with
+`WideRayQ12::from_exact` and call `trace` for a synchronous validation
+readback. V1 batches, surface, camera and material passes do not accept
+wide inputs. See [the V2 contract](../1cm-b01.md#native-wide-v2-query).
+For reusable wide output, sample `cm_camera::WidePerspectiveQ12`
+(`with_lens` and a `RationalLens` for packets that must match across
+platforms), record
+through `WideQ12Batch` and optionally `WideSurfacePass`, and use
+`WideSnapshotGpu::with_snapshot` for replacement uploads. For a
+registry-checked unlit image use `WideMaterialPass`; a `CmDiagnostic`
+can bind its `hits_buffer` unchanged. The ordering and rebinding rules
+match the V1 types. See
+[wide rendering](../1cm-wide-render.md).
+
+For reusable GPU output, `cm_gpu::Q12Batch::new` binds an exact immutable
+`SnapshotGpu` upload and reserves two `48 * capacity` byte buffers. An
+explicit active count controls both binding ranges. `write_and_record`
+uploads that many `CmRayQ12` records and appends traversal to the caller's
+encoder; `record_uploaded` reuses an already supplied prefix, for example
+after a same-window geometry update. `Q12TraceReceipt` retains the upload
+identity and metadata, but is not a GPU completion signal.
+
+To compare Q12 traversals, prepare a second handle with
+`upload.with_q12_traversal(device, Q12Traversal::LastLeaf)` outside
+the frame loop. `with_snapshot` carries this specialization into a
+replacement upload. Use `rebind_snapshot` to switch an existing batch
+between handles on the same device. A switch on the same buffer keeps
+bindings, uploaded packets and receipt identity. A window change still
+requires fresh packets. The default is `Q12Traversal::Root`.
+
+Request `wgpu::Features::SHADER_INT64` on supporting adapters before
+device creation. This selects native u64 arithmetic for Q12 crossing
+comparisons and [window-local surface points](../1cm-surface.md).
+When the feature is disabled both passes select baseline modules.
+The choice is fixed when the device's pipelines are created. Create
+`CmSurfacePass::new(device, &batch)` and record through its
+`write_and_record` or `record_uploaded` method. Each includes the trace.
+Bind `points_buffer()` for the active prefix in the next GPU pass. Use
+the returned receipt's window and registry to interpret the data. Preserve
+initial and tied faces and branch on status before consuming a point.
+Call `rebind` after a count change, batch switch or growth.
+
+To add optional materials to a diagnostic image, share a `CmImageBatch`
+as in the [viewer](../1cm-viewer.md). Bind its hits to the diagnostic
+pass. Use `prepare_material` on first use and table changes, then
+`record_materials` before sampling its color and status. Keep the original
+registry key with each table. A different upload requires another trace.
+
+For deferred palette lookup, call
+`prepare_indexed_material(device, queue, &table)` and then
+`record_materials`. Bind `indexed_material()`'s integer view and
+read-only palette to the presentation pass. The next submission
+includes any queued palette change. Submit before another update.
+Rebind after resizing. Changing output kind replaces both the point
+pass and image resources while retaining any current trace. See the
+[indexed contract](../1cm-materials.md#indexed-presentation).
+
+For a directional preview, see `face_gains` in the viewer's `present.rs`.
+Supply six linear multipliers in the order −X, +X, −Y, +Y, −Z, +Z. The
+shaded pipeline specializes `cm_present.wgsl` at creation. If the light
+changes, replace that pipeline and its binding, then present again.
+Keep the selected material output available. A face comes from the status word.
+Initial and tied hits have no unique normal. The example keeps their
+color unchanged and preserves all diagnostic patterns.
+
+For [registry-checked unlit output](../1cm-materials.md), supply the
+content owner's `RegistryKey` and 256 RGBA entries to `CmMaterialTable::new`.
+Pass the immutable upload and table together to `CmMaterialPass::new`
+or `rebind_snapshot`. Use `update_table` and `record_materials` for a
+visual change within that registry. Consume `color_view` and `status_view`
+in queue order. Only a fresh paired trace can authorize a new upload.
+
+`CmDiagnostic::new` binds the hit buffer, dimensions, an explicit
+`DiagnosticPalette` and a logical pixel allowance. Its `record` method
+converts a complete active image into RGBA8 and R32Uint status/face
+textures, consuming eight logical bytes per pixel plus a 1,024-byte
+palette. `diagnostic_pixel` is the host reference for that integer display
+mapping. Initial/multi-face hits and pending/budget/invalid results retain
+distinct diagnostics; display shading does not redefine geometry normals.
+
+Record tracing before conversion, then submit before uploading another
+view into the same batch. Independent batches support multiple views in
+one submission. Ordinary recording performs no application-owned
+allocation, readback or completion wait. Callers invalidate ray packets,
+tracing and image conversion when their inputs change. `set_count` changes
+the active ranges, while explicit `grow` replaces query storage and
+requires `CmDiagnostic::rebind_hits` plus fresh ray packets. A changed
+snapshot window also invalidates those packets. Diagnostic `resize` and
+`update_palette` replace resources explicitly, preserving resources held
+by already-recorded commands.
+
+This public surface is an isolated frame building block. It does not select
+an adapter, enter the application's render loop, translate the material
+registry into legacy lighting, or establish target-device performance.
+See [the GPU frame API and ownership contract](../1cm-gpu-frame.md) and
+[the current session handoff](../1cm-next-steps.md).
 
 ## Where to read next
 
