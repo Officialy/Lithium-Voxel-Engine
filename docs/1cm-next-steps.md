@@ -1,5 +1,65 @@
 # Centimetre development — next steps and session handoff
 
+## Interactive 1 cm showcase · 16 December 2026
+
+| Item | Verified state |
+|---|---|
+| Branch | `hard-fork/1cm-foundation` |
+| Implementation | [6e6021e](https://github.com/Officialy/Lithium-Voxel-Engine/commit/6e6021e17fd872d48ab47dbd86d2b731679b6e88), tree `5321eb45cad7c2262086f258101bc7353d86bd89` |
+| Publication | Pushed and matched to the remote branch. This handoff and the [execution checkpoint](1cm-showcase.md#execution-checkpoint) follow in a separate documentation commit. [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains in draft. |
+
+The [showcase](1cm-showcase.md) opens on B06. Use **Tab** for all 11
+scenes, **X** to split and rejoin, **G** then **J** for the bore, and
+**1** then **O** for the 50 m plane. Each scene retains its edit history
+for the session. Freehand changes suspend B06's structural tools until
+undone or reset. Switching scenes regenerates the selected world in
+the background. A new compact snapshot replaces the entire active
+upload on a geometry change.
+
+Run the Windows build for this checkpoint with
+`& 'D:\Lithium-Build\cm_showcase.exe'`. For a fresh build, set
+`$env:CARGO_TARGET_DIR = 'D:\Lithium-Build\b06-windows-target'`
+and run `cargo run --locked --release -p lithium-render --example cm_showcase`.
+
+### Validation of 6e6021e
+
+- `cargo test --locked -p lithium-render --example cm_showcase` passed
+  26 tests. The B01, B04, B05 and viewer examples passed 18, 22, 13
+  and 19 tests respectively. Seven viewer GPU tests were ignored in
+  the CPU run. `cargo clippy --locked -p lithium-render --examples -- -D warnings`
+  passed.
+- `cargo build --locked --release -p lithium-render --example cm_showcase`
+  on Windows and WSL produced the builds used for
+  [hardware and software verification](1cm-showcase.md#release-and-device-checks).
+  Both `--verify` runs passed 33 views, 1,775,657 pixels and 7,031 CPU
+  rays on native Int64 Vulkan. Hardware checks waited for the unrelated
+  GPU workload to clear and valid telemetry. No performance run.
+- A [CPU replay](1cm-showcase.md#camera-comparison) traced 15 larger
+  differences in shaded pixels to platform rounding in the initial
+  camera angles. With matching angles the maximum per-channel
+  difference was one. The [window tests](1cm-showcase.md#window-checks)
+  passed under Xvfb at 100% and 150% scale, including switching all
+  scenes, B06 repair, editing, focus loss and resizing.
+- `scripts/check.sh` passed on a verified LF archive of the implementation
+  tree with `RUST_TEST_THREADS=1`. Windows passed 1,851 workspace tests,
+  zero failed and 103 were ignored. The default pack loaded.
+  `rustc --edition=2024 --test scripts/cm_foundation.rs` and its test
+  binary passed all 72 tests. `python -B scripts/test_cm_b05_bench.py`
+  passed 12 tests and `python -B scripts/metal_check.py` passed 66 checks.
+- Both jobs of [run 49896046327](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49896046327)
+  passed on `6e6021e`. Linux passed 1,853 workspace tests with zero
+  failures and 103 ignored. All 72 standalone tests, the pack check,
+  software Vulkan and 66 Metal checks passed. Hosted llvmpipe matched
+  all 34 showcase result lines including the summary.
+
+Only the checkpoint and this handoff follow the implementation.
+Generated files stay under `D:\Lithium-Build`. No unrelated changes
+remain. The random scene includes the first 128 cm slab. Interactive
+Windows presentation, movement between physical displays, forced
+driver loss and Apple GPU execution remain untested for the showcase.
+There is no dynamic collapse, persistence or runtime density change.
+See [next actions](#next-actions-and-acceptance).
+
 ## Full B06 building · 16 December 2026
 
 | Item | Verified state |
@@ -535,7 +595,14 @@ adapters and results.
 
 ## Next actions and acceptance
 
-1. **Profile B05 before changing traversal defaults.** With exclusive
+1. **Review the showcase in a native Windows window.** Exercise the
+   scene picker, including the forest and random slab, with the RTX
+   available. Check that the HUD and picks stay aligned after changing
+   monitor scale. Confirm **Esc** releases the pointer, **X** cycles
+   one structure to two and back, and the B01 and B09 50 m views agree.
+   Report scene, resolution, view mode and input sequence for any
+   discrepancy. Keep this manual review separate from timing runs.
+2. **Profile B05 before changing traversal defaults.** With exclusive
    access on an idle host, repeat `cm_b01 --time` and the B05 paired
    suite with clock telemetry. Use the hardware selector above. The
    [earlier RTX suites](1cm-rtx-checkpoint.md#two-repeat-suites) found
@@ -549,7 +616,7 @@ adapters and results.
    [Shader Profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
    exposes them. Keep missing spill counts unknown. Compare B03
    forest measurements with its 0.311 CPU lane proxy separately.
-2. **Isolate [B06 process memory](1cm-b06.md#process-memory).** Repeat
+3. **Isolate [B06 process memory](1cm-b06.md#process-memory).** Repeat
    the CPU control and RTX churn on an idle host. Compare repeated
    lookups on one unchanged uploaded root at equal submission counts.
    Use `device.generate_allocator_report()` where available. Record
@@ -558,14 +625,14 @@ adapters and results.
    Require matching exports and stable residency for every stage.
    Report per-period p99 and either demonstrate a memory plateau or
    identify the retained allocations before closing PERF-005.
-3. **Add a wide indexed material output** only when a wide consumer
+4. **Add a wide indexed material output** only when a wide consumer
    needs deferred palette lookup. Require byte-equal indexed words at
    both anchors on software Vulkan and the RTX.
 
 Keep the [R0 baseline](1cm-fork-preparation.md) gate in place before a
 runtime density change. The application still uses 16 cells per metre.
 Apple runtime behavior and forced driver loss remain unverified. The
-user reported passing mixed-monitor DPI checks in both viewer modes.
+user reported passing mixed-monitor DPI checks in both `cm_viewer` modes.
 No user design decision is required for these checks.
 
 ## End-of-session record

@@ -111,3 +111,99 @@ probe below. It exercises all scene switches, the orbit presets,
 camera rejection and recovery, internal growth and shrink, the reticle,
 all presentation modes, freehand removal and placement, the B06 script
 and exact image restoration. Blocking reads are exclusive to verification.
+
+## Execution checkpoint
+
+The tested source on `hard-fork/1cm-foundation` is
+[6e6021e](https://github.com/Officialy/Lithium-Voxel-Engine/commit/6e6021e17fd872d48ab47dbd86d2b731679b6e88),
+tree `5321eb45cad7c2262086f258101bc7353d86bd89`. This checkpoint and the
+[handoff](1cm-next-steps.md) follow as a documentation-only change.
+
+### Release and device checks
+
+Built with `cargo build --locked --release -p lithium-render --example cm_showcase`
+on Windows and WSL Ubuntu. Build products and logs are under
+`D:\Lithium-Build`. The Windows copy at `D:\Lithium-Build\cm_showcase.exe`
+and the Cargo release had the same SHA-256 digest
+`7b3c4e46d5da19b80331c3a990543539cb12e8cb6df7479db4139c240ebb24bd`.
+The copy is specific to this checkpoint. Use the Cargo command above
+after changing source.
+
+| Run | Adapter and driver | Result |
+|---|---|---|
+| `cm_showcase --verify D:\Lithium-Build\showcase-verified-rtx --hardware "NVIDIA GeForce RTX 3070 Ti"` | Windows Vulkan, RTX 3070 Ti, NVIDIA 621.47 | 11 scenes, 33 views, 1,775,657 pixels, 7,031 CPU rays |
+| `cm_showcase --verify /mnt/d/Lithium-Build/cm-unlit/showcase-verified --software` | WSL Vulkan, llvmpipe Mesa 25.2.8, LLVM 20.1.2 | Same 34 output lines including the summary |
+
+Both devices required native shader Int64. Each device produced
+byte-identical captures for the B01 and B09 starting views, B06
+before and after both repairs, and the close wall before and after
+the bore. Hardware runs waited for an independent GPU job to end and
+a valid activity sample. These were correctness checks. They give no
+frame-rate or clock-stability result.
+
+### Camera comparison
+
+Across the original Windows and Linux captures, 15 of the 1,775,657
+pixels differed by more than one level in any 8-bit channel. A separate
+CPU replay using the same release libraries isolated a one-unit change
+in the last place of the forest pitch and random slab yaw from
+`Pose::look_at`. This happens before packet generation. Of 58,101 rays
+per view, six forest rays and seven slab rays changed first cell or
+entry face. Two nearby forest pixels also changed through contact shading.
+
+Replaying both sets of angles on llvmpipe reproduced all 232,404
+displacements and CPU first hits. Every ray passed the exact entry
+and probe-budget checks. The Linux angles reproduced the Linux images
+exactly. The Windows angles reduced every channel difference against
+the RTX captures to at most one level. For reproduction at 321 × 181,
+the Windows forest pitch bits were `3198704698` and random yaw bits
+were `3222372951` (`f32::to_bits`). Linux gave `3198704699` and
+`3222372952`. The comparison used temporary CPU and software Vulkan
+probes in `showcase-lens-check` outside the checkout. Cross-platform
+comparison of exact traversal requires identical encoded rays.
+
+### Window checks
+
+Private Xvfb sessions with the CPU Vulkan driver exercised keyboard
+and clickable scene selection, mouse capture and release, movement,
+resolution changes, the B06 tools, brush removal, undo and all four
+display modes. Switching from the split building to the tree and back
+preserved the changes. Resetting the camera, undoing the brush stroke
+and recreating the surface with F5 each restored the original house
+image. A 773 × 535 resize survived minimize and restore. At 150% X11
+scale, a direct `--scene 4` launch, selection of the last menu row,
+loss of focus while moving and reselection of the house passed.
+The X11 test reported a transient active-window lookup warning
+on restore. The captured images and input checks passed.
+
+A single window then loaded all 11 scenes in succession. With the HUD
+hidden, B01 and B09 matched both at the starting position and from
+50 m. At 1280 × 720, the B06 image changed after the partition edit.
+The intact, rejoined and revisited captures all had SHA-256
+`8c2b30e418cd77bba2a0d0d4413bce0cf2a8a2bc9411ebaca090b1253b5a2574`.
+
+Native Windows window interaction and mixed-DPI moves for this example,
+forced driver loss and Apple GPU execution remain unverified. The
+interactive scenes use finite exports. The random scene presents one
+128 cm slab. The main application remains at 16 cells per metre.
+
+### Repository and hosted checks
+
+On Windows, `scripts/check.sh` used an LF archive of the source tree.
+All 1,505 entries, including 22 links, matched the Git tree. With
+two Cargo build jobs, two Rayon workers and one test thread, format,
+Clippy and 1,851 workspace tests passed. There were zero failures and
+103 ignored tests. The separate built-in content pack check passed.
+The standalone Rust test binary passed all 72 tests,
+`python -B scripts/test_cm_b05_bench.py` passed 12 tests and
+`python -B scripts/metal_check.py` passed 66 checks. Both
+`cm_present.wgsl` and `cm_showcase.wgsl` were translated.
+
+Both jobs of [run 49896046327](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49896046327)
+passed on the implementation commit. The hosted Linux workspace had
+1,853 passes, zero failures and 103 ignored. The pack check, all 72
+standalone tests, software Vulkan checks and 66 Metal checks passed.
+Hosted llvmpipe Mesa 26.2.4 (LLVM 22.1.2) matched all 33 per-view
+result lines and the summary from local llvmpipe. CI also compared
+the near and far plane PNGs and intact and repaired building PNGs
+within the hosted run.
