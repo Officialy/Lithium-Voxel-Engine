@@ -1,5 +1,67 @@
 # Centimetre development — next steps and session handoff
 
+## Full B06 building · 16 December 2026
+
+| Item | Verified state |
+|---|---|
+| Branch | `hard-fork/1cm-foundation` |
+| Implementation | [c3e5fc5](https://github.com/Officialy/Lithium-Voxel-Engine/commit/c3e5fc5bc96897c3e9c366afcfb7b9b09b4712d1), tree `e0f3a7c15cc9dda9eec7ed58bc8006718686fe74` |
+| Publication | Pushed and matched to the remote branch. The [execution checkpoint](1cm-b06.md#execution-checkpoint) and this handoff follow in a documentation-only commit. [PR #1](https://github.com/Officialy/Lithium-Voxel-Engine/pull/1) remains in draft. |
+| Hosted checks | Both jobs of [run 49850003110](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/49850003110) passed for `c3e5fc5`. Linux had 1,827 workspace passes, zero failures and 103 ignored. All 72 standalone tests and 65 Metal checks passed. Hosted llvmpipe 26.2.4 matched all 25 full-building result lines. |
+
+`cm_b04 --b06` exercises a two-storey 20 × 10 × 8 m building at two
+world positions. A 1 cm² bore clears 16 wall cells. A through-cut
+removes a 16 cm partition and the slab intersections, leaving two
+six-face components of 78,931,952 and 78,931,968 cells. Both repairs
+restore their reference exports exactly. Repeating an edit changes
+neither the revision nor the uploaded buffers. The V1 cache compares
+immutable region roots and registries, including when cell counts
+stay constant. The smaller `--destructible` regression remains.
+
+### Validation of c3e5fc5
+
+- The initial `--b06` CLI test failed before implementation.
+  `cargo test --locked -p lithium-core cm_tree` passed 30 tests and
+  `cargo test --locked -p lithium-render --example cm_b04` passed 22.
+  Targeted Clippy, 72 tests compiled with
+  `rustc --edition=2024 --test scripts/cm_foundation.rs` and all
+  12 tests from `python -B scripts/test_cm_b05_bench.py` passed.
+- Windows Git Bash ran `scripts/check.sh` on an LF archive matching
+  all 1,490 entries of the implementation tree, including 22 links.
+  The first run with four test threads stopped in `lithium-sim`
+  when a 1 MiB allocation failed. The full retry with
+  `RUST_TEST_THREADS=1`, `RAYON_NUM_THREADS=2` and
+  `CARGO_BUILD_JOBS=2` passed formatting, workspace Clippy, 1,825
+  workspace tests with zero failures and 103 ignored, and the separate
+  default pack check. Both logs are under `D:\Lithium-Build` as
+  `gate-b06-full.log` and `gate-b06-serial.log`.
+- `cargo build --locked --release -p lithium-render --example cm_b04`
+  initially used a stale Windows core artifact. Cargo refused a
+  package clean without a cache tag. A fresh target directory at
+  `D:\Lithium-Build\b06-windows-target` resolved it. Windows ran
+  `--b06` and `--b06 --hardware "NVIDIA GeForce RTX 3070 Ti"`.
+  The first GPU preflight deferred dispatch until clocks settled.
+  WSL ran `--destructible --software` and `--b06 --software`.
+  The workflow's 15 smaller-building and 25 full-building log
+  checks passed locally using Git Bash.
+- Windows and WSL ran [the ten-minute script](1cm-b06.md#ten-minute-churn)
+  with `--b06 --churn` and the same Vulkan selectors. The two runs
+  completed 52,564 edits. Every stage repeated its expected tree and
+  buffer counts. Both Vulkan paths matched on all 25 result lines.
+- A Windows `--b06 --churn` control without GPU uploads added 54,176
+  edits. `python -B D:\Lithium-Build\b06-c3e5fc5-verify.py` checked
+  all 106,740 rows and recomputed the period percentiles. Independent
+  component counts agreed across all five preflights. See the
+  [process memory comparison](1cm-b06.md#process-memory) for the
+  roughly 7 MiB working set increase during the RTX run.
+
+All build and measurement output stays under `D:\Lithium-Build`.
+The logs and raw CSVs are in `b06-full-rtx`, `cm-unlit` and
+`b06-full-cpu`. No unrelated or generated changes remain in the
+checkout. No shader, interactive viewer or application changes.
+Apple hardware and interactive checks were outside this headless
+run. See [next actions](#next-actions-and-acceptance).
+
 ## Compact B01 preview · 16 December 2026
 
 | Item | Verified state |
@@ -487,12 +549,15 @@ adapters and results.
    [Shader Profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
    exposes them. Keep missing spill counts unknown. Compare B03
    forest measurements with its 0.311 CPU lane proxy separately.
-2. **Extend the [B06 edit fixture](1cm-b06.md)** to the full
-   20 × 10 × 8 m target. Track structural components before and after
-   each edit and add the ten-minute PERF-005 churn run. Verify bounded
-   residency, exact restores and repeatable p99 measurements. For
-   mixed edits replace count-only invalidation with explicit change
-   tracking.
+2. **Isolate [B06 process memory](1cm-b06.md#process-memory).** Repeat
+   the CPU control and RTX churn on an idle host. Compare repeated
+   lookups on one unchanged uploaded root at equal submission counts.
+   Use `device.generate_allocator_report()` where available. Record
+   working set, private bytes and live GPU allocations after
+   warmup, over longer intervals and after dropping the device.
+   Require matching exports and stable residency for every stage.
+   Report per-period p99 and either demonstrate a memory plateau or
+   identify the retained allocations before closing PERF-005.
 3. **Add a wide indexed material output** only when a wide consumer
    needs deferred palette lookup. Require byte-equal indexed words at
    both anchors on software Vulkan and the RTX.
