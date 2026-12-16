@@ -54,10 +54,14 @@ the structural graph from the exact snapshot after each change.
 
 The [interactive showcase](../1cm-showcase.md) renders these scenes
 with one compact V2 upload at a time. It caps each ray at 65,536 probes
-and the internal image at 1280 × 720. The wide pass reserves 128 bytes per
-slot and eight per pixel, at most 125,337,600 bytes combined, plus the
-1,024-byte palette. The packed scene has a separate 128 MiB limit.
-The host reserves 48 bytes per packet. A camera change records one
+and the internal image at 2560 × 1440. The wide pass reserves 128 bytes per
+slot and eight per pixel, at most 501,350,400 bytes combined, plus the
+1,024-byte palette. The packet and hit bindings each require 176,947,200
+bytes at 1440p. With a 128 MiB binding limit, the largest preset is
+1920 × 1080. Both sizes fit the default 65,535 workgroup limit with
+57,600 and 32,400 groups respectively. The packed scene has a separate
+128 MiB limit. The host grows its 48-byte packet array to the next
+preset capacity and retains it on shrink. A camera change records one
 trace and material resolve. An edit retraces retained packets. Changing
 the display mode only draws the presentation pass. An idle window
 sleeps. Scene generation, overlay and explicit verification are separate

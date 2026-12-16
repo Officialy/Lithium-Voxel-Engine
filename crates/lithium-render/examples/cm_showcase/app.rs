@@ -1,13 +1,14 @@
 //! Interactive scene controls and redraw scheduling. No readbacks or wait for
 //! completion on the window path.
 use crate::{
-    Result,
+    Launch, Result,
     book::Book,
     camera::{Input, Pose},
     display::{self, Display},
     edit::{Action, BRUSHES},
     frame::{self, Frame, Options},
     hud::{Hud, Info, SHORTCUTS},
+    resolution::{MAX_BINDING, Preset},
     scenes::{self, ALL, Kind},
 };
 use glam::UVec2;
@@ -23,7 +24,7 @@ use winit::{
     },
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
-    window::{CursorGrabMode, Window, WindowId},
+    window::{CursorGrabMode, Fullscreen, Window, WindowId},
 };
 
 struct Viewer {
@@ -40,7 +41,7 @@ struct Viewer {
     hidden: bool,
     menu: bool,
     overlay: bool,
-    quality: usize,
+    preset: Preset,
     orbit: usize,
     brush: usize,
     material: u8,
@@ -53,20 +54,30 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn new(events: &ActiveEventLoop, kind: Kind) -> Result<Self> {
+    fn new(events: &ActiveEventLoop, launch: Launch) -> Result<Self> {
+        let kind = launch.kind;
+        let preset = launch.resolution.unwrap_or(Preset::DEFAULT);
+        let initial = match launch.resolution {
+            Some(requested) if !launch.fullscreen => requested.size(),
+            _ => UVec2::new(1280, 800),
+        };
         let window = Arc::new(
             events.create_window(
                 Window::default_attributes()
                     .with_title("Lithium  /  1 cm    •    Loading scene")
-                    .with_inner_size(PhysicalSize::new(1280, 800)),
+                    .with_inner_size(PhysicalSize::new(initial.x, initial.y))
+                    .with_fullscreen(launch.fullscreen.then_some(Fullscreen::Borderless(None))),
             )?,
         );
-        let display = Display::new(&window, true)?;
+        let display = Display::new(&window, Some(MAX_BINDING))?;
+        preset.check(&display.device.limits())?;
+        if let Err(reason) = Preset::QHD.check(&display.device.limits()) {
+            eprintln!("{reason}");
+        }
         let book = Book::new(kind)?;
         let pose = book.home();
         let size = window.inner_size();
-        let quality = 2;
-        let internal = frame::internal(UVec2::new(size.width, size.height), quality);
+        let internal = preset.internal(UVec2::new(size.width, size.height));
         let frame = Frame::new(
             &display.device,
             display.format(),
@@ -94,7 +105,7 @@ impl Viewer {
             hidden: false,
             menu: false,
             overlay: true,
-            quality,
+            preset,
             orbit: 0,
             brush: 2,
             material: frame::material(kind),
@@ -290,7 +301,15 @@ impl Viewer {
             Backspace => self.book.rewind(true)?,
             BracketLeft => self.change_brush(-1),
             BracketRight => self.change_brush(1),
-            KeyI => self.quality = (self.quality + 1) % frame::WIDTHS.len(),
+            KeyI => {
+                self.preset = self.preset.next(&self.display.device.limits());
+            }
+            F11 => {
+                self.capture(false);
+                let enter = self.window.fullscreen().is_none();
+                self.window
+                    .set_fullscreen(enter.then_some(Fullscreen::Borderless(None)));
+            }
             F5 => self.display.discard_surface(),
             _ => {}
         }
@@ -354,7 +373,7 @@ impl Viewer {
             self.notice.clear();
             self.hud.dirty = true
         }
-        let internal = frame::internal(size, self.quality);
+        let internal = self.preset.internal(size);
         let proposed = self
             .input
             .propose(self.pose, dt, self.book.active.scene.speed);
@@ -385,6 +404,7 @@ impl Viewer {
                 options: self.options,
                 bytes: self.frame.upload.size_bytes(),
                 internal,
+                preset: self.preset,
                 width: BRUSHES[self.brush],
                 edits: self.book.active.history.len(),
                 material: self.material,
@@ -416,7 +436,7 @@ impl Viewer {
 }
 
 struct App {
-    kind: Kind,
+    launch: Launch,
     viewer: Option<Viewer>,
     failure: Option<Box<dyn std::error::Error>>,
 }
@@ -424,7 +444,7 @@ struct App {
 impl ApplicationHandler for App {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.viewer.is_none() {
-            match Viewer::new(events, self.kind) {
+            match Viewer::new(events, self.launch) {
                 Ok(viewer) => self.viewer = Some(viewer),
                 Err(e) => {
                     self.failure = Some(e);
@@ -524,9 +544,9 @@ impl ApplicationHandler for App {
     }
 }
 
-pub fn run(kind: Kind) -> Result<()> {
+pub(super) fn run(launch: Launch) -> Result<()> {
     let mut app = App {
-        kind,
+        launch,
         viewer: None,
         failure: None,
     };

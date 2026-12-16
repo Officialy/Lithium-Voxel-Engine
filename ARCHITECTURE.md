@@ -267,6 +267,9 @@ The active world owns one mutable Tree64 and one compact V2 upload.
 A switch builds one replacement on a background thread and publishes
 only after validation. Inactive scenes retain bounded edit histories.
 The showcase reuses the viewer's flight inputs and surface handling.
+Its physical ray grid fits the window and the selected 16:9 preset.
+Only the showcase requests the larger image binding for 2560 × 1440
+when supported. At default device limits it can reach 1920 × 1080.
 HUD and window dependencies stay in example code.
 
 ### 3.1 Threads and the work pool

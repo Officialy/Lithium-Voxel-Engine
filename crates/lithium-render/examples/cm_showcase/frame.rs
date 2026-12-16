@@ -5,27 +5,14 @@ use crate::{
     camera::Pose,
     edit::{Loaded, WORK},
     present::{Present, Style},
+    resolution::{self, MAX_PIXELS},
     scenes::{Kind, destruction_window},
 };
 use glam::{UVec2, Vec3};
 use lithium_core::cm_tree::SnapshotExport;
 use lithium_render::cm_gpu::{CmMaterialTable, WideMaterialPass, WideRayQ12, WideSnapshotGpu};
 
-pub const WIDTHS: [u32; 5] = [320, 480, 640, 960, 1280];
-const MAX_PIXELS: usize = 1280 * 720;
 const MAX_WORDS: usize = 32 << 20;
-
-/// Maintain the surface aspect ratio and a bounded ray budget.
-pub fn internal(size: UVec2, quality: usize) -> UVec2 {
-    let cap = f64::from(WIDTHS[quality]);
-    let factor = (size.x as f64 / cap)
-        .max(size.y as f64 / (cap * 0.5625))
-        .max(1.0);
-    (size.as_dvec2() / factor)
-        .round()
-        .as_uvec2()
-        .max(UVec2::ONE)
-}
 
 #[derive(Clone, Copy, Default)]
 pub struct Options {
@@ -142,7 +129,7 @@ impl Frame {
             upload,
             present,
             format,
-            packets: Vec::with_capacity(MAX_PIXELS),
+            packets: Vec::new(),
             last: None,
             retrace: false,
         })
@@ -194,6 +181,7 @@ impl Frame {
         let resize = self.pass.size() != size;
         let changed = resize || self.last != Some(pose);
         if changed {
+            resolution::reserve(&mut self.packets, size)?;
             self.last = None;
             pose.fill(self.upload.window(), size, WORK, &mut self.packets)?;
         }
@@ -252,21 +240,4 @@ fn split_plane(loaded: &Loaded) -> Result<u32> {
     let center = destruction_window()?.anchor_cm()[0]
         + (crate::scenes::CUT_MIN[0] + crate::scenes::CUT_MAX[0]) / 2;
     Ok((center - loaded.scene.window.anchor_cm()[0]).try_into()?)
-}
-
-#[test]
-fn bounded_resolution_preserves_common_aspects() {
-    assert_eq!(internal(UVec2::new(3840, 2160), 4), UVec2::new(1280, 720));
-    assert_eq!(internal(UVec2::new(1920, 1080), 2), UVec2::new(640, 360));
-    assert_eq!(internal(UVec2::new(400, 200), 1), UVec2::new(400, 200));
-    for size in [
-        UVec2::new(1, 8192),
-        UVec2::new(8192, 1),
-        UVec2::new(1333, 767),
-    ] {
-        for quality in 0..WIDTHS.len() {
-            let actual = internal(size, quality);
-            assert!(actual.min_element() > 0 && (actual.x * actual.y) as usize <= MAX_PIXELS);
-        }
-    }
 }

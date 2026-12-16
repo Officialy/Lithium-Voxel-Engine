@@ -56,7 +56,7 @@ impl Viewer {
             .with_title(TITLE)
             .with_inner_size(PhysicalSize::new(960, 720));
         let window = Arc::new(events.create_window(attrs)?);
-        let display = Display::new(&window, false)?;
+        let display = Display::new(&window, None)?;
         Ok(Self {
             indexed,
             window,

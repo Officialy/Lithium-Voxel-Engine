@@ -17,8 +17,23 @@ pub(super) struct Display {
     configured: bool,
 }
 
+/// Raise only the requested single-buffer binding limit when the adapter
+/// supports it. The showcase can still use smaller presets at default limits.
+pub(super) fn wide_limits(available: &wgpu::Limits, bytes: u64) -> wgpu::Limits {
+    let requested = wgpu::Limits {
+        max_storage_buffer_binding_size: bytes,
+        ..Default::default()
+    };
+    if requested.check_limits(available) {
+        requested
+    } else {
+        wgpu::Limits::default()
+    }
+}
+
 impl Display {
-    pub fn new(window: &Arc<Window>, wide: bool) -> Result<Self> {
+    pub fn new(window: &Arc<Window>, wide_binding: Option<u64>) -> Result<Self> {
+        let wide = wide_binding.is_some();
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
         if wide {
             descriptor.backends = wgpu::Backends::VULKAN;
@@ -38,12 +53,16 @@ impl Display {
             return Err("The wide showcase requires a Vulkan adapter with SHADER_INT64".into());
         }
         let config = configuration(&surface, &adapter)?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        let (device, queue) = pollster::block_on(
+            adapter.request_device(&wgpu::DeviceDescriptor {
                 label: Some("centimetre viewer"),
                 required_features: adapter.features() & wgpu::Features::SHADER_INT64,
+                required_limits: wide_binding
+                    .map(|bytes| wide_limits(&adapter.limits(), bytes))
+                    .unwrap_or_default(),
                 ..Default::default()
-            }))?;
+            }),
+        )?;
         let info = adapter.get_info();
         eprintln!(
             "{} ({:?}, {:?}), driver {} {}, surface {:?}",

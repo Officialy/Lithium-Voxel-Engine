@@ -13,6 +13,37 @@ coloured wings and **X** again to rejoin them. **G** drills a 1 cm²
 bore. **J** moves the camera 12 cm in front of it. Press **G** again
 to close it and **R** to return to the original viewpoint.
 
+## Native resolution
+
+To open at the monitor's physical resolution on a 16:9 display, pick
+the matching preset. These commands also accept `--scene 5` or any
+other scene key.
+
+```powershell
+cargo run --locked --release -p lithium-render --example cm_showcase -- --fullscreen --resolution 1080p
+cargo run --locked --release -p lithium-render --example cm_showcase -- --fullscreen --resolution 1440p
+```
+
+**F11** switches between windowed and borderless fullscreen on the
+current display. The monitor mode stays unchanged. **I** selects a
+limit. From the default 360p preset, press it three times for 1080p or
+four times for 1440p. The HUD shows the preset and actual ray grid
+separately. For example, `I 1440p   2560 x 1440` means one ray for
+every physical pixel on a 2560 × 1440 display.
+
+The renderer preserves aspect ratio and never exceeds the client
+area. A maximized window may lose pixels to its title bar or taskbar.
+On a larger display, omit `--fullscreen` to request an exact window
+size. `--resolution` accepts preset names or dimensions such as
+`1920x1080` and `2560x1440`. The initial window without a preset stays
+1280 × 800. Frame cost can rise sharply as the pixel count increases.
+
+The [preset limits](../crates/lithium-render/examples/cm_showcase/resolution.rs)
+require 99,532,800 bytes per ray or hit buffer at 1080p and 176,947,200
+at 1440p. A device limited to 128 MiB per binding cycles through 1080p
+and skips 1440p. Requesting 1440p explicitly on that device returns
+an error. The packed scene budget stays at 128 MiB on both paths.
+
 ## Scenes
 
 Click the top-left panel or press **Tab** to open the scene picker.
@@ -46,7 +77,8 @@ Click a row, press its shortcut or start directly with a key such as
 | G, J, X, C in B06 | Toggle the drill, inspect the bore, toggle the partition and toggle colour highlighting of the split in shaded mode. |
 | V or top-right panel | Cycle shaded, albedo, entry normals and probe heat map. Cool to hot indicates increasing work, including rays through air. |
 | L, H | Switch between shaded and unlit. Hide or restore the controls and crosshair. |
-| I | Cycle internal width limits of 640, 960, 1280, 320 and 480 pixels. The same scale applies to both axes with a 16:9 bounding box. |
+| I | Cycle through 360p, 540p, 720p, 1080p, 1440p when supported, 180p and 270p. |
+| F11 | Toggle borderless fullscreen and release mouse capture. |
 | F5, close window | Recreate the surface, or exit. |
 
 The [camera](../crates/lithium-render/examples/cm_showcase/camera.rs)
@@ -102,7 +134,14 @@ cargo test --locked -p lithium-render --example cm_showcase
 $exe = Join-Path $env:CARGO_TARGET_DIR 'release\examples\cm_showcase.exe'
 & $exe --verify 'D:\Lithium-Build\showcase-rtx' --hardware 'NVIDIA GeForce RTX 3070 Ti'
 & $exe --verify 'D:\Lithium-Build\showcase-software' --software
+& $exe --verify-hd 'D:\Lithium-Build\hd-release-rtx' --hardware 'NVIDIA GeForce RTX 3070 Ti'
 ```
+
+`--verify-hd` exercises B06 at 321 × 181, 1920 × 1080 and 2560 × 1440,
+then shrinks back to the initial grid and compares exact hits and
+image bytes. Hardware verification requires both HD sizes. Software
+verification reports and skips 1440p only when the binding limit is
+too small. Centre picks use the integer half of each image dimension.
 
 The [capture path](../crates/lithium-render/examples/cm_showcase/verify.rs)
 checks resolved hits, every surface point, material colour and status,

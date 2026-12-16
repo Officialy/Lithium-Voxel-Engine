@@ -154,6 +154,15 @@ jobs:
           grep -Fq 'Showcase verified 11 scenes, 33 views,' "${RUNNER_TEMP}/showcase.log"
           cmp "${RUNNER_TEMP}/showcase/01-plane.png" "${RUNNER_TEMP}/showcase/10-farplane.png"
           cmp "${RUNNER_TEMP}/showcase/09-destruction.png" "${RUNNER_TEMP}/showcase/09-restored.png"
+          cargo run --locked -p lithium-render --example cm_showcase -- --verify-hd "${RUNNER_TEMP}/showcase-hd" --software 2>&1 | tee "${RUNNER_TEMP}/showcase-hd.log"
+          grep -Fq 'Showcase 09-1080p 1920x1080 ' "${RUNNER_TEMP}/showcase-hd.log"
+          if grep -q '^Skipped 1440p on software Vulkan\.' "${RUNNER_TEMP}/showcase-hd.log"; then
+            grep -Fq 'Showcase HD verified 3 views, 2189802 pixels' "${RUNNER_TEMP}/showcase-hd.log"
+          else
+            grep -Fq 'Showcase 09-1440p 2560x1440 ' "${RUNNER_TEMP}/showcase-hd.log"
+            grep -Fq 'Showcase HD verified 4 views, 5876202 pixels' "${RUNNER_TEMP}/showcase-hd.log"
+          fi
+          cmp "${RUNNER_TEMP}/showcase-hd/09-initial.png" "${RUNNER_TEMP}/showcase-hd/09-restored.png"
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1

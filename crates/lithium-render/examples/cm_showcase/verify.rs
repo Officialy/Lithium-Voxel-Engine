@@ -7,6 +7,7 @@ use crate::{
     cm_capture,
     edit::{Action, Loaded, WORK},
     frame::{self, Frame, Options},
+    resolution::Preset,
     scenes::{self, ALL, Kind},
 };
 use glam::{IVec3, UVec2};
@@ -24,16 +25,23 @@ const SIZE: UVec2 = UVec2::new(321, 181);
 const SMALL: UVec2 = UVec2::new(161, 91);
 const HALF: i32 = Q12_TICKS_PER_CM as i32 / 2;
 
+// Pose::pick selects (width / 2, height / 2). Halving the pixel count
+// would select the left edge of the middle row at even heights.
+fn centre_index(size: UVec2) -> usize {
+    let [x, y] = (size / 2).to_array();
+    (y * size.x + x) as usize
+}
+
 #[derive(PartialEq)]
 struct Shot {
+    size: UVec2,
     hits: Vec<CmHit>,
     rgba: Vec<u8>,
 }
 
 impl Shot {
-    // All verification views have odd width and height.
     fn centre(&self) -> CmHit {
-        self.hits[self.hits.len() / 2]
+        self.hits[centre_index(self.size)]
     }
 }
 
@@ -41,16 +49,7 @@ impl Shot {
 /// subset including the centre, first occupied pixel and both end pixels.
 pub(super) fn run(device: &wgpu::Device, queue: &wgpu::Queue, dir: &Path) -> Result<()> {
     let mut loaded = Loaded::build(ALL[0], vec![])?;
-    let initial = Pose::look_at(loaded.scene.eye, loaded.scene.target);
-    let mut gallery = Gallery {
-        device,
-        queue,
-        dir,
-        frame: Frame::new(device, OFFSCREEN_FORMAT, &loaded, SIZE, initial)?,
-        views: 0,
-        pixels: 0,
-        samples: 0,
-    };
+    let mut gallery = Gallery::new(device, queue, dir, &loaded)?;
     let mut near = None;
     for (index, kind) in ALL.into_iter().enumerate() {
         if index != 0 {
@@ -92,6 +91,46 @@ pub(super) fn run(device: &wgpu::Device, queue: &wgpu::Queue, dir: &Path) -> Res
     Ok(())
 }
 
+/// Trace B06 at the admitted HD sizes in one frame owner. Keep only the
+/// small baseline for the exact comparison after shrinking.
+pub(super) fn run_hd(device: &wgpu::Device, queue: &wgpu::Queue, dir: &Path) -> Result<()> {
+    let loaded = Loaded::build(Kind::Destruction, vec![])?;
+    let pose = Pose::look_at(loaded.scene.eye, loaded.scene.target);
+    let mut gallery = Gallery::new(device, queue, dir, &loaded)?;
+    let options = Options::default();
+    let initial = gallery.draw(&loaded, pose, SIZE, options, "09-initial")?;
+    for (preset, surface, label) in [
+        (Preset::HD, UVec2::new(1920, 1080), "09-1080p"),
+        (Preset::QHD, UVec2::new(2560, 1440), "09-1440p"),
+    ] {
+        if preset == Preset::QHD
+            && let Err(reason) = preset.check(&device.limits())
+        {
+            eprintln!("Skipped 1440p on software Vulkan. {reason}");
+            continue;
+        }
+        let size = preset.internal(surface);
+        if size != surface {
+            return Err(format!("{label} expected a native {surface} frame, got {size}").into());
+        }
+        gallery.draw(&loaded, pose, size, options, label)?;
+    }
+    let slots = gallery.frame.pass.capacity();
+    let packets = gallery.frame.packets.capacity();
+    let restored = gallery.draw(&loaded, pose, SIZE, options, "09-restored")?;
+    if restored != initial {
+        return Err("B06 hits or image changed after resizing through HD".into());
+    }
+    if gallery.frame.pass.capacity() != slots || gallery.frame.packets.capacity() != packets {
+        return Err("Shrinking the HD frame discarded reserved slots".into());
+    }
+    eprintln!(
+        "Showcase HD verified {} views, {} pixels and {} CPU rays",
+        gallery.views, gallery.pixels, gallery.samples
+    );
+    Ok(())
+}
+
 struct Gallery<'a> {
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
@@ -102,7 +141,25 @@ struct Gallery<'a> {
     samples: usize,
 }
 
-impl Gallery<'_> {
+impl<'a> Gallery<'a> {
+    fn new(
+        device: &'a wgpu::Device,
+        queue: &'a wgpu::Queue,
+        dir: &'a Path,
+        loaded: &Loaded,
+    ) -> Result<Self> {
+        let pose = Pose::look_at(loaded.scene.eye, loaded.scene.target);
+        Ok(Self {
+            device,
+            queue,
+            dir,
+            frame: Frame::new(device, OFFSCREEN_FORMAT, loaded, SIZE, pose)?,
+            views: 0,
+            pixels: 0,
+            samples: 0,
+        })
+    }
+
     fn install(&mut self, loaded: &Loaded) -> Result<()> {
         self.frame.install(self.device, loaded, &loaded.export()?)?;
         if self
@@ -135,16 +192,18 @@ impl Gallery<'_> {
         let frame = &self.frame;
         let pass = &frame.pass;
         let count = (size.x * size.y) as usize;
+        let centre = centre_index(size);
         let window = loaded.scene.window;
         let snapshot = loaded.snapshot();
         let pick = pose.pick(window, size)?;
         if !frame.can_pick(pose)
             || pass.size() != size
+            || pass.capacity() < count
             || frame.packets.len() != count
             || frame.upload.window() != window
             || frame.upload.registry() != snapshot.registry()
             || frame.upload.revision() != snapshot.revision()
-            || frame.packets[count / 2] != WideRayQ12::from_exact(window, &pick, WORK)?
+            || frame.packets[centre] != WideRayQ12::from_exact(window, &pick, WORK)?
         {
             return Err(
                 format!("{label} unexpected trace source, image size or centre ray").into(),
@@ -191,8 +250,7 @@ impl Gallery<'_> {
                 .into());
             }
             let solid = hit.kind() == Some(CmStatus::Hit);
-            if i.is_multiple_of(257) || i == count / 2 || i == count - 1 || (solid && occupied == 0)
-            {
+            if i.is_multiple_of(257) || i == centre || i == count - 1 || (solid && occupied == 0) {
                 check_ray(&snapshot, window, packet, hit)
                     .map_err(|e| format!("{label} pixel {i}: {e}"))?;
                 samples += 1;
@@ -210,7 +268,7 @@ impl Gallery<'_> {
             "Showcase {label} {}x{} hits={occupied} CPU rays={samples}",
             size.x, size.y
         );
-        Ok(Shot { hits, rgba })
+        Ok(Shot { size, hits, rgba })
     }
 
     fn controls(&mut self, loaded: &Loaded, pose: Pose, initial: &Shot) -> Result<()> {
@@ -238,7 +296,7 @@ impl Gallery<'_> {
             return Err("showcase accepted an eye on the window boundary".into());
         }
         let recovered = self.draw(loaded, pose, SIZE, reticle, "04-reticle")?;
-        let centre = 4 * (initial.hits.len() / 2);
+        let centre = 4 * centre_index(initial.size);
         if recovered.hits != initial.hits
             || recovered.rgba == initial.rgba
             || recovered.rgba[centre..centre + 4] != initial.rgba[centre..centre + 4]
@@ -384,4 +442,11 @@ fn check_ray(
         }
         other => Err(format!("CPU result {other:?} disagrees with {gpu:?}").into()),
     }
+}
+
+#[test]
+fn centre_pick_uses_both_coordinates_on_odd_and_even_images() {
+    assert_eq!(centre_index(SIZE), 90 * 321 + 160);
+    assert_eq!(centre_index(UVec2::new(1920, 1080)), 540 * 1920 + 960);
+    assert_eq!(centre_index(UVec2::new(2560, 1440)), 720 * 2560 + 1280);
 }

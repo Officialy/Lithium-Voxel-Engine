@@ -2,6 +2,7 @@
 //! change, independently of the much more frequent camera submissions.
 use super::{
     edit::State,
+    resolution::Preset,
     scenes::{ALL, Kind},
 };
 use egui::{Align2, Color32 as Color, FontId, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
@@ -36,6 +37,7 @@ pub struct Info<'a> {
     pub options: super::frame::Options,
     pub bytes: u64,
     pub internal: UVec2,
+    pub preset: Preset,
     pub width: i64,
     pub edits: usize,
     pub material: u8,
@@ -203,7 +205,12 @@ fn paint(p: &egui::Painter, screen: Rect, info: Info<'_>, buttons: &mut Vec<(Rec
     badge(
         w - 302.0,
         38.0,
-        &format!("V  {mode}   /   {} x {}", info.internal.x, info.internal.y),
+        &format!(
+            "V {mode}   I {}p   {} x {}",
+            info.preset.size().y,
+            info.internal.x,
+            info.internal.y
+        ),
     );
     let timing = info
         .ms
@@ -266,7 +273,7 @@ fn paint(p: &egui::Painter, screen: Rect, info: Info<'_>, buttons: &mut Vec<(Rec
         if info.captured {
             "WASD  Fly      Q / E  Height      Wheel  Size      Left  Remove      Right  Place      Middle  Sample      Esc  Release"
         } else {
-            "Click to look      WASD  Fly      Shift  Boost      R  Camera      Z  Undo      Backspace  Reset      H  Hide UI      Tab  Scenes"
+            "Click to look     WASD  Fly     R  Camera     Z  Undo     Backspace  Reset     F11  Fullscreen     H  Hide UI     Tab  Scenes"
         },
         14.0,
         SOFT,
