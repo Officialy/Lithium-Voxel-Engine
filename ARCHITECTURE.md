@@ -152,7 +152,12 @@ entire process heap. `TreeWorld::generate_region` stages one full root
 from a deterministic sequence of 8³ leaf inputs under those same budgets.
 The [B06 building example](docs/1cm-b06.md) exercises revision-checked
 edits and keeps independent immutable root buffers for point lookups.
-Cross-region rays still use a complete wide snapshot.
+`TreeSnapshot::shares_region` permits reuse across revisions of one
+registry when uniform materials agree or mixed roots still share an
+allocation. A rebuilt mixed root requires a new upload even when its
+occupied count is unchanged. Cross-region rays still use a complete
+wide snapshot. The full building fixture verifies face connectivity
+from exact solid counts on a bounded partition of the assembly.
 The [B05 correctness fixture](docs/1cm-b05.md) uses it to check full
 checkerboard and sparse uploads and four bounded random layers against
 complete CPU regions. It verifies default-limit refusal before an

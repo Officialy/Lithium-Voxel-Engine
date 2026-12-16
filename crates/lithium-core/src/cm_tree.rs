@@ -584,6 +584,27 @@ impl TreeSnapshot {
             Some(_) => Query::Ready(None),
         }
     }
+
+    /// Can a region's immutable geometry be reused between two snapshots?
+    ///
+    /// Both snapshots must have the same registry and either the same
+    /// uniform material or a shared root allocation. A rebuilt mixed root
+    /// conservatively returns false even if all cells match. A missing
+    /// root on either side returns [`Query::Pending`].
+    pub fn shares_region(&self, other: &Self, key: RegionKey) -> Query<bool> {
+        let (Some(a), Some(b)) = (self.roots.get(&key), other.roots.get(&key)) else {
+            return Query::Pending(key);
+        };
+        Query::Ready(
+            self.registry == other.registry
+                && match (a, b) {
+                    (Node::Uniform(a), Node::Uniform(b)) => a == b,
+                    (Node::Branch(a), Node::Branch(b)) => Arc::ptr_eq(a, b),
+                    (Node::Leaf(a), Node::Leaf(b)) => a.shares_allocation(b),
+                    _ => false,
+                },
+        )
+    }
 }
 
 /// Single-writer experimental world. Immutable snapshots can be read on
@@ -792,6 +813,45 @@ mod tests {
 
     fn fill(w: &mut TreeWorld, k: RegionKey, m: u8) {
         w.fill_region(w.snapshot().revision(), k, m).unwrap();
+    }
+
+    #[test]
+    fn region_reuse_checks_materialization_registry_and_root_identity() {
+        let left = key(-1, 0, 0);
+        let right = key(0, 0, 0);
+        let mut w = world();
+        let missing = w.snapshot();
+        fill(&mut w, left, 1);
+        let filled = w.snapshot();
+        assert_eq!(missing.shares_region(&filled, left), Query::Pending(left));
+        assert_eq!(filled.shares_region(&missing, left), Query::Pending(left));
+        assert_eq!(filled.shares_region(&filled, right), Query::Pending(right));
+
+        let mut other = TreeWorld::new(RegistryKey([2; 32]), w.limits);
+        fill(&mut other, left, 1);
+        assert_eq!(filled.revision(), other.snapshot().revision());
+        assert_eq!(
+            filled.shares_region(&other.snapshot(), left),
+            Query::Ready(false)
+        );
+
+        let p = point(-1, 0, 0);
+        w.edit(filled.revision(), &[(p, 2)]).unwrap();
+        let mixed = w.snapshot();
+        assert_eq!(mixed.shares_region(&filled, left), Query::Ready(false));
+        fill(&mut w, right, 1);
+        fill(&mut w, right, 2);
+        assert_eq!(w.snapshot().shares_region(&mixed, left), Query::Ready(true));
+        fill(&mut w, left, 1);
+        assert_eq!(
+            w.snapshot().shares_region(&filled, left),
+            Query::Ready(true)
+        );
+        w.edit(w.snapshot().revision(), &[(p, 2)]).unwrap();
+        assert_eq!(
+            w.snapshot().shares_region(&mixed, left),
+            Query::Ready(false)
+        );
     }
 
     #[test]

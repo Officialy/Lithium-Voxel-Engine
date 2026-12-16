@@ -1,26 +1,55 @@
-//! B06 stages each root as its own compact V1 buffer. A step only erases
-//! occupied cells or only restores air cells, so a root changes exactly
-//! when its non-air count changes. This would miss material substitutions
-//! and balanced edits and must not be used as a general cache key.
+//! B06 stages each root as its own compact V1 buffer. Compare immutable
+//! roots against the last published snapshot so edits that preserve the
+//! number of occupied cells still invalidate stale geometry.
 
-use super::super::{EXPORT, Result, gpu, whole};
+use super::super::{EXPORT, Result, gpu};
 use lithium_core::centimetres::{RegionKey, WorldVoxel};
 use lithium_core::cm_scale::{REGION_DEPTH, REGION_EDGE_CM};
 use lithium_core::cm_tree::{ExportWindow, Query, TreeSnapshot};
 use lithium_render::cm_gpu::{CmRay, CmStatus, PackedSnapshot, SnapshotGpu};
+use std::sync::Arc;
+
+/// CPU runs retain the same packed words that GPU runs upload.
+#[derive(Clone)]
+enum Buffer {
+    Empty,
+    Cpu(Arc<PackedSnapshot>),
+    Gpu {
+        upload: Arc<SnapshotGpu>,
+        bytes: usize,
+    },
+}
+
+impl Buffer {
+    fn upload(&self) -> Option<&SnapshotGpu> {
+        match self {
+            Self::Gpu { upload, .. } => Some(upload),
+            _ => None,
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Empty => 0,
+            Self::Cpu(packed) => std::mem::size_of_val(packed.words()),
+            Self::Gpu { bytes, .. } => *bytes,
+        }
+    }
+}
 
 #[derive(Clone)]
 struct Root {
     index: [i64; 3],
+    key: RegionKey,
     window: ExportWindow,
-    count: Option<u128>,
-    upload: Option<SnapshotGpu>,
+    buffer: Buffer,
 }
 
 /// One script at one anchor, with the same optional device for every step.
 pub(super) struct Resident {
     window: ExportWindow,
     roots: Vec<Root>,
+    published: Option<TreeSnapshot>,
 }
 
 impl Resident {
@@ -36,14 +65,23 @@ impl Resident {
                     let key = RegionKey::new(std::array::from_fn(|i| first[i] + index[i]))?;
                     roots.push(Root {
                         index,
+                        key,
                         window: ExportWindow::new(key, [1; 3])?,
-                        count: None,
-                        upload: None,
+                        buffer: Buffer::Empty,
                     });
                 }
             }
         }
-        Ok(Self { window, roots })
+        Ok(Self {
+            window,
+            roots,
+            published: None,
+        })
+    }
+
+    /// Sum the V1 payloads retained after publication, including headers.
+    pub(super) fn packed_bytes(&self) -> usize {
+        self.roots.iter().map(|root| root.buffer.bytes()).sum()
     }
 
     /// Return local indices and packed bytes for new or changed roots.
@@ -72,37 +110,43 @@ impl Resident {
             groups[(x + nx * (y + ny * z)) as usize].push((point, expected));
         }
 
-        // Cloning the GPU handles preserves the previous immutable buffers
+        // Cloning the handles preserves the previous immutable buffers
         // if any export, upload or lookup fails.
         let mut staged = self.roots.clone();
-        let mut pipeline = self.roots.first().and_then(|root| root.upload.as_ref());
+        let mut pipeline = self.roots.first().and_then(|root| root.buffer.upload());
         let mut dirty = Vec::new();
         for (root, samples) in staged.iter_mut().zip(groups) {
             if samples.is_empty() {
                 return Err(format!("B06 missing samples for root {:?}", root.index).into());
             }
-            let Query::Ready(count) = snapshot.present_count(whole(root.window)?, 1) else {
-                return Err(format!("B06 root count unavailable for {:?}", root.index).into());
-            };
-            if root.count != Some(count) {
+            let shared = self.published.as_ref().is_some_and(|previous| {
+                snapshot.shares_region(previous, root.key) == Query::Ready(true)
+            });
+            if !shared || root.buffer.upload().is_some() != device.is_some() {
                 let export = snapshot.export_compact(root.window, EXPORT)?;
                 let packed = PackedSnapshot::new(&export, gpu::MAX_WORDS)?;
-                dirty.push((root.index, std::mem::size_of_val(packed.words())));
-                root.count = Some(count);
-                if let Some((device, _)) = device {
-                    root.upload = Some(match pipeline {
+                root.buffer = if let Some((device, _)) = device {
+                    let upload = match pipeline {
                         Some(gpu) => gpu.with_snapshot(device, &packed)?,
                         None => SnapshotGpu::new(device, &packed)?,
-                    });
-                    pipeline = root.upload.as_ref();
-                }
+                    };
+                    Buffer::Gpu {
+                        upload: Arc::new(upload),
+                        bytes: std::mem::size_of_val(packed.words()),
+                    }
+                } else {
+                    Buffer::Cpu(Arc::new(packed))
+                };
+                dirty.push((root.index, root.buffer.bytes()));
+                pipeline = root.buffer.upload();
             }
             if let Some((device, queue)) = device {
-                let upload = root.upload.as_ref().ok_or("B06 missing root buffer")?;
+                let upload = root.buffer.upload().ok_or("B06 missing root buffer")?;
                 verify(upload, device, queue, &samples)?;
             }
         }
         self.roots = staged;
+        self.published = Some(snapshot.clone());
         Ok(dirty)
     }
 }
@@ -137,7 +181,58 @@ fn verify(
 }
 
 #[test]
-fn a_failed_update_keeps_the_previous_root_counts() -> Result<()> {
+fn same_count_edits_replace_the_buffer_and_skipped_revisions_reuse_it() -> Result<()> {
+    use super::super::LIMITS;
+    use lithium_core::cm_store::RegistryKey;
+    use lithium_core::cm_tree::{TreeLimits, TreeWorld};
+
+    let key = RegionKey::new([0; 3])?;
+    let outside = RegionKey::new([0, 0, 1])?;
+    let window = ExportWindow::new(key, [1; 3])?;
+    let mut world = TreeWorld::new(RegistryKey([0; 32]), TreeLimits { edits: 2, ..LIMITS });
+    let mut resident = Resident::new(window)?;
+    assert_eq!(resident.packed_bytes(), 0);
+    let samples = [[0; 3], [1, 0, 0]];
+    let a = WorldVoxel::new(samples[0])?;
+    let b = WorldVoxel::new(samples[1])?;
+    let rev = world.fill_region(0, key, 0)?;
+    let rev = world.edit(rev, &[(a, 1)])?;
+    let original = world.snapshot();
+    let first = |p| u8::from(p == samples[0]);
+    let dirty = resident.update(&original, None, &samples, &first)?;
+    assert_eq!(dirty, [([0; 3], resident.packed_bytes())]);
+    assert!(resident.packed_bytes() > 0);
+
+    let rev = world.edit(rev, &[(a, 2)])?;
+    let second = |p| 2 * first(p);
+    assert_eq!(
+        resident
+            .update(&world.snapshot(), None, &samples, &second)?
+            .len(),
+        1
+    );
+    let rev = world.edit(rev, &[(a, 0), (b, 2)])?;
+    let moved = |p| 2 * u8::from(p == samples[1]);
+    assert_eq!(
+        resident
+            .update(&world.snapshot(), None, &samples, &moved)?
+            .len(),
+        1
+    );
+    let rev = world.fill_region(rev, outside, 3)?;
+    let rev = world.fill_region(rev, outside, 4)?;
+    assert_eq!(world.edit(rev, &[(b, 2)])?, rev);
+    assert!(
+        resident
+            .update(&world.snapshot(), None, &samples, &moved)?
+            .is_empty()
+    );
+    assert_eq!(resident.update(&original, None, &samples, &first)?, dirty);
+    Ok(())
+}
+
+#[test]
+fn a_failed_update_keeps_the_previous_roots() -> Result<()> {
     use super::super::LIMITS;
     use lithium_core::cm_store::RegistryKey;
     use lithium_core::cm_tree::TreeWorld;
@@ -151,6 +246,8 @@ fn a_failed_update_keeps_the_previous_root_counts() -> Result<()> {
     let samples = [[511, 0, 0], [512, 0, 0]];
     let initial = resident.update(&world.snapshot(), None, &samples, &|_| 1)?;
     assert_eq!(initial.len(), 2);
+    let published = world.snapshot();
+    let bytes = resident.packed_bytes();
     world.fill_region(rev, left, 0)?;
     let snapshot = world.snapshot();
     let expected = |[x, _, _]: [i64; 3]| u8::from(x >= 512);
@@ -158,6 +255,12 @@ fn a_failed_update_keeps_the_previous_root_counts() -> Result<()> {
         resident
             .update(&snapshot, None, &samples[..1], &expected)
             .is_err()
+    );
+    assert_eq!(resident.packed_bytes(), bytes);
+    assert!(
+        resident
+            .update(&published, None, &samples, &|_| 1)?
+            .is_empty()
     );
     let changed = resident.update(&snapshot, None, &samples, &expected)?;
     assert_eq!(changed, [initial[0]]);

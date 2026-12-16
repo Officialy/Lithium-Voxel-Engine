@@ -3,7 +3,8 @@
 //! against an independent brute-force walk over the integer membership
 //! function. Exports are compared by leaf codec and record counts. Build
 //! and export times are printed for information only.
-//! The B06 edit script reuses the single building with --destructible.
+//! B06 uses the single building with --destructible or the full two-storey
+//! fixture with --b06. The latter also supports a ten-minute churn check.
 
 mod city;
 #[path = "../support/cm_capture.rs"]
@@ -307,19 +308,23 @@ fn pitch_sets(count: usize) -> Vec<time::Set> {
     ]
 }
 
-const USAGE: &str = "usage: cm_b04 [--city | --destructible] [--software | --hardware NAME]";
+const USAGE: &str =
+    "usage: cm_b04 [--city | --destructible | --b06 [--churn]] [--software | --hardware NAME]";
 
 #[derive(Debug, PartialEq)]
 enum Fixture {
     Building,
     City,
     Destructible,
+    Full { churn: bool },
 }
 
 fn parse(args: &[&str]) -> Result<(Fixture, Option<Target>)> {
     let (fixture, rest) = match args {
         ["--city", rest @ ..] => (Fixture::City, rest),
         ["--destructible", rest @ ..] => (Fixture::Destructible, rest),
+        ["--b06", "--churn", rest @ ..] => (Fixture::Full { churn: true }, rest),
+        ["--b06", rest @ ..] => (Fixture::Full { churn: false }, rest),
         rest => (Fixture::Building, rest),
     };
     let target = match rest {
@@ -340,11 +345,31 @@ fn main() -> Result<()> {
         (Fixture::Building, target) => run(one()?, target),
         (Fixture::City, target) => run(city()?, target),
         (Fixture::Destructible, target) => destructible::run(target),
+        (Fixture::Full { churn }, target) => destructible::run_full(target, churn),
     }
 }
 
 #[test]
 fn arguments_select_scene_and_target_without_fallback() {
+    assert_eq!(
+        parse(&["--b06"]).ok(),
+        Some((Fixture::Full { churn: false }, None))
+    );
+    assert_eq!(
+        parse(&["--b06", "--churn"]).ok(),
+        Some((Fixture::Full { churn: true }, None))
+    );
+    assert_eq!(
+        parse(&["--b06", "--software"]).ok(),
+        Some((Fixture::Full { churn: false }, Some(Target::Software)))
+    );
+    assert_eq!(
+        parse(&["--b06", "--churn", "--hardware", "RTX"]).ok(),
+        Some((
+            Fixture::Full { churn: true },
+            Some(Target::Hardware("RTX".into()))
+        ))
+    );
     assert!(matches!(
         parse(&["--destructible", "--software"]),
         Ok((Fixture::Destructible, Some(Target::Software)))
@@ -363,6 +388,10 @@ fn arguments_select_scene_and_target_without_fallback() {
         ))
     );
     for bad in [
+        &["--churn"][..],
+        &["--destructible", "--churn"],
+        &["--b06", "--city"],
+        &["--b06", "--churn", "--churn"],
         &["--hardware"][..],
         &["--hardware", ""],
         &["--software", "--city"],

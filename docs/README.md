@@ -67,8 +67,10 @@ function and requires identical V1 and wide GPU records.
 [B04](1cm-b04.md) builds brick buildings with
 repeated windows and a 64 m city of eight blocks, and checks codec
 diversity, export reuse and street-level rays the same way.
-[B06](1cm-b06.md) drills through the test building and cuts its floor,
-then checks both repairs, changed root uploads and CPU edit latency.
+[B06](1cm-b06.md) drills a 1 cm bore and cuts the full 20 × 10 × 8 m
+building into two wings. It checks structural connectivity, repairs,
+changed root uploads and ten minutes of repeated edits. The smaller
+B04 floor cut remains a regression.
 [Reusable wide rendering](1cm-wide-render.md) adds a wide batch, surface
 pass and camera, and renders every B01 orbit view at both anchors.
 The [B01/B09 checkpoint](1cm-b01-checkpoint.md) records the local,

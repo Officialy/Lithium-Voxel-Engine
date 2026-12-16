@@ -135,6 +135,21 @@ jobs:
           repair-floor 37442552 35331 4 19664 1143464
           repair-wall 37442560 35329 1 5088 1143385
           B06
+          cargo run --locked -p lithium-render --example cm_b04 -- --b06 --software 2>&1 | tee "${RUNNER_TEMP}/cm-b06-full.log"
+          while read -r step cells misses roots bytes probes wide resident components; do
+            log="${RUNNER_TEMP}/cm-b06-full.log"
+            grep -Fxq "B06 full $step cells=$cells rays=5844 misses=$misses dirty_roots=$roots packed_bytes=$bytes lookups=63898" "$log"
+            grep -Fxq "B06 full $step components=[$components] resident_bytes=$resident" "$log"
+            grep -Fxq "B06 full $step uploaded_root_bytes_per_anchor=$bytes" "$log"
+            grep -Fxq "B06 full $step native parity: 5844 records identical across 2 uploads, 5844 one probe short, probes=$probes" "$log"
+            grep -Fxq "B06 full $step wide upload bytes [$wide, $wide]" "$log"
+          done <<'FULL'
+          initial 170663936 544 16 63160 152641 28936 63160 170663936
+          drill 170663920 546 1 4292 152780 29196 63352 170663920
+          cut 157863920 2272 8 26048 197858 26156 57976 78931952, 78931968
+          repair-partition 170663920 546 8 31424 152780 29196 63352 170663920
+          repair-wall 170663936 544 1 4100 152641 28936 63160 170663936
+          FULL
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::surface -- --ignored --nocapture --test-threads=1
           LITHIUM_CM_TEST_INT64=1 cargo test --locked -p lithium-render --lib cm_gpu::gpu_tests::material -- --ignored --nocapture --test-threads=1
           cargo test --locked -p lithium-render --example cm_viewer -- --ignored --nocapture --test-threads=1

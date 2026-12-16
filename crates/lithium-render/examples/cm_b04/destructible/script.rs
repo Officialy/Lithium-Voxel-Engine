@@ -1,6 +1,7 @@
-//! Reversible edits in window-local centimetres on B04's single building.
+//! A one-cell bore and a uniform cut, followed by their exact inverses.
 
 use super::super::{Result, Segment, city, cm_timing, cm_walk::Q, oracle};
+use super::Scene;
 use lithium_core::centimetres::WorldVoxel;
 use lithium_core::cm_tree::{CellBox, ExportWindow, TreeError, TreeWorld};
 use std::time::Instant;
@@ -10,56 +11,83 @@ use std::time::Instant;
 const DRILL: [i64; 3] = [761, 417, 472];
 const LO: [i64; 3] = [975, 576, 495];
 const HI: [i64; 3] = [1041, 584, 625];
-const DRILL_ROOT: [[i64; 3]; 1] = [[1, 0, 0]];
-const CUT_ROOTS: [[i64; 3]; 4] = [[1, 1, 0], [2, 1, 0], [1, 1, 1], [2, 1, 1]];
+pub(super) struct Pattern {
+    pub drill: [i64; 3],
+    pub depth: i64,
+    pub lo: [i64; 3],
+    pub hi: [i64; 3],
+    pub restore: u8,
+    pub original: u128,
+    pub drill_root: [i64; 3],
+    pub cut_roots: &'static [[i64; 3]],
+}
+
+pub(super) const SMALL: Pattern = Pattern {
+    drill: DRILL,
+    depth: 8,
+    lo: LO,
+    hi: HI,
+    restore: city::FLOOR,
+    original: 37_442_560,
+    drill_root: [1, 0, 0],
+    cut_roots: &[[1, 1, 0], [2, 1, 0], [1, 1, 1], [2, 1, 1]],
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Stage {
     Initial,
     Drill,
     Cut,
-    RepairFloor,
+    RepairCut,
     RepairWall,
 }
 
 use Stage::*;
 
-pub(super) const EDITS: [Stage; 4] = [Drill, Cut, RepairFloor, RepairWall];
+pub(super) const EDITS: [Stage; 4] = [Drill, Cut, RepairCut, RepairWall];
 
 impl Stage {
-    pub fn name(self) -> &'static str {
+    pub fn name(self, scene: &Scene) -> &'static str {
         match self {
             Initial => "initial",
             Drill => "drill",
             Cut => "cut",
-            RepairFloor => "repair-floor",
+            RepairCut if matches!(scene, Scene::Full) => "repair-partition",
+            RepairCut => "repair-floor",
             RepairWall => "repair-wall",
         }
     }
 
-    pub fn dirty(self) -> &'static [[i64; 3]] {
+    pub fn dirty(self, pattern: &Pattern) -> &[[i64; 3]] {
         match self {
             Initial => &[],
-            Drill | RepairWall => &DRILL_ROOT,
-            Cut | RepairFloor => &CUT_ROOTS,
+            Drill | RepairWall => std::slice::from_ref(&pattern.drill_root),
+            Cut | RepairCut => pattern.cut_roots,
         }
     }
 
-    pub fn removed(self) -> u128 {
+    pub fn cells(self, pattern: &Pattern) -> u128 {
+        let drilled = pattern.original - pattern.depth as u128;
         match self {
-            Initial | RepairWall => 0,
-            Drill | RepairFloor => 8,
-            Cut => 8 + 68_640,
+            Initial | RepairWall => pattern.original,
+            Drill | RepairCut => drilled,
+            Cut => {
+                drilled
+                    - (0..3)
+                        .map(|i| (pattern.hi[i] - pattern.lo[i]) as u128)
+                        .product::<u128>()
+            }
         }
     }
 
     /// Independent membership oracle. Never read back the edited tree
     /// to decide what a ray should see.
-    pub fn material(self, scene: &city::Scene, p: [i64; 3]) -> u8 {
-        let drilled =
-            p[0] == DRILL[0] && p[1] == DRILL[1] && (DRILL[2]..DRILL[2] + 8).contains(&p[2]);
-        let cut = (0..3).all(|i| (LO[i]..HI[i]).contains(&p[i]));
-        if (self.removed() != 0 && drilled) || (self == Cut && cut) {
+    pub fn material(self, scene: &Scene, p: [i64; 3]) -> u8 {
+        let pattern = scene.pattern();
+        let [x, y, z] = pattern.drill;
+        let drilled = p[0] == x && p[1] == y && (z..z + pattern.depth).contains(&p[2]);
+        let cut = (0..3).all(|i| (pattern.lo[i]..pattern.hi[i]).contains(&p[i]));
+        if (matches!(self, Drill | Cut | RepairCut) && drilled) || (self == Cut && cut) {
             0
         } else {
             scene.material(p)
@@ -71,17 +99,20 @@ impl Stage {
 pub(super) struct Script {
     drill: Vec<(WorldVoxel, u8)>,
     repair: Vec<(WorldVoxel, u8)>,
-    floor: CellBox,
+    cut: CellBox,
+    restore: u8,
 }
 
 impl Script {
-    pub fn new(window: ExportWindow, scene: &city::Scene) -> Result<Self> {
+    pub fn new(window: ExportWindow, scene: &Scene) -> Result<Self> {
+        let pattern = scene.pattern();
         let origin = window.anchor_cm();
         let world = |p: [i64; 3]| std::array::from_fn(|i| origin[i] + p[i]);
-        let mut drill = Vec::with_capacity(8);
-        let mut repair = Vec::with_capacity(8);
-        for dz in 0..8 {
-            let p = [DRILL[0], DRILL[1], DRILL[2] + dz];
+        let mut drill = Vec::with_capacity(pattern.depth as usize);
+        let mut repair = Vec::with_capacity(pattern.depth as usize);
+        for dz in 0..pattern.depth {
+            let [x, y, z] = pattern.drill;
+            let p = [x, y, z + dz];
             let cell = WorldVoxel::new(world(p))?;
             let id = scene.material(p);
             if id == 0 {
@@ -90,11 +121,12 @@ impl Script {
             drill.push((cell, 0));
             repair.push((cell, id));
         }
-        let floor = CellBox::new(world(LO), world(HI))?;
+        let cut = CellBox::new(world(pattern.lo), world(pattern.hi))?;
         Ok(Self {
             drill,
             repair,
-            floor,
+            cut,
+            restore: pattern.restore,
         })
     }
 
@@ -107,15 +139,15 @@ impl Script {
         match stage {
             Drill => world.edit(revision, &self.drill),
             RepairWall => world.edit(revision, &self.repair),
-            Cut => world.fill_box(revision, self.floor, 0, oracle::WORK),
-            RepairFloor => world.fill_box(revision, self.floor, city::FLOOR, oracle::WORK),
+            Cut => world.fill_box(revision, self.cut, 0, oracle::WORK),
+            RepairCut => world.fill_box(revision, self.cut, self.restore, oracle::WORK),
             Initial => unreachable!("the initial scene precedes the edits"),
         }
     }
 
     /// Time only the four changing transactions. Pin the preceding
     /// snapshot so each publication pays its copy-on-write cost.
-    pub fn measure(&self, world: &mut TreeWorld) -> Result<()> {
+    pub fn measure(&self, world: &mut TreeWorld, scene: &Scene) -> Result<()> {
         use cm_timing::{SAMPLES, WARMUP};
         let mut samples = EDITS.map(|_| Vec::with_capacity(SAMPLES as usize));
         for round in 0..WARMUP + SAMPLES {
@@ -137,7 +169,7 @@ impl Script {
             let stats = cm_timing::summary(times)?;
             eprintln!(
                 "B06 {} CPU edit_ms warmup={WARMUP} samples={SAMPLES} p50={:.6} p99={:.6}",
-                stage.name(),
+                stage.name(scene),
                 stats.median,
                 stats.p99
             );

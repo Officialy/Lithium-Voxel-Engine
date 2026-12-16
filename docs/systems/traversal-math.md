@@ -57,11 +57,21 @@ count `p` only for `1 ≤ p ≤ work`. The CPU must return the same hit or
 miss at `p` and exhaust its budget at `p - 1`. The first check detects
 undercounting and the second detects overcounting.
 
-For [B06](../1cm-b06.md), every changed cell in one transaction
-moves from air to occupied or every changed cell moves the other way.
-The absolute difference of a root's occupied counts therefore equals
-the number of cells changed in it. Mixed operations or substitutions
-between two occupied materials invalidate this identity.
+For [B06](../1cm-b06.md), two regions with equal occupied counts can
+differ in material or location. Reuse requires equal registry keys
+and a shared immutable mixed root or equal uniform materials. Missing
+roots return `Pending`. For old resident payload R and incoming
+changed payload D the peak staged V1 payload is R + D, since unchanged
+buffers are shared. The full fixture reaches 63,352 + 26,048 = 89,400
+bytes when cutting the partition.
+
+The full fixture partitions the building at every solid/air boundary.
+An interval box with side lengths a, b, c must contain either zero or
+a × b × c occupied cells. Adjacent solid boxes along one axis share
+a face, so six-neighbour flood fill is exact on the Cartesian product.
+Summing the volumes in each component preserves the count of unit
+cells. A partial or unresolved box fails the check. No voxel graph is
+allocated for the 1.6 billion cells inside the outer bounds.
 
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active

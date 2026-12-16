@@ -44,8 +44,13 @@ The [forest](../1cm-b03.md) and [city](../1cm-b04.md) compare results
 across export forms and anchors. Their CPU reference verifies both the
 reported work and the first failing budget before timing.
 The [B06 edit script](../1cm-b06.md) repeats these checks on five
-building states at both anchors. A separate point lookup pass retains
-unchanged root buffers and checks 89,868 cells per anchor per pass.
+building states at both anchors. An independent lookup pass checks
+63,898 cells per anchor for the full building and 89,868 for the
+smaller floor-cut regression. The full case retains 16 V1 buffers
+with a maximum combined payload of 63,352 bytes per anchor. During
+replacement the previous set and staged changes coexist, up to
+89,400 bytes. The example alone pays for these checks. It rebuilds
+the structural graph from the exact snapshot after each change.
 The [B05 correctness check](../1cm-b05.md) uses this same tracer with
 integer packets and a complete CPU reference. At default limits, each
 random-material upload covers one 128 cm layer and its rays stay in

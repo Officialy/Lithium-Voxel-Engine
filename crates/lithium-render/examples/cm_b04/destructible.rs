@@ -1,13 +1,35 @@
-//! B06 edit and upload benchmark using the B04 test building. Compare a
+//! B06 edit and upload benchmark on two building sizes. Compare a
 //! root-at-a-time lookup cache with an independent whole-window ray pass.
 
+mod full;
 mod resident;
 mod script;
 
 use super::{EXPORT, LIMITS, Result, Segment, city, gpu, one, oracle, same_export, whole, windows};
 use lithium_core::cm_tree::{ExportWindow, Query, SnapshotExport, TreeLimits, TreeWorld};
 use resident::Resident;
-use script::{EDITS, Script, Stage};
+use script::{EDITS, Pattern, Script, Stage};
+
+enum Scene {
+    Small(city::Scene),
+    Full,
+}
+
+impl Scene {
+    fn pattern(&self) -> &'static Pattern {
+        match self {
+            Self::Small(_) => &script::SMALL,
+            Self::Full => &full::PATTERN,
+        }
+    }
+
+    fn material(&self, point: [i64; 3]) -> u8 {
+        match self {
+            Self::Small(scene) => scene.material(point),
+            Self::Full => full::material(point),
+        }
+    }
+}
 
 struct Building {
     world: TreeWorld,
@@ -20,13 +42,18 @@ struct Checked {
     export: SnapshotExport,
     changes: Vec<([i64; 3], usize)>,
     tally: oracle::Tally,
+    resident_bytes: usize,
+    components: Vec<u128>,
 }
 
 impl Building {
-    fn new(window: ExportWindow, scene: &city::Scene) -> Result<Self> {
-        let limits = TreeLimits { edits: 8, ..LIMITS };
+    fn new(window: ExportWindow, scene: &Scene) -> Result<Self> {
+        let world = match scene {
+            Scene::Small(s) => city::build(window, s, TreeLimits { edits: 8, ..LIMITS })?,
+            Scene::Full => full::build(window)?,
+        };
         Ok(Self {
-            world: city::build(window, scene, limits)?,
+            world,
             window,
             resident: Resident::new(window)?,
             script: Script::new(window, scene)?,
@@ -36,7 +63,7 @@ impl Building {
     fn check(
         &mut self,
         stage: Stage,
-        scene: &city::Scene,
+        scene: &Scene,
         segments: &[Segment],
         samples: &[[i64; 3]],
         device: Option<(&wgpu::Device, &wgpu::Queue)>,
@@ -51,17 +78,24 @@ impl Building {
         }
         let snapshot = self.world.snapshot();
         let volume = snapshot.present_count(whole(self.window)?, oracle::WORK);
-        if volume != Query::Ready(INITIAL_CELLS - stage.removed()) {
+        if volume != Query::Ready(stage.cells(scene.pattern())) {
             return Err(format!("B06 {stage:?} unexpected occupancy {volume:?}").into());
         }
+        let components = match scene {
+            Scene::Small(_) => Vec::new(),
+            Scene::Full => full::components(&snapshot, self.window, stage)?,
+        };
         let material = |p| stage.material(scene, p);
         let changes = self
             .resident
             .update(&snapshot, device, samples, &material)?;
         let correct = if stage == Stage::Initial {
-            changes.len() == 18
+            changes.len() == self.window.regions().into_iter().product::<u32>() as usize
         } else {
-            changes.iter().map(|(root, _)| root).eq(stage.dirty())
+            changes
+                .iter()
+                .map(|(root, _)| root)
+                .eq(stage.dirty(scene.pattern()))
         };
         if !correct {
             return Err(format!("B06 {stage:?} unexpected changed roots {changes:?}").into());
@@ -86,45 +120,84 @@ impl Building {
             export,
             changes,
             tally,
+            components,
+            resident_bytes: self.resident.packed_bytes(),
         })
     }
 }
-
-const INITIAL_CELLS: u128 = 37_442_560;
 
 pub(super) fn run(target: Option<gpu::Target>) -> Result<()> {
     let plan = one()?;
     let mut segments = plan.segments;
     segments.extend(script::witnesses());
-    let [near, far] = windows(plan.regions, plan.near)?;
-    let mut buildings = [
-        Building::new(near, &plan.scene)?,
-        Building::new(far, &plan.scene)?,
-    ];
+    exercise(
+        Scene::Small(plan.scene),
+        windows(plan.regions, plan.near)?,
+        &segments,
+        &script::samples(),
+        target,
+        false,
+    )
+}
+
+pub(super) fn run_full(target: Option<gpu::Target>, churn: bool) -> Result<()> {
+    if churn && cfg!(debug_assertions) {
+        return Err("B06 --churn requires a release build".into());
+    }
+    exercise(
+        Scene::Full,
+        windows(full::REGIONS, full::NEAR)?,
+        &full::probes::segments(),
+        &full::probes::samples(),
+        target,
+        churn,
+    )
+}
+
+fn exercise(
+    scene: Scene,
+    [near, far]: [ExportWindow; 2],
+    segments: &[Segment],
+    samples: &[[i64; 3]],
+    target: Option<gpu::Target>,
+    churn: bool,
+) -> Result<()> {
+    let mut buildings = [Building::new(near, &scene)?, Building::new(far, &scene)?];
     let context = target.as_ref().map(gpu::Target::device).transpose()?;
     let device = context.as_ref().map(|(device, queue)| (device, queue));
-    let samples = script::samples();
-    let mut initial = None;
+    let mut verified: Vec<Checked> = Vec::with_capacity(5);
     for stage in std::iter::once(Stage::Initial).chain(EDITS) {
         let [a, b] = &mut buildings;
-        let near = a.check(stage, &plan.scene, &segments, &samples, device)?;
-        let far = b.check(stage, &plan.scene, &segments, &samples, device)?;
+        let near = a.check(stage, &scene, segments, samples, device)?;
+        let far = b.check(stage, &scene, segments, samples, device)?;
         if near.tally != far.tally
             || near.changes != far.changes
+            || near.components != far.components
+            || near.resident_bytes != far.resident_bytes
             || !same_export(&near.export, &far.export)
         {
             return Err(format!("B06 {stage:?} translation changed the result").into());
         }
         let bytes: usize = near.changes.iter().map(|(_, n)| n).sum();
-        let label = stage.name();
+        let label = stage.name(&scene);
+        let prefix = match scene {
+            Scene::Small(_) => "B06",
+            Scene::Full => "B06 full",
+        };
         eprintln!(
-            "B06 {label} cells={} rays={} misses={} dirty_roots={} packed_bytes={bytes} lookups={}",
-            INITIAL_CELLS - stage.removed(),
+            "{prefix} {label} cells={} rays={} misses={} dirty_roots={} packed_bytes={bytes} lookups={}",
+            stage.cells(scene.pattern()),
             segments.len(),
             near.tally.misses,
             near.changes.len(),
             samples.len()
         );
+        if matches!(scene, Scene::Full) {
+            eprintln!(
+                "{prefix} {label} components={:?} resident_bytes={}",
+                near.components, near.resident_bytes
+            );
+        }
         if let Some((device, queue)) = device {
             let snapshots = [a.world.snapshot(), b.world.snapshot()];
             let anchors = [
@@ -141,33 +214,31 @@ pub(super) fn run(target: Option<gpu::Target>) -> Result<()> {
                 device.clone(),
                 queue.clone(),
                 anchors,
-                &segments,
+                segments,
                 false,
-                &format!("B06 {label}"),
+                &format!("{prefix} {label}"),
             )
             .map_err(|e| format!("B06 {label} wide verification failed: {e}"))?;
-            eprintln!("B06 {label} uploaded_root_bytes_per_anchor={bytes}");
+            eprintln!("{prefix} {label} uploaded_root_bytes_per_anchor={bytes}");
         }
-        match stage {
-            Stage::Initial => initial = Some(near.export),
-            Stage::RepairWall
-                if !initial
-                    .as_ref()
-                    .is_some_and(|base| same_export(base, &near.export)) =>
-            {
-                return Err("B06 repairs did not restore the initial compact export".into());
-            }
-            _ => {}
+        if stage == Stage::RepairCut && !same_export(&verified[1].export, &near.export) {
+            return Err("B06 cut repair did not recover the drilled state".into());
         }
+        if stage == Stage::RepairWall && !same_export(&verified[0].export, &near.export) {
+            return Err("B06 repairs did not restore the initial compact export".into());
+        }
+        verified.push(near);
     }
+    let [mut near, far] = buildings;
+    drop(far);
     if !cfg!(debug_assertions) {
-        let near = &mut buildings[0];
-        near.script.measure(&mut near.world)?;
+        if churn {
+            full::churn::run(&mut near, &verified, samples, device)?;
+        } else {
+            near.script.measure(&mut near.world, &scene)?;
+        }
         let after = near.world.snapshot().export_compact(near.window, EXPORT)?;
-        if !initial
-            .as_ref()
-            .is_some_and(|base| same_export(base, &after))
-        {
+        if !same_export(&verified[0].export, &after) {
             return Err("B06 timing changed the restored building".into());
         }
     }
@@ -178,7 +249,7 @@ pub(super) fn run(target: Option<gpu::Target>) -> Result<()> {
 fn edits_open_and_restore_the_wall_and_floor_without_touching_neighbours() -> Result<()> {
     use lithium_core::cm_tree::TreeError;
 
-    let scene = city::one();
+    let scene = Scene::Small(city::one());
     let windows = windows(city::ONE_REGIONS, [-1; 3])?;
     let segments = script::witnesses();
     let samples = script::samples();
