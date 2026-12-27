@@ -136,6 +136,8 @@ struct Gallery<'a> {
     queue: &'a wgpu::Queue,
     dir: &'a Path,
     frame: Frame,
+    packet_key: Option<(ExportWindow, UVec2, Pose)>,
+    image_dirty: bool,
     views: usize,
     pixels: usize,
     samples: usize,
@@ -154,6 +156,8 @@ impl<'a> Gallery<'a> {
             queue,
             dir,
             frame: Frame::new(device, OFFSCREEN_FORMAT, loaded, SIZE, pose)?,
+            packet_key: None,
+            image_dirty: true,
             views: 0,
             pixels: 0,
             samples: 0,
@@ -162,6 +166,7 @@ impl<'a> Gallery<'a> {
 
     fn install(&mut self, loaded: &Loaded) -> Result<()> {
         self.frame.install(self.device, loaded, &loaded.export()?)?;
+        self.image_dirty = true;
         if self
             .frame
             .can_pick(Pose::look_at(loaded.scene.eye, loaded.scene.target))
@@ -187,13 +192,26 @@ impl<'a> Gallery<'a> {
     ) -> Result<Shot> {
         let (device, queue) = (self.device, self.queue);
         let target = OffscreenTarget::new(device, size);
-        self.frame
-            .draw(device, queue, &target.view, size, pose, options)?;
+        let cpu = self
+            .frame
+            .draw((device, queue), &target.view, size, pose, options, None)?;
         let frame = &self.frame;
         let pass = &frame.pass;
         let count = (size.x * size.y) as usize;
         let centre = centre_index(size);
         let window = loaded.scene.window;
+        let key = (window, size, pose);
+        let changed = self.packet_key != Some(key);
+        let bytes = if changed {
+            count * size_of::<WideRayQ12>()
+        } else {
+            0
+        };
+        if cpu.bytes != bytes || cpu.retraced != (changed || self.image_dirty) {
+            return Err(format!("{label} unexpected ray upload or trace reuse").into());
+        }
+        self.packet_key = Some(key);
+        self.image_dirty = false;
         let snapshot = loaded.snapshot();
         let pick = pose.pick(window, size)?;
         if !frame.can_pick(pose)
@@ -284,17 +302,19 @@ impl<'a> Gallery<'a> {
         if self
             .frame
             .draw(
-                self.device,
-                self.queue,
+                (self.device, self.queue),
                 &target.view,
                 SIZE,
                 outside,
                 reticle,
+                None,
             )
             .is_ok()
         {
             return Err("showcase accepted an eye on the window boundary".into());
         }
+        // A failed fill clears the host packet vector, forcing a fresh upload.
+        self.packet_key = None;
         let recovered = self.draw(loaded, pose, SIZE, reticle, "04-reticle")?;
         let centre = 4 * centre_index(initial.size);
         if recovered.hits != initial.hits

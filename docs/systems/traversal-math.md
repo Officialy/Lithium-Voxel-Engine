@@ -84,6 +84,17 @@ inset absorbs rounding. The eye must be at least two ticks inside
 each wall. The pick decodes the packet for (floor(width / 2),
 floor(height / 2)). The fixed-range benchmark cameras are unchanged.
 
+For a shared Q12 origin, split each local component into cell
+`o / 4096` and remainder `o % 4096` after checking `0 <= o < e`.
+The prepared encoder accepts a nonzero displacement vector only if
+`-o <= delta <= e - o` on every axis. These bounds are equivalent
+to the exact adapter's closed endpoint check and avoid adding an
+unchecked signed displacement. The window cap bounds both differences
+by 50,331,648 ticks. The camera retains the same pixel-centre
+arithmetic, normalization and ties-to-even rounding. The conversion
+through centimetres in the reference encoder is exact because 4096
+is a power of two.
+
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.

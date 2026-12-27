@@ -262,7 +262,10 @@ No windowing dependency enters the renderer library.
 
 The [showcase](docs/1cm-showcase.md) uses the native wide path in a
 separate example. A bounded scene supplies the finite range for each
-camera ray. A centre pick reconstructs the identical CPU segment.
+camera ray. Each moving frame prepares the lens and checked Q12
+origin once. A centre pick reconstructs the identical CPU segment
+through the exact adapter. The offscreen motion benchmark compares
+both encoders and measures GPU stages outside the interactive loop.
 The active world owns one mutable Tree64 and one compact V2 upload.
 A switch builds one replacement on a background thread and publishes
 only after validation. Inactive scenes retain bounded edit histories.

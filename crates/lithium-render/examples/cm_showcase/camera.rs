@@ -54,7 +54,32 @@ impl Pose {
         packets: &mut Vec<WideRayQ12>,
     ) -> Result<()> {
         WindowRays::new(self, window, size)
-            .and_then(|rays| rays.write(work, packets))
+            .and_then(|rays| {
+                let direction = self.lens.pixel_directions(size);
+                let encode = WideRayQ12::tick_encoder(window, self.ticks.to_array(), work)?;
+                rays.write(packets, |pixel| {
+                    let delta = rays.displacement(direction(pixel).as_dvec3());
+                    if !delta.is_finite() {
+                        return Err(CmGpuError::WideRay);
+                    }
+                    // The encoder's endpoint bounds are under 2^26 ticks,
+                    // so a saturating cast can never turn overflow into a hit.
+                    encode(delta.to_array().map(|t| t.round_ties_even() as i32))
+                })
+            })
+            .inspect_err(|_| packets.clear())
+    }
+
+    /// Benchmark oracle using the same per-ray exact adapter as picking.
+    pub(super) fn fill_reference(
+        self,
+        window: ExportWindow,
+        size: UVec2,
+        work: u32,
+        packets: &mut Vec<WideRayQ12>,
+    ) -> Result<()> {
+        WindowRays::new(self, window, size)
+            .and_then(|rays| rays.write(packets, |pixel| rays.packet(pixel, work)))
             .inspect_err(|_| packets.clear())
     }
 
@@ -101,28 +126,37 @@ impl WindowRays {
         })
     }
 
-    fn packet(&self, pixel: UVec2, work: u32) -> std::result::Result<WideRayQ12, CmGpuError> {
-        let d = self.pose.lens.pixel_dir(pixel, self.size).as_dvec3();
+    fn displacement(&self, d: DVec3) -> DVec3 {
         // Positive distances divided by |±0| become +infinity. A parallel
         // axis therefore imposes no limit on the pixel's requested distance.
         let wall = DVec3::select(d.cmpgt(DVec3::ZERO), self.positive, self.negative);
         let range_ticks = (wall / d.abs())
             .min_element()
             .min(MAX_RANGE_CM * f64::from(Q));
-        let delta = (d * range_ticks)
+        d * range_ticks
+    }
+
+    fn packet(&self, pixel: UVec2, work: u32) -> std::result::Result<WideRayQ12, CmGpuError> {
+        let d = self.pose.lens.pixel_dir(pixel, self.size).as_dvec3();
+        let delta = self
+            .displacement(d)
             .to_array()
             .map(|t| t.round_ties_even() / f64::from(Q));
         let ray = ExactRay::segment(self.origin, delta).map_err(|_| CmGpuError::WideRay)?;
         WideRayQ12::from_exact(self.window, &ray, work)
     }
 
-    fn write(&self, work: u32, packets: &mut Vec<WideRayQ12>) -> Result<()> {
+    fn write(
+        &self,
+        packets: &mut Vec<WideRayQ12>,
+        sample: impl Fn(UVec2) -> std::result::Result<WideRayQ12, CmGpuError> + Sync,
+    ) -> Result<()> {
         let width = self.size.x as usize;
         let count = width
             .checked_mul(self.size.y as usize)
             .filter(|&n| n <= packets.capacity())
             .ok_or("image exceeds reserved showcase ray capacity")?;
-        packets.resize(count, self.packet(UVec2::ZERO, work)?);
+        packets.resize(count, sample(UVec2::ZERO)?);
         // Each worker owns complete disjoint rows, in final image order.
         packets
             .par_chunks_mut(width)
@@ -130,7 +164,7 @@ impl WindowRays {
             .enumerate()
             .try_for_each(|(y, row)| {
                 for (x, packet) in row.iter_mut().enumerate() {
-                    *packet = self.packet(UVec2::new(x as u32, y as u32), work)?;
+                    *packet = sample(UVec2::new(x as u32, y as u32))?;
                 }
                 Ok::<_, CmGpuError>(())
             })?;
@@ -193,6 +227,36 @@ mod tests {
             RegionKey::new([-20_000_000, 2, -3])?,
             [24, 4, 24],
         )?)
+    }
+
+    #[test]
+    fn prepared_packets_match_the_exact_adapter_at_every_pixel() -> Result<()> {
+        let window = window()?;
+        let mut fast = Vec::with_capacity(128 * 96);
+        let mut reference = Vec::with_capacity(fast.capacity());
+        let mut pose = Pose::look_at([10; 3], [10, 10, 0]);
+        for size in [UVec2::new(128, 96), UVec2::new(79, 51), UVec2::new(1, 513)] {
+            for (ticks, yaw, pitch, roll, fov) in [
+                ([2, 2, 2], 0.0, 0.0, 0.0, 0.01),
+                ([12288 * Q - 2, 2048 * Q - 2, 7], -2.9, 1.55, 0.2, 4.0),
+                ([17 * Q + 1, Q / 2, Q - 1], 1.51, -1.4, -0.35, 1.23),
+                ([2, 1024 * Q, 2], -2.4, 0.0, 0.0, 1.0),
+            ] {
+                pose.ticks = IVec3::from_array(ticks);
+                pose.lens.yaw = yaw;
+                pose.lens.pitch = pitch;
+                pose.lens.roll = roll;
+                pose.lens.fov_x = fov;
+                pose.fill(window, size, u32::MAX, &mut fast)?;
+                pose.fill_reference(window, size, u32::MAX, &mut reference)?;
+                assert_eq!(fast.len(), (size.x * size.y) as usize);
+                assert_eq!(fast.len(), reference.len());
+                for (i, (packet, exact)) in fast.iter().zip(&reference).enumerate() {
+                    assert_eq!(packet, exact, "pixel {i} at {size:?}, pose {pose:?}");
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

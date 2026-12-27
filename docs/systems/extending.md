@@ -3012,7 +3012,10 @@ through `WideQ12Batch` and optionally `WideSurfacePass`, and use
 registry-checked unlit image use `WideMaterialPass`; a `CmDiagnostic`
 can bind its `hits_buffer` unchanged. The ordering and rebinding rules
 match the V1 types. See
-[wide rendering](../1cm-wide-render.md).
+[wide rendering](../1cm-wide-render.md). For an image with one
+quantized origin, prepare `WideRayQ12::tick_encoder` once and
+supply signed Q12 displacements in window-local axes. Prepare a new
+encoder if the window, origin or probe allowance changes.
 
 For reusable GPU output, `cm_gpu::Q12Batch::new` binds an exact immutable
 `SnapshotGpu` upload and reserves two `48 * capacity` byte buffers. An

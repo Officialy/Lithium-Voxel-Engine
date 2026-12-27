@@ -42,6 +42,7 @@ pub struct Info<'a> {
     pub edits: usize,
     pub material: u8,
     pub ms: Option<f32>,
+    pub cpu: Option<super::frame::CpuTime>,
     pub notice: &'a str,
     pub pending: Option<Kind>,
 }
@@ -226,6 +227,40 @@ fn paint(p: &egui::Painter, screen: Rect, info: Info<'_>, buttons: &mut Vec<(Rec
         15.0,
         INK,
     );
+    if let Some(cpu) = info.cpu {
+        let kind = if cpu.bytes > 0 {
+            "NEW RAYS"
+        } else if cpu.retraced {
+            "RETRACE"
+        } else {
+            "REUSED IMAGE"
+        };
+        let x = w - 302.0;
+        panel(w - 317.0, 94.0, 299.0, 90.0);
+        badge(x, 114.0, &format!("F2  CPU SAMPLE   /   {kind}"));
+        text(
+            x,
+            139.0,
+            &format!(
+                "Rays  {:.2} ms    /    Upload  {:.2} MiB",
+                cpu.rays.as_secs_f64() * 1e3,
+                cpu.bytes as f64 / 1048576.0
+            ),
+            15.0,
+            INK,
+        );
+        text(
+            x,
+            163.0,
+            &format!(
+                "Stage rays  {:.2} ms    /    Submit  {:.2} ms",
+                cpu.stage_trace.as_secs_f64() * 1e3,
+                cpu.submit.as_secs_f64() * 1e3
+            ),
+            14.0,
+            SOFT,
+        );
+    }
     let left = (w - 776.0) / 2.0;
     let dock = panel(left, h - 86.0, 776.0, 68.0);
     let state = info.state;
@@ -273,7 +308,7 @@ fn paint(p: &egui::Painter, screen: Rect, info: Info<'_>, buttons: &mut Vec<(Rec
         if info.captured {
             "WASD  Fly      Q / E  Height      Wheel  Size      Left  Remove      Right  Place      Middle  Sample      Esc  Release"
         } else {
-            "Click to look     WASD  Fly     R  Camera     Z  Undo     Backspace  Reset     F11  Fullscreen     H  Hide UI     Tab  Scenes"
+            "Click to look    WASD  Fly    R  Camera    Z  Undo    Backspace  Reset    F2  CPU    F11  Fullscreen    H  Hide    Tab  Scenes"
         },
         14.0,
         SOFT,

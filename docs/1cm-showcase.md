@@ -78,6 +78,7 @@ Click a row, press its shortcut or start directly with a key such as
 | V or top-right panel | Cycle shaded, albedo, entry normals and probe heat map. Cool to hot indicates increasing work, including rays through air. |
 | L, H | Switch between shaded and unlit. Hide or restore the controls and crosshair. |
 | I | Cycle through 360p, 540p, 720p, 1080p, 1440p when supported, 180p and 270p. |
+| F2 | Show or hide sampled CPU timings and the ray upload size. Fly to see fresh packets, edit to retrace or switch display modes to reuse the image. |
 | F11 | Toggle borderless fullscreen and release mouse capture. |
 | F5, close window | Recreate the surface, or exit. |
 
@@ -122,6 +123,52 @@ buffers](systems/traversal.md), the surface and UI resources.
 Frame intervals include CPU work and presentation. GPU pass time
 requires separate timestamp measurements.
 
+**F2** adds a sample to the cached HUD. During sustained motion the
+sample refreshes about twice per second. Changing the amount of ray
+data or switching between a trace and a cached image refreshes it
+immediately. The values cover packet generation, staging new packets
+with trace recording, and finishing and submitting the command buffer.
+Upload bytes refer only to rays. A geometry edit can upload a new
+scene while showing zero ray bytes. The interactive path requests no
+timestamp features and waits for no readbacks.
+
+## Camera motion benchmark
+
+With the window closed and the GPU available, run the release binary
+from PowerShell. Standard output contains CSV samples and standard
+error contains the adapter, worker count and summary in milliseconds.
+
+```powershell
+& 'D:\Lithium-Build\cm_showcase.exe' --bench --hardware 'NVIDIA GeForce RTX 3070 Ti' > 'D:\Lithium-Build\camera.csv'
+```
+
+The [replay](../crates/lithium-render/examples/cm_showcase/bench.rs)
+requires a named discrete Vulkan device with native Int64, encoder
+timestamps and the 1440p binding limit. Each of 720p, 1080p and
+1440p uses eight warmup pairs followed by 100 pairs. Relative to
+the B06 home pose, pair `i` shifts X by `(i - 50) × 1.25` cm and
+yaw by `(i - 50) × 0.001` radians. The exact adapter and prepared
+encoder alternate first place. Each draw emits a full image, submits
+it and waits for completion. The replay checks every packet byte in
+each pair and compares the last two RGBA images at each size. It
+retains one extra host packet array, at most 168.75 MiB, for parity.
+
+| CSV metric | Interval |
+|---|---|
+| `rays` | CPU generation of the 48-byte Q12 packets |
+| `stage_trace` | CPU queue write and encoding the trace dispatch |
+| `submit` | CPU encoder finish and queue submission |
+| `gpu_trace` | GPU traversal |
+| `gpu_resolve` | GPU surface reconstruction and registry-checked material lookup |
+| `gpu_present` | GPU shaded draw into an offscreen texture |
+| `wall` | Host start through completion, including transfers, encoding and waiting |
+
+GPU timestamps bracket commands after queued uploads. The transfer
+itself is included in wall time and has no separate GPU clock here.
+Packet comparisons, image readback and timestamp resolution are outside
+the intervals. The serial replay excludes window acquisition, HUD and
+display sync. It cannot predict interactive FPS.
+
 ## Automated verification
 
 Use one selector at a time. Software verification requires a Vulkan
@@ -149,7 +196,8 @@ plus sampled exact CPU traversal at the reported probe budget and one
 probe below. It exercises all scene switches, the orbit presets,
 camera rejection and recovery, internal growth and shrink, the reticle,
 all presentation modes, freehand removal and placement, the B06 script
-and exact image restoration. Blocking reads are exclusive to verification.
+and exact image restoration. It also checks trace reuse and the
+expected upload size on each draw.
 
 ## HD execution checkpoint
 

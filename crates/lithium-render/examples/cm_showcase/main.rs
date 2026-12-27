@@ -1,10 +1,13 @@
 //! Live scene selection, 1 cm editing and scripted B06 separation.
 //! Run with --verify DIR --software for the CPU Vulkan integration check.
 mod app;
+mod bench;
 mod book;
 mod camera;
 #[path = "../support/cm_capture.rs"]
 mod cm_capture;
+#[path = "../support/cm_clock.rs"]
+mod cm_clock;
 #[path = "../support/cm_discrete.rs"]
 mod cm_discrete;
 #[path = "../support/cm_software.rs"]
@@ -27,7 +30,8 @@ use std::path::Path;
 const USAGE: &str = "cm_showcase [--scene 1..9|0|F] [--resolution 1080p|1440p] [--fullscreen]
     I cycles resolution limits, F11 toggles borderless fullscreen.
     Also accepts 180p, 270p, 360p, 540p, 720p or a matching WIDTHxHEIGHT.
-cm_showcase (--verify | --verify-hd) DIR (--software | --hardware NAME)";
+cm_showcase (--verify | --verify-hd) DIR (--software | --hardware NAME)
+cm_showcase --bench --hardware NAME   (B06 motion at 720p, 1080p and 1440p)";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Launch {
@@ -70,6 +74,7 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["--bench", "--hardware", name] => bench::run(name),
         [mode @ ("--verify" | "--verify-hd"), dir, selector @ ..] => {
             let dir = Path::new(dir);
             let native = wgpu::Features::SHADER_INT64;

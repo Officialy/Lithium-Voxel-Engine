@@ -30,6 +30,44 @@ pub struct WideRayQ12(pub(crate) CmRayQ12);
 const _: () = assert!(size_of::<WideRayQ12>() == 48);
 
 impl WideRayQ12 {
+    /// Prepare an encoder for rays sharing a window-local origin in Q12 ticks.
+    /// The returned function takes signed tick displacements. It rejects zero
+    /// length and checks the excluded endpoint against the closed window.
+    /// Use this when camera samples are already quantized.
+    pub fn tick_encoder(
+        window: ExportWindow,
+        origin_q12: [i32; 3],
+        work: u32,
+    ) -> Result<impl Fn([i32; 3]) -> Result<Self, CmGpuError>, CmGpuError> {
+        check_window(window)?;
+        let q = super::Q12_TICKS_PER_CM as i32;
+        let limit = window.extent_cm().map(|cm| cm as i32 * q);
+        if (0..3).any(|i| !(0..limit[i]).contains(&origin_q12[i])) {
+            return Err(CmGpuError::WideRay);
+        }
+        let common = CmRayQ12 {
+            cell: origin_q12.map(|t| t / q),
+            fraction_q12: origin_q12.map(|t| (t % q) as u32),
+            work,
+            ..CmRayQ12::zeroed()
+        };
+        // Both bounds fit in 24 roots. Compare before adding so even
+        // malformed i32 displacements cannot overflow an endpoint.
+        let min = origin_q12.map(|t| -t);
+        let max: [i32; 3] = std::array::from_fn(|i| limit[i] - origin_q12[i]);
+        Ok(move |displacement_q12: [i32; 3]| {
+            if displacement_q12 == [0; 3]
+                || (0..3).any(|i| !(min[i]..=max[i]).contains(&displacement_q12[i]))
+            {
+                return Err(CmGpuError::WideRay);
+            }
+            Ok(Self(CmRayQ12 {
+                displacement_q12,
+                ..common
+            }))
+        })
+    }
+
     /// Encode an exact, contained segment on the 1/4096 cm lattice.
     /// Each axis can span up to 24 full roots, including the excluded endpoint.
     pub fn from_exact(window: ExportWindow, ray: &ExactRay, work: u32) -> Result<Self, CmGpuError> {
@@ -200,6 +238,46 @@ mod tests {
     use super::*;
     use lithium_core::centimetres::{RegionKey, WORLD_LIMIT_CM, WorldVoxel};
     use lithium_core::cm_ray::RayOrigin;
+
+    #[test]
+    fn tick_encoder_checks_origin_and_extreme_deltas_before_arithmetic() {
+        let key = RegionKey::new([-10, 0, 0]).unwrap();
+        let grid = ExportWindow::new(key, [24, 1, 2]).unwrap();
+        let q = Q12_TICKS_PER_CM as i32;
+        let end = 12288 * q;
+        let at = |x| WideRayQ12::tick_encoder(grid, [x, 1, q + 1], u32::MAX);
+        for x in [i32::MIN, -1, end, i32::MAX] {
+            assert!(matches!(at(x), Err(CmGpuError::WideRay)));
+        }
+        let encode = at(0).unwrap();
+        for delta in [
+            [0; 3],
+            [-1, 0, 0],
+            [end + 1, 0, 0],
+            [0, -2, 0],
+            [0, 0, 1023 * q],
+            [i32::MIN; 3],
+            [i32::MAX; 3],
+        ] {
+            assert!(matches!(encode(delta), Err(CmGpuError::WideRay)));
+        }
+        for delta in [[end, -1, -q - 1], [0, 512 * q - 1, 1023 * q - 1]] {
+            let packet = encode(delta).unwrap();
+            assert_eq!(packet.cell(), [0, 0, 1]);
+            assert_eq!(packet.fraction_q12(), [0, 1, 1]);
+            assert_eq!(packet.displacement_q12(), delta);
+            let exact = packet.to_exact(grid).unwrap();
+            assert_eq!(
+                packet,
+                WideRayQ12::from_exact(grid, &exact, u32::MAX).unwrap()
+            );
+        }
+        let big = ExportWindow::new(key, [25, 1, 1]).unwrap();
+        assert!(matches!(
+            WideRayQ12::tick_encoder(big, [0; 3], 1),
+            Err(CmGpuError::WideWindow)
+        ));
+    }
 
     #[test]
     fn wide_limits_are_separate_from_v1() {

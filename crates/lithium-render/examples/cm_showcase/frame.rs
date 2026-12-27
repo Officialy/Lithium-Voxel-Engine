@@ -11,8 +11,19 @@ use crate::{
 use glam::{UVec2, Vec3};
 use lithium_core::cm_tree::SnapshotExport;
 use lithium_render::cm_gpu::{CmMaterialTable, WideMaterialPass, WideRayQ12, WideSnapshotGpu};
+use std::time::{Duration, Instant};
 
 const MAX_WORDS: usize = 32 << 20;
+
+/// Host intervals only. Submission can return while the GPU is working.
+#[derive(Clone, Copy, Default)]
+pub struct CpuTime {
+    pub rays: Duration,
+    pub stage_trace: Duration,
+    pub submit: Duration,
+    pub bytes: usize,
+    pub retraced: bool,
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct Options {
@@ -171,29 +182,55 @@ impl Frame {
 
     pub fn draw(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        gpu: (&wgpu::Device, &wgpu::Queue),
         target: &wgpu::TextureView,
         size: UVec2,
         pose: Pose,
         options: Options,
-    ) -> Result<()> {
+        trial: Option<crate::bench::Trial<'_>>,
+    ) -> Result<CpuTime> {
+        let (device, queue) = gpu;
+        let mut cpu = CpuTime::default();
         let resize = self.pass.size() != size;
-        let changed = resize || self.last != Some(pose);
+        // Both sides of a benchmark pair must emit and upload the same pose.
+        let changed = resize || self.last != Some(pose) || trial.is_some();
         if changed {
             resolution::reserve(&mut self.packets, size)?;
             self.last = None;
-            pose.fill(self.upload.window(), size, WORK, &mut self.packets)?;
+            let start = Instant::now();
+            if trial.is_some_and(|t| t.reference) {
+                pose.fill_reference(self.upload.window(), size, WORK, &mut self.packets)?;
+            } else {
+                pose.fill(self.upload.window(), size, WORK, &mut self.packets)?;
+            }
+            cpu.rays = start.elapsed();
+            cpu.bytes = std::mem::size_of_val(self.packets.as_slice());
         }
         if resize {
             self.pass.resize(device, size)?;
             self.present.rebind(device, &self.pass);
         }
         let mut encoder = device.create_command_encoder(&Default::default());
+        let clocks = trial.and_then(|t| t.clocks);
         if changed || self.retrace {
+            cpu.retraced = true;
             let receipt = if changed {
+                if let Some((clocks, slot)) = clocks {
+                    clocks.trace.begin(&mut encoder, slot);
+                }
+                let start = Instant::now();
                 self.pass
-                    .write_and_record(queue, &mut encoder, &self.packets)?
+                    .write_and_trace(queue, &mut encoder, &self.packets)?;
+                cpu.stage_trace = start.elapsed();
+                if let Some((clocks, slot)) = clocks {
+                    clocks.trace.end(&mut encoder, slot);
+                    clocks.resolve.begin(&mut encoder, slot);
+                }
+                let receipt = self.pass.record_materials(&mut encoder)?;
+                if let Some((clocks, slot)) = clocks {
+                    clocks.resolve.end(&mut encoder, slot);
+                }
+                receipt
             } else {
                 self.pass.record_uploaded(&mut encoder)?
             };
@@ -208,6 +245,9 @@ impl Frame {
             (lens.rotation() * Vec3::Y).y * tan * size.y as f32 / size.x as f32,
             lens.forward().y,
         );
+        if let Some((clocks, slot)) = clocks {
+            clocks.present.begin(&mut encoder, slot);
+        }
         self.present.record(
             queue,
             &mut encoder,
@@ -226,10 +266,15 @@ impl Frame {
                 split_x: if options.split { self.split_x } else { 0 },
             },
         );
+        if let Some((clocks, slot)) = clocks {
+            clocks.present.end(&mut encoder, slot);
+        }
+        let start = Instant::now();
         queue.submit([encoder.finish()]);
+        cpu.submit = start.elapsed();
         self.last = Some(pose);
         self.retrace = false;
-        Ok(())
+        Ok(cpu)
     }
 }
 

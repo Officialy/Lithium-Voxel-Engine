@@ -41,6 +41,8 @@ struct Viewer {
     hidden: bool,
     menu: bool,
     overlay: bool,
+    profile: bool,
+    last_cpu: frame::CpuTime,
     preset: Preset,
     orbit: usize,
     brush: usize,
@@ -105,6 +107,8 @@ impl Viewer {
             hidden: false,
             menu: false,
             overlay: true,
+            profile: false,
+            last_cpu: frame::CpuTime::default(),
             preset,
             orbit: 0,
             brush: 2,
@@ -268,6 +272,10 @@ impl Viewer {
                 self.overlay = !self.overlay;
                 self.menu = false;
             }
+            F2 => {
+                self.profile = !self.profile || !self.overlay;
+                self.overlay = true;
+            }
             KeyR => {
                 self.input.clear();
                 self.pose = self.book.home();
@@ -393,8 +401,20 @@ impl Viewer {
         let queue = &self.display.queue;
         self.frame.format(device, self.display.format());
         self.options.crosshair = self.overlay && !self.menu;
-        self.frame
-            .draw(device, queue, &target, internal, self.pose, self.options)?;
+        let cpu = self.frame.draw(
+            (device, queue),
+            &target,
+            internal,
+            self.pose,
+            self.options,
+            None,
+        )?;
+        if self.profile
+            && (self.last_cpu.bytes != cpu.bytes || self.last_cpu.retraced != cpu.retraced)
+        {
+            self.hud.dirty = true;
+        }
+        self.last_cpu = cpu;
         if self.overlay {
             let info = Info {
                 scene: self.book.active.kind,
@@ -409,6 +429,7 @@ impl Viewer {
                 edits: self.book.active.history.len(),
                 material: self.material,
                 ms: self.ms,
+                cpu: self.profile.then_some(cpu),
                 notice: &self.notice,
                 pending: self.book.pending(),
             };

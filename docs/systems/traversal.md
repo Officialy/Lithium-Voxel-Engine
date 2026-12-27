@@ -67,6 +67,19 @@ the display mode only draws the presentation pass. An idle window
 sleeps. Scene generation, overlay and explicit verification are separate
 from the normal application frame.
 
+The [motion replay](../1cm-showcase.md#camera-motion-benchmark)
+measures a fresh image at each pose. On a Windows RTX 3070 Ti desktop
+with 24 Rayon workers, the prepared CPU path measured the following
+mean / p99 milliseconds over 100 paired B06 views per resolution.
+Wall time includes a completion wait. Staging includes CPU trace
+recording. The reference uses the per-pixel exact adapter.
+
+| Size | Ray MiB | Reference rays | Prepared rays | Staging | GPU traversal | Reference wall | Prepared wall |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 720p | 42.19 | 13.22 / 23.23 | 5.13 / 10.00 | 19.28 / 24.27 | 5.27 / 8.11 | 41.73 / 61.09 | 34.18 / 57.24 |
+| 1080p | 94.92 | 20.15 / 27.77 | 7.53 / 11.48 | 45.43 / 57.41 | 10.58 / 30.61 | 82.63 / 106.98 | 70.52 / 87.87 |
+| 1440p | 168.75 | 40.97 / 84.32 | 14.63 / 33.38 | 67.20 / 88.99 | 20.18 / 32.54 | 137.11 / 204.85 | 111.64 / 158.33 |
+
 The [B05 correctness check](../1cm-b05.md) uses this same tracer with
 integer packets and a complete CPU reference. At default limits, each
 random-material upload covers one 128 cm layer and its rays stay in

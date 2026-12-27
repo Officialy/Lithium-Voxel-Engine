@@ -23,40 +23,16 @@ pub(super) struct Batch<'a> {
     pub packets: Vec<WideRayQ12>,
 }
 
-/// Mean, median and 99th percentile, in milliseconds.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Summary {
-    pub mean: f64,
-    pub median: f64,
-    pub p99: f64,
-}
+#[path = "cm_summary.rs"]
+mod stats;
+use stats::Summary;
+pub(super) use stats::summary;
 
 /// One batch's device and wall statistics and its final records.
 pub(super) struct Timing {
     pub device: Summary,
     pub wall: Summary,
     pub hits: Vec<CmHit>,
-}
-
-pub(super) fn summary(mut samples: Vec<f64>) -> Result<Summary> {
-    if samples.is_empty() {
-        return Err("no timing samples".into());
-    }
-    samples.sort_by(f64::total_cmp);
-    // Match the nearest-rank convention in scripts/cm_b05_bench.py.
-    let at = |percent: usize| samples[(samples.len() * percent).div_ceil(100) - 1];
-    Ok(Summary {
-        mean: samples.iter().sum::<f64>() / samples.len() as f64,
-        median: at(50),
-        p99: at(99),
-    })
-}
-
-#[test]
-fn timing_percentiles_use_nearest_rank() -> Result<()> {
-    let stats = summary((1..=300).rev().map(f64::from).collect())?;
-    assert_eq!((stats.mean, stats.median, stats.p99), (150.5, 150.0, 297.0));
-    Ok(())
 }
 
 /// Time every batch for `WARMUP + SAMPLES` rounds. The device must have

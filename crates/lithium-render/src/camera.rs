@@ -105,11 +105,20 @@ impl Camera {
     /// of a `size` image: the primary ray `frame.wgsl`'s `camera_ray_dir`
     /// builds from the inverse view-projection, for CPU tools.
     pub fn pixel_dir(&self, pixel: UVec2, size: UVec2) -> Vec3 {
+        self.pixel_directions(size)(pixel)
+    }
+
+    /// Prepare the same centre rays as [`Self::pixel_dir`] for a whole image,
+    /// evaluating the common trigonometric functions once per camera.
+    pub fn pixel_directions(&self, size: UVec2) -> impl Fn(UVec2) -> Vec3 {
         let size = size.max(UVec2::ONE).as_vec2();
-        let ndc = (pixel.as_vec2() + 0.5) / size * 2.0 - 1.0;
         let tan = (self.view_fov_x() * 0.5).tan();
-        let view = Vec3::new(ndc.x * tan, -ndc.y * tan * size.y / size.x, -1.0);
-        (self.rotation() * view).normalize()
+        let rotation = self.rotation();
+        move |pixel: UVec2| {
+            let ndc = (pixel.as_vec2() + 0.5) / size * 2.0 - 1.0;
+            let view = Vec3::new(ndc.x * tan, -ndc.y * tan * size.y / size.x, -1.0);
+            (rotation * view).normalize()
+        }
     }
 
     /// Position relative to `render_origin`, as `f32`.

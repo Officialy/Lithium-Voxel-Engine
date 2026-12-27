@@ -23,6 +23,13 @@ packet can only be built through the checked encoder or the camera.
 
 ## Resources and ordering
 
+To measure traversal separately, use `WideMaterialPass::write_and_trace`,
+insert the encoder timestamp, then call `record_materials` on that
+encoder before consuming points or image targets. This is the same
+sequence as `write_and_record`. Queue writes run before encoded
+commands. The trace timestamp interval excludes staging and cannot
+measure host-to-device transfer time.
+
 A batch owns two `48 × capacity` byte buffers and binds exactly the
 active count. `write_and_record` uploads the active packets and records
 the trace into the caller's encoder. `record_uploaded` retraces the

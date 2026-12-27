@@ -24,6 +24,7 @@ pub(super) struct Preset(usize);
 
 impl Preset {
     pub const DEFAULT: Self = Self(2);
+    pub const P720: Self = Self(4);
     pub const HD: Self = Self(5);
     pub const QHD: Self = Self(6);
 

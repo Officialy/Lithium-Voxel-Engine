@@ -93,9 +93,23 @@ impl WideMaterialPass {
         encoder: &mut wgpu::CommandEncoder,
         rays: &[WideRayQ12],
     ) -> Result<WideTraceReceipt, CmGpuError> {
+        self.write_and_trace(queue, encoder, rays)?;
+        self.record_materials(encoder)
+    }
+
+    /// Stage an exact image and record only its trace, so a caller can
+    /// insert a timestamp before surface reconstruction. Call
+    /// [`Self::record_materials`] on the same encoder before consuming
+    /// points or textures. The normal combined path is [`Self::write_and_record`].
+    pub fn write_and_trace(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        rays: &[WideRayQ12],
+    ) -> Result<(), CmGpuError> {
         self.trace
             .upload(queue, encoder, bytemuck::cast_slice(rays))?;
-        self.record_materials(encoder)
+        Ok(())
     }
 
     /// Retrace the retained packets after a same-window geometry edit.
