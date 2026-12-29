@@ -207,6 +207,84 @@ and exact image restoration. It also checks trace reuse and the
 expected upload size on each draw. Every recorded packet, including
 retained packets after edits, must match the CPU exact adapter.
 
+## Compact upload execution checkpoint
+
+[Implementation 532f04b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/532f04b585c6e78c655c3d8107aded20064eeb4a)
+on `hard-fork/1cm-foundation` has tree `8552c0687d0d8752558b63a0d0ed63932773b2f9`.
+The Windows release copy at `D:\Lithium-Build\cm_showcase.exe` matches
+the Cargo binary, SHA-256
+`7a7535a74cd1f873072887dbf6836bdfe7ea0ec9c4aa7073d6e1a6d2a7202da6`.
+The previous build is `cm_showcase-dacf177.exe`.
+
+The [Mote frame renderer](https://github.com/3merillon/mote/blob/main/src/gpu/frame.ts#L345-L400)
+packs a shared eye and view basis into frame uniforms. The transferable
+idea here is to send shared inputs once. Lithium still owns exact
+centimetre geometry and rounds signed displacements on the host.
+No Mote code, assets or dependencies were imported.
+
+### Measured upload cost
+
+Two runs of `--bench --hardware 'NVIDIA GeForce RTX 3070 Ti'` used
+Windows Vulkan, NVIDIA 621.47, native Int64, 24 Rayon workers and
+the same B06 release binary. Other 3D activity deferred several
+attempts. Preflight found no competing compute test when the runs
+started. Desktop applications including NVIDIA Broadcast remained
+active. Clocks were variable. Raw samples are in `compact.csv` and
+`compact-repeat.csv` under `D:\Lithium-Build`. Each has 600 timed
+frames across three resolutions. The [system budget](systems/traversal.md)
+records mean and p99 per stage.
+
+| Grid | Full bytes | Compact bytes | Mean wall reduction, runs 1 and 2 |
+|---|---:|---:|---:|
+| 1280 × 720 | 44,236,800 | 14,745,648 | 39.8%, 35.9% |
+| 1920 × 1080 | 99,532,800 | 33,177,648 | 39.7%, 38.7% |
+| 2560 × 1440 | 176,947,200 | 58,982,448 | 46.5%, 46.9% |
+
+Every measured pair favoured compact upload. All expanded packet
+comparisons and the six final RGBA pairs matched. At 1440p, expansion
+averaged 0.67 and 1.56 ms, with GPU traversal around 19–21 ms.
+The host stores fewer bytes, but the extra displacement buffer costs
+56.25 MiB of GPU storage at that size. This keeps the original wide
+bindings and therefore the original 1440p device limit.
+
+### Compact regression checks
+
+Both release builds ran `--verify` on 11 scenes and 33 views, checking
+1,775,657 pixels and 7,031 CPU reference rays per platform. The RTX
+`--verify-hd` run covered 5,876,202 pixels and 22,879 samples in four
+views. WSL llvmpipe Mesa 25.2.8 covered 2,189,802 pixels and 8,532
+samples in three views. Its 128 MiB binding limit excluded 1440p.
+GPU packet readbacks matched the CPU exact adapter on every view,
+including after edits and resize. All 37 RTX and 36 software PNGs
+matched the corresponding full-upload captures by SHA-256.
+
+In the private Xvfb window, **F2** showed 31.64 MiB on movement at
+1920 × 1080. F11 restored 1280 × 800 and returned to fullscreen.
+The initial, fullscreen-restored, resolution-cycled and repaired B06
+captures with the HUD hidden all matched SHA-256
+`6b65ddafd4d52f1f99200616a1ca7d590cddde056e5e8f3243e57f7b61e97725`.
+The split view differed. The general interval label can show idle
+for redraw gaps over 250 ms even when F2 reports new rays.
+
+### Compact repository checks
+
+Windows `scripts/check.sh` passed uninterrupted on an LF archive of
+the implementation tree. All 1,510 entries including 22 links matched
+their Git blobs. With two build jobs, two Rayon workers and one test
+thread, formatting, Clippy, 1,865 tests and the separate default
+content pack check passed. No tests failed and 103 were ignored.
+The earlier allocation failures concerned the preceding revision.
+The focused shader layout test and 38 showcase tests also passed.
+
+Both jobs in [run 52546075104](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/52546075104)
+passed on `532f04b`. The logs contain the exact commit SHA.
+Linux passed 1,867 workspace tests with 103 ignored, the default
+pack check, 72 standalone tests and 67 Metal checks. Hosted llvmpipe
+Mesa 26.2.4 matched all 38 local software result lines. The separate
+software Vulkan wide material test exercised stale binding and length
+rejection, invalidation, signed fractional displacements, ignored
+padding lanes, packet byte equality and hit parity after shrink.
+
 ## Motion execution checkpoint
 
 [Implementation dacf177](https://github.com/Officialy/Lithium-Voxel-Engine/commit/dacf177afb1d15609515aa7704d9c95f61010797)

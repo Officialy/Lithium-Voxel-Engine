@@ -1,5 +1,41 @@
 # Centimetre development — next steps and session handoff
 
+## Compact showcase camera upload · 29 December 2026
+
+- Branch `hard-fork/1cm-foundation`, [implementation 532f04b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/532f04b585c6e78c655c3d8107aded20064eeb4a),
+  tree `8552c0687d0d8752558b63a0d0ed63932773b2f9`. Committed and pushed.
+  This handoff and the [checkpoint](1cm-showcase.md#compact-upload-execution-checkpoint)
+  are the only documentation follow-up. The existing PR stays in draft.
+- Run `& 'D:\Lithium-Build\cm_showcase.exe' --fullscreen --resolution 1440p`
+  or select 1080p. **F2** shows CPU samples and upload size. A changed
+  view sends a 48-byte template plus 16 bytes per pixel. A GPU pass
+  restores the 48-byte V2 packets. Edits reuse the expanded rays.
+  The window and native Int64 requirements are unchanged.
+- After fixing a missing resolution import, the release build
+  `cargo build --locked --release -p lithium-render --example cm_showcase`
+  passed on Windows and WSL. The installed release hash matched.
+  `cargo test --locked -p lithium-render --example cm_showcase` passed
+  38 tests and `--lib camera_expansion` passed the shader layout test.
+  Focused Clippy and all 67 `python -B scripts/metal_check.py` checks passed.
+- `--verify` and `--verify-hd` with `--hardware 'NVIDIA GeForce RTX 3070 Ti'`
+  and `--software` matched 37 RTX and 36 WSL captures respectively.
+  The 128 MiB software limit excluded 1440p. A private Xvfb session
+  checked 1080p, F2, motion, fullscreen restore, cycling and repair.
+  Native Windows interaction and mixed-monitor moves remain open.
+- Two `--bench` runs with the hardware selector improved all 600
+  measured pairs. The [timing results](1cm-showcase.md#measured-upload-cost)
+  record wall time, extra storage and desktop activity. Hosted
+  [CI](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/52546075104)
+  passed on the implementation revision, including the full workspace
+  gate and software Vulkan packet tests.
+- Windows `scripts/check.sh` passed uninterrupted on the verified LF
+  archive, with two Cargo jobs, two Rayon workers and one test thread.
+  Formatting, Clippy, 1,865 tests and the separate built-in pack check
+  passed. Zero failed and 103 were ignored. The [hosted and local
+  results](1cm-showcase.md#compact-repository-checks) cover the same
+  source. Generated files remain under `D:\Lithium-Build`. No unrelated
+  changes remain. See [next actions](#next-actions-and-acceptance).
+
 ## Camera generation and motion replay · 27 December 2026
 
 - Branch `hard-fork/1cm-foundation`, [dacf177](https://github.com/Officialy/Lithium-Voxel-Engine/commit/dacf177afb1d15609515aa7704d9c95f61010797),
@@ -662,10 +698,16 @@ adapters and results.
    **X** cycles one structure to two and back, and the B01 and B09
    50 m views agree.
    Report scene, resolution, view mode and input sequence for any
-   discrepancy. Separately profile camera movement at 720p, 1080p and
-   1440p on the same scene and path. Separate CPU packet generation,
-   upload, GPU traversal and presentation costs before choosing defaults.
-2. **Profile B05 before changing traversal defaults.** With exclusive
+   discrepancy. Include the **F2** upload amount while moving and on
+   edits. Fix the interval label so long redraws during continuous
+   motion can be distinguished from a sleeping window.
+2. **Profile additional scenes.** Extend the paired path to the
+   forest and random slab. Check packets on every pair and compare
+   hits, status, points and material bytes on representative views.
+   Measure compact staging, expansion and traversal separately. Try a
+   directly bound displacement source only if it preserves the same
+   outputs, cuts peak storage and improves mean and p99 frame time.
+3. **Profile B05 before changing traversal defaults.** With exclusive
    access on an idle host, repeat `cm_b01 --time` and the B05 paired
    suite with clock telemetry. Use the hardware selector above. The
    [earlier RTX suites](1cm-rtx-checkpoint.md#two-repeat-suites) found
@@ -679,7 +721,7 @@ adapters and results.
    [Shader Profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
    exposes them. Keep missing spill counts unknown. Compare B03
    forest measurements with its 0.311 CPU lane proxy separately.
-3. **Isolate [B06 process memory](1cm-b06.md#process-memory).** Repeat
+4. **Isolate [B06 process memory](1cm-b06.md#process-memory).** Repeat
    the CPU control and RTX churn on an idle host. Compare repeated
    lookups on one unchanged uploaded root at equal submission counts.
    Use `device.generate_allocator_report()` where available. Record
@@ -688,7 +730,7 @@ adapters and results.
    Require matching exports and stable residency for every stage.
    Report per-period p99 and either demonstrate a memory plateau or
    identify the retained allocations before closing PERF-005.
-4. **Add a wide indexed material output** only when a wide consumer
+5. **Add a wide indexed material output** only when a wide consumer
    needs deferred palette lookup. Require byte-equal indexed words at
    both anchors on software Vulkan and the RTX.
 
