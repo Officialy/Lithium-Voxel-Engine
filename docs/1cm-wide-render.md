@@ -23,6 +23,16 @@ packet can only be built through the checked encoder or the camera.
 
 ## Resources and ordering
 
+For a camera with a common origin and work cap,
+[`WideCameraUpload`](../crates/lithium-render/src/cm_gpu/wide_camera.rs)
+keeps a 48-byte template uniform and an array of signed Q12
+displacements with one unused lane. Call `write_and_expand`,
+`trace_uploaded` and `record_materials` on one encoder. The first
+call invalidates the previous trace. Submit before reusing either
+owner. Rebind the camera upload after resizing. An edit in the same
+window reuses the expanded packets without a second expansion.
+`copy_camera_packets` copies the active prefix for explicit checks.
+
 To measure traversal separately, use `WideMaterialPass::write_and_trace`,
 insert the encoder timestamp, then call `record_materials` on that
 encoder before consuming points or image targets. This is the same

@@ -60,15 +60,32 @@ slot and eight per pixel, at most 501,350,400 bytes combined, plus the
 bytes at 1440p. With a 128 MiB binding limit, the largest preset is
 1920 × 1080. Both sizes fit the default 65,535 workgroup limit with
 57,600 and 32,400 groups respectively. The packed scene has a separate
-128 MiB limit. The host grows its 48-byte packet array to the next
-preset capacity and retains it on shrink. A camera change records one
-trace and material resolve. An edit retraces retained packets. Changing
+128 MiB limit. The host grows its 16-byte displacement array to the next
+preset capacity and retains it on shrink. The GPU adds 16 bytes per
+reserved slot and a 48-byte uniform, at most 58,982,448 bytes. A camera
+change records expansion, traversal, point reconstruction and material
+resolve. An edit retraces retained packets. Changing
 the display mode only draws the presentation pass. An idle window
 sleeps. Scene generation, overlay and explicit verification are separate
 from the normal application frame.
 
-The [motion replay](../1cm-showcase.md#camera-motion-benchmark)
-measures a fresh image at each pose. On a Windows RTX 3070 Ti desktop
+Two [paired motion replays](../1cm-showcase.md#camera-motion-benchmark)
+on the RTX 3070 Ti compared full and compact uploads in one release
+binary. The table gives mean / p99 milliseconds for 100 pairs per
+row. Expansion is GPU time. Wall covers one complete offscreen frame
+including the CPU and a completion wait. Compact won all 600 pairs.
+
+| Size | Run | Full wall | Compact wall | Compact staging | Expansion | Compact traversal |
+|---|---:|---:|---:|---:|---:|---:|
+| 720p | 1 | 31.894 / 41.028 | 19.209 / 35.358 | 4.556 / 7.446 | 0.315 / 0.871 | 4.456 / 17.533 |
+| 1080p | 1 | 69.136 / 87.540 | 41.711 / 52.751 | 9.640 / 14.708 | 1.019 / 1.827 | 12.560 / 17.128 |
+| 1440p | 1 | 122.025 / 137.448 | 65.303 / 78.311 | 15.175 / 20.969 | 0.666 / 1.860 | 20.546 / 29.130 |
+| 720p | 2 | 29.374 / 41.933 | 18.819 / 32.982 | 4.454 / 7.380 | 0.312 / 0.695 | 4.555 / 18.470 |
+| 1080p | 2 | 70.296 / 78.008 | 43.097 / 48.667 | 9.607 / 14.733 | 1.096 / 1.975 | 13.529 / 18.663 |
+| 1440p | 2 | 124.230 / 147.045 | 65.991 / 74.620 | 15.451 / 21.943 | 1.555 / 2.341 | 18.899 / 25.142 |
+
+The [original motion replay](../1cm-showcase.md#motion-execution-checkpoint)
+measured a fresh image at each pose. On a Windows RTX 3070 Ti desktop
 with 24 Rayon workers, the prepared CPU path measured the following
 mean / p99 milliseconds over 100 paired B06 views per resolution.
 Wall time includes a completion wait. Staging includes CPU trace

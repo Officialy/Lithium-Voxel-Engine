@@ -54,23 +54,32 @@ impl Pose {
         packets: &mut Vec<WideRayQ12>,
     ) -> Result<()> {
         WindowRays::new(self, window, size)
-            .and_then(|rays| {
-                let direction = self.lens.pixel_directions(size);
-                let encode = WideRayQ12::tick_encoder(window, self.ticks.to_array(), work)?;
-                rays.write(packets, |pixel| {
-                    let delta = rays.displacement(direction(pixel).as_dvec3());
-                    if !delta.is_finite() {
-                        return Err(CmGpuError::WideRay);
-                    }
-                    // The encoder's endpoint bounds are under 2^26 ticks,
-                    // so a saturating cast can never turn overflow into a hit.
-                    encode(delta.to_array().map(|t| t.round_ties_even() as i32))
-                })
-            })
+            .and_then(|rays| rays.prepared(work, packets, |packet| packet))
             .inspect_err(|_| packets.clear())
     }
 
-    /// Benchmark oracle using the same per-ray exact adapter as picking.
+    /// Pack just the displacement per pixel. The checked first ray supplies
+    /// the origin and probe budget shared by the entire image.
+    pub(super) fn compact(
+        self,
+        window: ExportWindow,
+        size: UVec2,
+        work: u32,
+        deltas: &mut Vec<[i32; 4]>,
+    ) -> Result<WideRayQ12> {
+        WindowRays::new(self, window, size)
+            .and_then(|rays| {
+                let template = rays.packet(UVec2::ZERO, work)?;
+                rays.prepared(work, deltas, |packet| {
+                    let [x, y, z] = packet.displacement_q12();
+                    [x, y, z, 0]
+                })?;
+                Ok(template)
+            })
+            .inspect_err(|_| deltas.clear())
+    }
+
+    /// Capture oracle using the same per-ray exact adapter as picking.
     pub(super) fn fill_reference(
         self,
         window: ExportWindow,
@@ -146,10 +155,28 @@ impl WindowRays {
         WideRayQ12::from_exact(self.window, &ray, work)
     }
 
-    fn write(
+    fn prepared<T: Copy + Send>(
         &self,
-        packets: &mut Vec<WideRayQ12>,
-        sample: impl Fn(UVec2) -> std::result::Result<WideRayQ12, CmGpuError> + Sync,
+        work: u32,
+        packets: &mut Vec<T>,
+        pack: impl Fn(WideRayQ12) -> T + Sync,
+    ) -> Result<()> {
+        let direction = self.pose.lens.pixel_directions(self.size);
+        let encode = WideRayQ12::tick_encoder(self.window, self.pose.ticks.to_array(), work)?;
+        self.write(packets, |pixel| {
+            let delta = self.displacement(direction(pixel).as_dvec3());
+            if !delta.is_finite() {
+                return Err(CmGpuError::WideRay);
+            }
+            // Endpoint bounds are below 2^26 ticks. A saturated cast always fails.
+            encode(delta.to_array().map(|t| t.round_ties_even() as i32)).map(&pack)
+        })
+    }
+
+    fn write<T: Copy + Send>(
+        &self,
+        packets: &mut Vec<T>,
+        sample: impl Fn(UVec2) -> std::result::Result<T, CmGpuError> + Sync,
     ) -> Result<()> {
         let width = self.size.x as usize;
         let count = width
@@ -256,6 +283,32 @@ mod tests {
                 }
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn compact_upload_keeps_exact_ticks_and_clears_on_failure() -> Result<()> {
+        let mut pose = Pose::look_at([512; 3], [155, 21, 91]);
+        pose.ticks += IVec3::new(1, 2048, 4095);
+        let mut compact = Vec::with_capacity(321 * 181);
+        let mut full = Vec::with_capacity(compact.capacity());
+        let grid = window()?;
+        for size in [UVec2::new(321, 181), UVec2::new(320, 180), UVec2::ONE] {
+            let template = pose.compact(grid, size, 37, &mut compact)?;
+            pose.fill_reference(grid, size, 37, &mut full)?;
+            assert_eq!(template, full[0]);
+            assert_eq!(compact.len(), full.len());
+            for (delta, packet) in compact.iter().zip(&full) {
+                let [x, y, z] = packet.displacement_q12();
+                assert_eq!(*delta, [x, y, z, 0]);
+                assert_eq!(packet.cell(), template.cell());
+                assert_eq!(packet.fraction_q12(), template.fraction_q12());
+                assert_eq!(packet.work(), template.work());
+            }
+        }
+        pose.ticks.z = 0;
+        assert!(pose.compact(grid, UVec2::ONE, 37, &mut compact).is_err());
+        assert!(compact.is_empty());
         Ok(())
     }
 

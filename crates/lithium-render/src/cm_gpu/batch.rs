@@ -178,6 +178,30 @@ impl Q12Batch {
         &self.rays
     }
 
+    // The compact upload has recorded a dispatch covering exactly this binding.
+    pub(super) fn expanded(&mut self) {
+        self.uploaded_count = self.active_count;
+    }
+
+    pub(super) fn copy_packets(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        destination: &wgpu::Buffer,
+    ) -> Result<(), CmGpuError> {
+        if self.uploaded_count < self.active_count {
+            return Err(CmGpuError::BatchUninitialized);
+        }
+        let bytes = self.active_count as u64 * size_of::<CmRayQ12>() as u64;
+        if destination.size() < bytes || !destination.usage().contains(wgpu::BufferUsages::COPY_DST)
+        {
+            return Err(CmGpuError::Readback(
+                "invalid camera packet destination".into(),
+            ));
+        }
+        encoder.copy_buffer_to_buffer(&self.rays, 0, destination, 0, bytes);
+        Ok(())
+    }
+
     // The two traversals produce identical records, so a rebind test must
     // inspect the selected pipeline independently of its output.
     #[cfg(test)]
@@ -399,7 +423,9 @@ fn buffers(device: &wgpu::Device, bytes: u64) -> (wgpu::Buffer, wgpu::Buffer) {
     (
         create(
             "cm reusable Q12 input",
-            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
         ),
         create(
             "cm reusable Q12 hits",

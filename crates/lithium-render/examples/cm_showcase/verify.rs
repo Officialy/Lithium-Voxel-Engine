@@ -25,6 +25,51 @@ const SIZE: UVec2 = UVec2::new(321, 181);
 const SMALL: UVec2 = UVec2::new(161, 91);
 const HALF: i32 = Q12_TICKS_PER_CM as i32 / 2;
 
+/// Blocking capture only. Copy the expanded packets before the benchmark
+/// can overwrite the ray slots with its other half of the pair.
+pub(super) struct PacketCheck(wgpu::Buffer);
+
+impl PacketCheck {
+    pub(super) fn new(device: &wgpu::Device, size: UVec2) -> Self {
+        Self(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("showcase expanded ray check"),
+            size: u64::from(size.x) * u64::from(size.y) * size_of::<WideRayQ12>() as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        }))
+    }
+
+    pub(super) fn capture(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        frame: &Frame,
+    ) -> Result<()> {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        frame.pass.copy_camera_packets(&mut encoder, &self.0)?;
+        queue.submit([encoder.finish()]);
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+        Ok(())
+    }
+
+    pub(super) fn compare(&self, device: &wgpu::Device, expected: &[WideRayQ12]) -> Result<()> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        self.0.map_async(wgpu::MapMode::Read, .., move |result| {
+            let _ = tx.send(result);
+        });
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+        rx.recv()??;
+        let data = self.0.slice(..).get_mapped_range()?;
+        let equal = &data[..] == bytemuck::cast_slice::<_, u8>(expected);
+        drop(data);
+        self.0.unmap();
+        if !equal {
+            return Err("GPU camera packets differ from the full CPU encoding".into());
+        }
+        Ok(())
+    }
+}
+
 // Pose::pick selects (width / 2, height / 2). Halving the pixel count
 // would select the left edge of the middle row at even heights.
 fn centre_index(size: UVec2) -> usize {
@@ -116,12 +161,12 @@ pub(super) fn run_hd(device: &wgpu::Device, queue: &wgpu::Queue, dir: &Path) -> 
         gallery.draw(&loaded, pose, size, options, label)?;
     }
     let slots = gallery.frame.pass.capacity();
-    let packets = gallery.frame.packets.capacity();
+    let packets = gallery.frame.deltas.capacity();
     let restored = gallery.draw(&loaded, pose, SIZE, options, "09-restored")?;
     if restored != initial {
         return Err("B06 hits or image changed after resizing through HD".into());
     }
-    if gallery.frame.pass.capacity() != slots || gallery.frame.packets.capacity() != packets {
+    if gallery.frame.pass.capacity() != slots || gallery.frame.deltas.capacity() != packets {
         return Err("Shrinking the HD frame discarded reserved slots".into());
     }
     eprintln!(
@@ -203,7 +248,7 @@ impl<'a> Gallery<'a> {
         let key = (window, size, pose);
         let changed = self.packet_key != Some(key);
         let bytes = if changed {
-            count * size_of::<WideRayQ12>()
+            count * 16 + size_of::<WideRayQ12>()
         } else {
             0
         };
@@ -217,17 +262,29 @@ impl<'a> Gallery<'a> {
         if !frame.can_pick(pose)
             || pass.size() != size
             || pass.capacity() < count
-            || frame.packets.len() != count
+            || frame.deltas.len() != count
+            || frame.baseline.capacity() != 0
             || frame.upload.window() != window
             || frame.upload.registry() != snapshot.registry()
             || frame.upload.revision() != snapshot.revision()
-            || frame.packets[centre] != WideRayQ12::from_exact(window, &pick, WORK)?
         {
             return Err(
                 format!("{label} unexpected trace source, image size or centre ray").into(),
             );
         }
 
+        let mut packets = Vec::with_capacity(count);
+        pose.fill_reference(window, size, WORK, &mut packets)?;
+        if packets[centre] != WideRayQ12::from_exact(window, &pick, WORK)? {
+            return Err(format!("{label} incorrect centre packet").into());
+        }
+        {
+            let check = PacketCheck::new(device, size);
+            check.capture(device, queue, frame)?;
+            check
+                .compare(device, &packets)
+                .map_err(|e| format!("{label}: {e}"))?;
+        }
         let hits = cm_capture::hits(device, queue, pass.hits_buffer(), count)?;
         let points =
             cm_capture::records::<CmSurfacePoint>(device, queue, pass.points_buffer(), count)?;
@@ -246,7 +303,7 @@ impl<'a> Gallery<'a> {
         let mut occupied = 0_usize;
         let mut samples = 0;
         for (i, &hit) in hits.iter().enumerate() {
-            let packet = frame.packets[i];
+            let packet = packets[i];
             let point = wide_surface_point(packet, hit);
             let pixel = wide_material_pixel(hit, point, &table);
             if !matches!(hit.kind(), Some(CmStatus::Hit | CmStatus::Miss))

@@ -5,6 +5,10 @@ use super::super::wide_surface::WIDE_EXTENT_CM;
 use super::super::{WideRayQ12, WideSnapshotGpu, WideTraceReceipt};
 use super::*;
 
+#[path = "wide_camera.rs"]
+mod wide_camera;
+pub use wide_camera::WideCameraUpload;
+
 /// Resolve one matched wide hit and point with the table for its registry.
 ///
 /// The flags, colours and malformed-pair rules match [`material_pixel`].
@@ -117,8 +121,27 @@ impl WideMaterialPass {
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<WideTraceReceipt, CmGpuError> {
-        self.trace.retrace(encoder)?;
+        self.trace_uploaded(encoder)?;
         self.record_materials(encoder)
+    }
+
+    /// Trace the current full packet image without reconstructing points.
+    /// After [`WideCameraUpload::write_and_expand`], use the same encoder
+    /// for this call and [`Self::record_materials`], in that order.
+    pub fn trace_uploaded(&mut self, encoder: &mut wgpu::CommandEncoder) -> Result<(), CmGpuError> {
+        self.trace.retrace(encoder)?;
+        Ok(())
+    }
+
+    /// Record a verification copy of the active Q12 rays in submission order.
+    /// The destination needs COPY_DST and space for 48 bytes per active pixel.
+    /// The writable ray buffer stays private to the image.
+    pub fn copy_camera_packets(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        destination: &wgpu::Buffer,
+    ) -> Result<(), CmGpuError> {
+        self.trace.batch.copy_packets(encoder, destination)
     }
 
     /// Reuse the current hit and point buffers. Only a changed table records

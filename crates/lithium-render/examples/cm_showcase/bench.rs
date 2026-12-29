@@ -12,6 +12,7 @@ use crate::{
     frame::{CpuTime, Frame, Options},
     resolution::{self, Preset},
     scenes::Kind,
+    verify::PacketCheck,
 };
 use lithium_render::{
     cm_gpu::Q12_TICKS_PER_CM,
@@ -21,10 +22,11 @@ use std::time::{Duration, Instant};
 
 const WARMUP: u32 = 8;
 const PAIRS: u32 = 100;
-const STAGES: [&str; 7] = [
+const STAGES: [&str; 8] = [
     "rays",
     "stage_trace",
     "submit",
+    "gpu_expand",
     "gpu_trace",
     "gpu_resolve",
     "gpu_present",
@@ -32,6 +34,7 @@ const STAGES: [&str; 7] = [
 ];
 
 pub(super) struct Clocks {
+    pub expand: Clock,
     pub trace: Clock,
     pub resolve: Clock,
     pub present: Clock,
@@ -99,12 +102,12 @@ fn replay(
         Clock::new(device, queue, PAIRS * 2)?.ok_or("Missing GPU clock".into())
     };
     let clocks = Clocks {
+        expand: Clock::new(device, queue, PAIRS)?.ok_or("Missing GPU expansion clock")?,
         trace: clock()?,
         resolve: clock()?,
         present: clock()?,
     };
-    let mut first = Vec::new();
-    resolution::reserve(&mut first, size)?;
+    let packets = PacketCheck::new(device, size);
     let mut samples = Vec::with_capacity(PAIRS as usize * 2);
     let mut image = Vec::new();
     for round in 0..WARMUP + PAIRS {
@@ -130,12 +133,13 @@ fn replay(
             if measured.is_some() {
                 samples.push((cpu, wall));
             }
-            if side == 0 {
-                std::mem::swap(&mut first, &mut frame.packets);
-            } else if bytemuck::cast_slice::<_, u8>(&first)
-                != bytemuck::cast_slice::<_, u8>(&frame.packets)
-            {
-                return Err(format!("Packet mismatch at {size}, round {round}").into());
+            if !trial.reference {
+                packets.capture(device, queue, frame)?;
+            }
+            if side == 1 {
+                packets
+                    .compare(device, &frame.baseline)
+                    .map_err(|e| format!("{size}, round {round}: {e}"))?;
             }
             if round + 1 == WARMUP + PAIRS {
                 let rgba = target.read_rgba(device, queue)?;
@@ -150,6 +154,7 @@ fn replay(
     report(
         size.y,
         samples,
+        clocks.expand.finish(device, queue)?,
         clocks.trace.finish(device, queue)?,
         clocks.resolve.finish(device, queue)?,
         clocks.present.finish(device, queue)?,
@@ -159,6 +164,7 @@ fn replay(
 fn report(
     height: u32,
     samples: Vec<(CpuTime, Duration)>,
+    expand: Vec<f64>,
     trace: Vec<f64>,
     resolve: Vec<f64>,
     present: Vec<f64>,
@@ -170,15 +176,20 @@ fn report(
             ms(cpu.rays),
             ms(cpu.stage_trace),
             ms(cpu.submit),
+            if reference(i as u32) {
+                0.0
+            } else {
+                expand[i / 2]
+            },
             trace[i],
             resolve[i],
             present[i],
             ms(wall),
         ];
         let variant = if reference(i as u32) {
-            "reference"
+            "full"
         } else {
-            "prepared"
+            "compact"
         };
         print!("{height},{i},{variant},{}", cpu.bytes);
         for value in row {
@@ -189,7 +200,7 @@ fn report(
     }
     eprintln!("{height}p packets and final image matched. Mean / median / p99 (ms)");
     for (i, stage) in STAGES.iter().enumerate() {
-        for (baseline, name) in [(true, "reference"), (false, "prepared")] {
+        for (baseline, name) in [(true, "full"), (false, "compact")] {
             let s = stats::summary(
                 rows.iter()
                     .enumerate()

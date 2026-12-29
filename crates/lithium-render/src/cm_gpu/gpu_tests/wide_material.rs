@@ -188,6 +188,7 @@ fn software_vulkan_wide_material_and_diagnostic_images() {
         assert_eq!(edited_image.material.rgba[i], first.material.rgba[i]);
     }
     // A smaller shape keeps the wide pipelines and needs a fresh upload.
+    let mut camera = WideCameraUpload::new(device, &pass).unwrap();
     let small = UVec2::new(3, 1);
     pass.resize(device, small).unwrap();
     assert_eq!((pass.size(), pass.capacity()), (small, COUNT));
@@ -229,5 +230,56 @@ fn software_vulkan_wide_material_and_diagnostic_images() {
         );
         assert_eq!(image.rgba[i], edited_image.material.rgba[i]);
     }
+    check_camera_upload(&software, &mut camera, &mut pass, &edited, far_grid);
     eprintln!("Wide material images: 7 pixels, recolored, translated, retraced, resized to 3");
+}
+
+fn check_camera_upload(
+    software: &Software,
+    camera: &mut WideCameraUpload,
+    pass: &mut WideMaterialPass,
+    snapshot: &WideSnapshotGpu,
+    grid: ExportWindow,
+) {
+    let Software { device, queue } = software;
+    let q = Q12_TICKS_PER_CM as i32;
+    let origin = [4990, 100, 100].map(|cm| cm * q + q / 2);
+    let encode = WideRayQ12::tick_encoder(grid, origin, 64).unwrap();
+    // The last lane must not leak into packet padding. Include signed,
+    // sub-centimetre displacements and one ray that hits the edited voxel.
+    let deltas = [[20 * q, 0, 0, 1], [-q, 3, 5, -1], [0, 0, -7, 23]];
+    let rays = deltas.map(|[x, y, z, _]| encode([x, y, z]).unwrap());
+    let reference = snapshot.trace(device, queue, &rays).unwrap();
+    let mut encoder = device.create_command_encoder(&Default::default());
+    assert!(matches!(
+        camera.write_and_expand(queue, &mut encoder, pass, rays[0], &deltas),
+        Err(CmGpuError::CameraBinding)
+    ));
+    camera.rebind(device, pass).unwrap();
+    assert!(matches!(
+        camera.write_and_expand(queue, &mut encoder, pass, rays[0], &deltas[..2]),
+        Err(CmGpuError::BatchCount)
+    ));
+    // Both refusals must preserve the previous image, but new rays
+    // must invalidate it before any cached point or material lookup.
+    pass.record_materials(&mut encoder).unwrap();
+    camera
+        .write_and_expand(queue, &mut encoder, pass, rays[0], &deltas)
+        .unwrap();
+    assert!(matches!(
+        pass.record_materials(&mut encoder),
+        Err(CmGpuError::MaterialUninitialized)
+    ));
+    pass.trace_uploaded(&mut encoder).unwrap();
+    assert!(
+        pass.record_materials(&mut encoder)
+            .unwrap()
+            .belongs_to(snapshot)
+    );
+    let copy = destination(device, size_of_val(&rays) as u64);
+    pass.copy_camera_packets(&mut encoder, &copy).unwrap();
+    let hits = HitReadback::encode(device, &mut encoder, pass.hits_buffer(), rays.len());
+    queue.submit([encoder.finish()]);
+    assert_eq!(read_bytes(device, &copy), bytemuck::bytes_of(&rays));
+    assert_eq!(hits.read(device), reference);
 }

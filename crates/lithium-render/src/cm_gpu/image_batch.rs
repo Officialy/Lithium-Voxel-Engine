@@ -271,6 +271,12 @@ impl ImageTrace {
         Ok(())
     }
 
+    // A new input image invalidates both the old trace and the points derived from it.
+    pub(super) fn expanded(&mut self) {
+        self.batch.expanded();
+        self.traced = None;
+    }
+
     pub(super) fn upload(
         &mut self,
         queue: &wgpu::Queue,

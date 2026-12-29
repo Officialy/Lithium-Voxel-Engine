@@ -23,7 +23,7 @@ mod mapping;
 pub use mapping::{CmMaterialTable, material_pixel};
 #[path = "wide_material.rs"]
 mod wide_material;
-pub use wide_material::{WideMaterialPass, wide_material_pixel};
+pub use wide_material::{WideCameraUpload, WideMaterialPass, wide_material_pixel};
 #[cfg(test)]
 #[path = "material_tests.rs"]
 mod tests;

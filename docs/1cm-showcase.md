@@ -128,7 +128,11 @@ sample refreshes about twice per second. Changing the amount of ray
 data or switching between a trace and a cached image refreshes it
 immediately. The values cover packet generation, staging new packets
 with trace recording, and finishing and submitting the command buffer.
-Upload bytes refer only to rays. A geometry edit can upload a new
+Upload bytes include one 48-byte shared packet and 16 bytes per
+pixel. That is 14.06 MiB at 720p, 31.64 MiB at 1080p and 56.25 MiB
+at 1440p. The GPU reconstructs the exact packets before traversal.
+The [wide buffers](1cm-wide-render.md#resources-and-ordering) still
+need their original binding limits. A geometry edit can upload a new
 scene while showing zero ray bytes. The interactive path requests no
 timestamp features and waits for no readbacks.
 
@@ -147,17 +151,20 @@ requires a named discrete Vulkan device with native Int64, encoder
 timestamps and the 1440p binding limit. Each of 720p, 1080p and
 1440p uses eight warmup pairs followed by 100 pairs. Relative to
 the B06 home pose, pair `i` shifts X by `(i - 50) × 1.25` cm and
-yaw by `(i - 50) × 0.001` radians. The exact adapter and prepared
-encoder alternate first place. Each draw emits a full image, submits
-it and waits for completion. The replay checks every packet byte in
-each pair and compares the last two RGBA images at each size. It
-retains one extra host packet array, at most 168.75 MiB, for parity.
+yaw by `(i - 50) × 0.001` radians. The full and compact uploads use
+the same prepared CPU encoder and alternate first place. Each draw
+emits a full image, submits it and waits for completion. Outside the
+timed region, the replay reads back every expanded packet in each pair
+and compares it byte for byte with the full CPU array. It compares
+the final two RGBA images at each size. The full host array and the
+readback buffer each add at most 168.75 MiB during this check.
 
 | CSV metric | Interval |
 |---|---|
-| `rays` | CPU generation of the 48-byte Q12 packets |
-| `stage_trace` | CPU queue write and encoding the trace dispatch |
+| `rays` | CPU generation of full packets or compact displacements |
+| `stage_trace` | CPU queue writes and recording expansion when needed and the trace dispatch |
 | `submit` | CPU encoder finish and queue submission |
+| `gpu_expand` | GPU packet expansion, zero for the full upload |
 | `gpu_trace` | GPU traversal |
 | `gpu_resolve` | GPU surface reconstruction and registry-checked material lookup |
 | `gpu_present` | GPU shaded draw into an offscreen texture |
@@ -197,7 +204,8 @@ probe below. It exercises all scene switches, the orbit presets,
 camera rejection and recovery, internal growth and shrink, the reticle,
 all presentation modes, freehand removal and placement, the B06 script
 and exact image restoration. It also checks trace reuse and the
-expected upload size on each draw.
+expected upload size on each draw. Every recorded packet, including
+retained packets after edits, must match the CPU exact adapter.
 
 ## Motion execution checkpoint
 

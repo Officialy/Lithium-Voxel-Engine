@@ -43,7 +43,7 @@ pub use dispatch::{Q12Traversal, SnapshotGpu};
 pub use layout::{CmHit, CmRay, CmStatus};
 pub use material::{
     CmImageBatch, CmIndexedOutput, CmMaterialOutput, CmMaterialPass, CmMaterialTable,
-    MATERIAL_ID_SHIFT, WideMaterialPass, material_pixel, material_shader_source,
+    MATERIAL_ID_SHIFT, WideCameraUpload, WideMaterialPass, material_pixel, material_shader_source,
     wide_material_pixel,
 };
 pub use q12::{CmRayQ12, Q12_TICKS_PER_CM};
@@ -105,6 +105,9 @@ pub enum CmGpuError {
     /// A new buffer, larger active range, or changed window needs fresh packets.
     #[error("centimetre GPU batch has no uploaded packets for its active range and window")]
     BatchUninitialized,
+    /// The compact camera upload must target the current ray buffer and active range.
+    #[error("rebind the camera upload to the current wide image")]
+    CameraBinding,
     /// Query storage or its active range changed since the point pass was bound.
     #[error("rebind the centimetre surface pass to the current Q12 batch and active count")]
     SurfaceBinding,

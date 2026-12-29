@@ -10,7 +10,9 @@ use crate::{
 };
 use glam::{UVec2, Vec3};
 use lithium_core::cm_tree::SnapshotExport;
-use lithium_render::cm_gpu::{CmMaterialTable, WideMaterialPass, WideRayQ12, WideSnapshotGpu};
+use lithium_render::cm_gpu::{
+    CmMaterialTable, WideCameraUpload, WideMaterialPass, WideRayQ12, WideSnapshotGpu,
+};
 use std::time::{Duration, Instant};
 
 const MAX_WORDS: usize = 32 << 20;
@@ -100,7 +102,10 @@ pub(super) fn table(kind: Kind, upload: &WideSnapshotGpu) -> CmMaterialTable {
 
 pub struct Frame {
     pub pass: WideMaterialPass,
-    pub packets: Vec<WideRayQ12>,
+    pub deltas: Vec<[i32; 4]>,
+    // Only the paired benchmark allocates a full host packet image.
+    pub baseline: Vec<WideRayQ12>,
+    camera: WideCameraUpload,
     pub upload: WideSnapshotGpu,
     present: Present,
     format: wgpu::TextureFormat,
@@ -132,6 +137,7 @@ impl Frame {
             MAX_PIXELS,
         )?;
         let present = Present::new(device, format, &pass);
+        let camera = WideCameraUpload::new(device, &pass)?;
         pose.pick(upload.window(), size)?;
         Ok(Self {
             kind: loaded.kind,
@@ -140,7 +146,9 @@ impl Frame {
             upload,
             present,
             format,
-            packets: Vec::new(),
+            deltas: Vec::new(),
+            baseline: Vec::new(),
+            camera,
             last: None,
             retrace: false,
         })
@@ -194,20 +202,25 @@ impl Frame {
         let resize = self.pass.size() != size;
         // Both sides of a benchmark pair must emit and upload the same pose.
         let changed = resize || self.last != Some(pose) || trial.is_some();
+        let mut template = None;
         if changed {
-            resolution::reserve(&mut self.packets, size)?;
             self.last = None;
             let start = Instant::now();
             if trial.is_some_and(|t| t.reference) {
-                pose.fill_reference(self.upload.window(), size, WORK, &mut self.packets)?;
+                resolution::reserve(&mut self.baseline, size)?;
+                pose.fill(self.upload.window(), size, WORK, &mut self.baseline)?;
+                cpu.bytes = std::mem::size_of_val(self.baseline.as_slice());
             } else {
-                pose.fill(self.upload.window(), size, WORK, &mut self.packets)?;
+                resolution::reserve(&mut self.deltas, size)?;
+                template =
+                    Some(pose.compact(self.upload.window(), size, WORK, &mut self.deltas)?);
+                cpu.bytes = size_of::<WideRayQ12>() + std::mem::size_of_val(self.deltas.as_slice());
             }
             cpu.rays = start.elapsed();
-            cpu.bytes = std::mem::size_of_val(self.packets.as_slice());
         }
         if resize {
             self.pass.resize(device, size)?;
+            self.camera.rebind(device, &self.pass)?;
             self.present.rebind(device, &self.pass);
         }
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -215,12 +228,30 @@ impl Frame {
         if changed || self.retrace {
             cpu.retraced = true;
             let receipt = if changed {
-                if let Some((clocks, slot)) = clocks {
-                    clocks.trace.begin(&mut encoder, slot);
-                }
                 let start = Instant::now();
-                self.pass
-                    .write_and_trace(queue, &mut encoder, &self.packets)?;
+                if let Some(template) = template {
+                    if let Some((clocks, slot)) = clocks {
+                        clocks.expand.begin(&mut encoder, slot / 2);
+                    }
+                    self.camera.write_and_expand(
+                        queue,
+                        &mut encoder,
+                        &mut self.pass,
+                        template,
+                        &self.deltas,
+                    )?;
+                    if let Some((clocks, slot)) = clocks {
+                        clocks.expand.end(&mut encoder, slot / 2);
+                        clocks.trace.begin(&mut encoder, slot);
+                    }
+                    self.pass.trace_uploaded(&mut encoder)?;
+                } else {
+                    if let Some((clocks, slot)) = clocks {
+                        clocks.trace.begin(&mut encoder, slot);
+                    }
+                    self.pass
+                        .write_and_trace(queue, &mut encoder, &self.baseline)?;
+                }
                 cpu.stage_trace = start.elapsed();
                 if let Some((clocks, slot)) = clocks {
                     clocks.trace.end(&mut encoder, slot);
@@ -234,7 +265,7 @@ impl Frame {
             } else {
                 self.pass.record_uploaded(&mut encoder)?
             };
-            if !receipt.belongs_to(&self.upload) || receipt.count() != self.packets.len() {
+            if !receipt.belongs_to(&self.upload) || receipt.count() != (size.x * size.y) as usize {
                 return Err("Showcase recorded an unexpected snapshot or ray count".into());
             }
         }

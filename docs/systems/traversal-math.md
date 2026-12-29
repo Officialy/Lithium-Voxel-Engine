@@ -95,6 +95,14 @@ arithmetic, normalization and ties-to-even rounding. The conversion
 through centimetres in the reference encoder is exact because 4096
 is a power of two.
 
+Compact transport stores the same three signed Q12 components and
+one unused lane in a 16-byte vector. For each active pixel the GPU
+copies the shared cell, fractions and work cap, inserts the signed
+components and writes zeros to both padding words. There is no second
+rounding. For N pixels the upload changes from 48N bytes to 48 + 16N
+bytes. The dispatch uses ceil(N / 64) workgroups with the output bound
+to exactly N packets, including after shrink.
+
 Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.

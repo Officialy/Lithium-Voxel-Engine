@@ -81,7 +81,7 @@ impl Preset {
 
 /// Reserve only on growth. Round to the next preset so dragging a window
 /// edge does not reallocate the CPU packet array on every redraw.
-pub(super) fn reserve(packets: &mut Vec<WideRayQ12>, size: UVec2) -> Result<()> {
+pub(super) fn reserve<T>(packets: &mut Vec<T>, size: UVec2) -> Result<()> {
     if size.min_element() == 0 || size.cmpgt(Preset::QHD.size()).any() {
         return Err("Showcase image outside 1x1 to 2560x1440".into());
     }
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn packet_storage_only_grows_on_demand() {
-        let mut packets = Vec::new();
+        let mut packets = Vec::<[i32; 4]>::new();
         reserve(&mut packets, UVec2::new(320, 180)).unwrap();
         let small = packets.capacity();
         assert!(small < Preset::HD.pixels());
