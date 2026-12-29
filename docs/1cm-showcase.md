@@ -199,6 +199,52 @@ all presentation modes, freehand removal and placement, the B06 script
 and exact image restoration. It also checks trace reuse and the
 expected upload size on each draw.
 
+## Motion execution checkpoint
+
+[Implementation dacf177](https://github.com/Officialy/Lithium-Voxel-Engine/commit/dacf177afb1d15609515aa7704d9c95f61010797)
+on `hard-fork/1cm-foundation` has tree
+`4afb5b1862c60fbb2a39c21a897d080399ade18a`. The Windows release
+had SHA-256 `5987c5499b77c4df66927dcaefbc08520e5f1718f2bfdfbbd145f20255ef8c93`.
+The previous executable was preserved as `cm_showcase-48be341.exe`.
+
+The B06 release replay on a Windows RTX 3070 Ti, NVIDIA 621.47, Vulkan,
+native Int64 and 24 Rayon workers compared the per-ray exact adapter
+with the prepared encoder. The preflight found no competing GPU test.
+Desktop applications were active. Clocks varied. These are serial
+offscreen measurements. Each size used eight warmup and 100 measured
+pairs with alternating order. Every packet matched, as did the final
+RGBA pair at each size. The prepared encoder generated packets faster
+in all 300 pairs. Wall time improved in 295. The [system budget](systems/traversal.md)
+records mean and p99. At 1440p, staging and trace recording averaged
+67.20 ms versus 20.18 ms for GPU traversal. The raw CSV and summary
+are `motion.csv` and `motion-bench.log` under `D:\Lithium-Build`.
+
+Both `--verify` runs covered 11 scenes, 33 views, 1,775,657 pixels and
+7,031 CPU rays each. Windows `--verify-hd` covered four views,
+5,876,202 pixels and 22,879 samples. WSL llvmpipe Mesa 25.2.8 covered
+three views, 2,189,802 pixels and 8,532 samples. Its 128 MiB binding
+limit excluded 1440p. All 37 RTX and 36 software PNGs matched prior
+captures on the same platform by SHA-256. A private Xvfb window
+showed **F2** with 94.92 MiB during 1080p motion and zero on reuse.
+An initial capture differed after cycling. Repeating with longer waits
+passed fullscreen restore, cycling and B06 repair. The HUD-free
+images matched the prior 1080p capture. Native Windows interaction,
+physical mixed-DPI transitions, driver loss and Apple GPUs were untested.
+
+The standalone Rust, Python parser and Metal checks passed 72, 12 and
+66 checks. After rustfmt fixed an import order, Windows passed format
+and Clippy. Two single-threaded `scripts/check.sh` runs on the verified
+LF archive hit memory limits in different simulation tests. All five
+heat tests passed in isolation. The first run completed the water
+library suite. Running the remaining harnesses from heat onward and
+`cargo test --workspace --doc` completed all 78 distinct workspace
+binaries and 11 doc suites across runs, 1,863 passed and 103 ignored.
+The default pack test passed separately. Neither local run completed
+uninterrupted. [Hosted CI](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/52134773209)
+passed both jobs at this SHA, including the full script with 1,865
+Linux passes and 103 ignored. All 38 hosted software result lines
+matched WSL.
+
 ## HD execution checkpoint
 
 [48be341](https://github.com/Officialy/Lithium-Voxel-Engine/commit/48be341f83f46c023a9d8be4194a4d565a4bb4a8)

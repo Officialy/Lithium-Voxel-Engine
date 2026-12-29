@@ -1,5 +1,21 @@
 # Centimetre development — next steps and session handoff
 
+## Camera generation and motion replay · 27 December 2026
+
+- Branch `hard-fork/1cm-foundation`, [dacf177](https://github.com/Officialy/Lithium-Voxel-Engine/commit/dacf177afb1d15609515aa7704d9c95f61010797),
+  committed and pushed. The [motion checkpoint](1cm-showcase.md#motion-execution-checkpoint)
+  records the test counts, limitations and split Windows verification.
+- `cargo test --locked -p lithium-render --lib tick_encoder` and 37
+  showcase tests passed. Clippy passed for the affected examples.
+  `cargo build --locked --release -p lithium-render --example cm_showcase`
+  passed on Windows and WSL. The release copy matched the Windows build.
+  Both `--verify` and `--verify-hd` passed on RTX and software Vulkan.
+  The full Linux `scripts/check.sh` passed on the exact source.
+- **F2** shows sampled CPU work. `--bench --hardware 'NVIDIA GeForce RTX 3070 Ti'`
+  showed faster exact CPU generation at all three sizes. Staging the
+  48-byte rays dominated the remaining cost. Test a compact camera upload
+  with byte-equal GPU reconstruction and paired measurements next.
+
 ## Native 1080p and 1440p · 16 December 2026
 
 - Branch `hard-fork/1cm-foundation`, [implementation 48be341](https://github.com/Officialy/Lithium-Voxel-Engine/commit/48be341f83f46c023a9d8be4194a4d565a4bb4a8),
