@@ -1,0 +1,5 @@
+Input: crates.zip
+SHA-256: 055171219ce50e5f35d111bde5531be4da8f661c8eb7c57dba9bc5abfcf8a293
+Files: 1172
+Uncompressed file bytes: 12248904
+Source inspected read-only. No build or GPU tests.
