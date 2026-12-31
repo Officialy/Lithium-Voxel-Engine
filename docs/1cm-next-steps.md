@@ -1,5 +1,45 @@
 # Centimetre development — next steps and session handoff
 
+## Direct compact camera rays · 31 December 2026
+
+- Committed and pushed [bfd243b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/bfd243bedfe47ef28c4eb41d44c88f5c0fae23e4)
+  on `hard-fork/1cm-foundation`, tree `b0660320d70d223d8c3f6e3c4039725a9ffe0566`.
+  This handoff and the [execution checkpoint](1cm-showcase.md#direct-camera-execution-checkpoint)
+  are the only follow-up changes. PR 1 remains a draft. No generated
+  files or unrelated edits are included.
+- Run `& 'D:\Lithium-Build\cm_showcase.exe' --direct --scene 3 --fullscreen --resolution 1440p`.
+  Use 5 for city, 8 for random slab or 9 for B06. F2 shows ray
+  uploads. Without `--direct` the original expansion path remains
+  active. Both paths send 16 bytes per pixel. Direct traversal and
+  reconstruction read a 32-byte shared header and active deltas,
+  saving 168.75 MiB plus 16 bytes of reserved storage at 1440p.
+- Windows and WSL `cargo build --locked --release -p lithium-render --example cm_showcase`
+  passed. The installed Windows binary matched the build. The
+  previous executable is `D:\Lithium-Build\cm_showcase-532f04b.exe`.
+  `cargo test --locked -p lithium-render --example cm_showcase`
+  passed 39 tests and `--lib direct` passed three. Fixed the initial
+  Clippy slice warnings. Strict Clippy and all 69
+  `python -B scripts/metal_check.py` translations passed.
+- Windows `scripts/check.sh` passed on the verified LF archive with
+  1,868 workspace tests, zero failures, 103 ignored and a separate
+  pack check. [Hosted CI](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/53002702703)
+  passed on the same implementation, including 72 standalone tests,
+  1,870 workspace tests, software Vulkan and Metal translation.
+- `--verify` and `--verify-hd` with `--hardware 'NVIDIA GeForce RTX 3070 Ti'`
+  matched all 37 reference PNGs. With `--software` they matched
+  36 PNGs. The 128 MiB software binding limit excludes 1440p.
+  WSL also passed three ignored wide tests with native Int64 and
+  the private 1080p Xvfb motion, resize and repair check. Physical
+  Windows interaction, mixed DPI and Apple GPU execution remain open.
+- Competing training delayed the RTX checks. A supplemental CPU-only
+  replay completed three cases before being stopped for RTX timing.
+  Two full `--bench --scene all --hardware 'NVIDIA GeForce RTX 3070 Ti'`
+  runs then passed all camera and image comparisons on the RTX.
+  [Mean and p99](1cm-showcase.md#direct-camera-timing) both improved
+  in each run for random slab and B06 at 1080p and 1440p. The forest
+  and city results leave promotion open. No user decision is needed.
+  See [next actions](#next-actions-and-acceptance).
+
 ## Compact showcase camera upload · 29 December 2026
 
 - Branch `hard-fork/1cm-foundation`, [implementation 532f04b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/532f04b585c6e78c655c3d8107aded20064eeb4a),
@@ -701,12 +741,13 @@ adapters and results.
    discrepancy. Include the **F2** upload amount while moving and on
    edits. Fix the interval label so long redraws during continuous
    motion can be distinguished from a sleeping window.
-2. **Profile additional scenes.** Extend the paired path to the
-   forest and random slab. Check packets on every pair and compare
-   hits, status, points and material bytes on representative views.
-   Measure compact staging, expansion and traversal separately. Try a
-   directly bound displacement source only if it preserves the same
-   outputs, cuts peak storage and improves mean and p99 frame time.
+2. **Isolate the direct camera traversal cost.** Start with the 1080p
+   forest, where direct traversal added 2.80 ms on average. Capture
+   per-dispatch clocks and shader register use on both paths. Check
+   whether the shared origin load changes occupancy or memory stalls.
+   Repeat the four-scene matrix with the same poses and comparisons.
+   Retain the storage reduction and require repeatable mean and p99
+   wins with identical outputs before changing the default.
 3. **Profile B05 before changing traversal defaults.** With exclusive
    access on an idle host, repeat `cm_b01 --time` and the B05 paired
    suite with clock telemetry. Use the hardware selector above. The

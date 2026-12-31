@@ -218,6 +218,119 @@ and exact image restoration. It also checks trace reuse and the
 expected upload size on each draw. Every recorded packet, including
 retained packets after edits, must match the CPU exact adapter.
 
+## Direct camera execution checkpoint
+
+[Implementation bfd243b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/bfd243bedfe47ef28c4eb41d44c88f5c0fae23e4)
+on `hard-fork/1cm-foundation` has tree `b0660320d70d223d8c3f6e3c4039725a9ffe0566`.
+The Windows release at `D:\Lithium-Build\cm_showcase.exe` matches Cargo,
+SHA-256 `612742c6df287f3a076bdd05d91f80a343d4b2fea0bd72629dfe973b106a036e`.
+The previous release is `cm_showcase-532f04b.exe`.
+
+```powershell
+& 'D:\Lithium-Build\cm_showcase.exe' --direct --scene 3 --fullscreen --resolution 1440p
+```
+
+The direct input occupies 58,982,432 bytes at 1440p, including the
+header. The expanded camera uses 235,929,648 bytes across its delta,
+template and packet buffers. The difference is reserved storage.
+Both paths already send 16 bytes per pixel over the bus.
+
+### Direct camera checks
+
+- Windows and WSL release builds passed. The Windows showcase suite
+  passed 39 tests and the `--lib direct` filter passed three. The
+  initial Clippy run identified two constant chunk sizes. The corrected
+  slice iteration passed strict Clippy. All 69 Metal translations passed.
+- WSL llvmpipe (Mesa 25.2.8, LLVM 20.1.2) ran all three ignored
+  `cm_gpu::gpu_tests::wide` tests with `LITHIUM_CM_TEST_INT64=1`.
+  Coverage includes negative and padded displacements, wrong input
+  formats, stale images, invalid counts, growth and exact hit bytes.
+- `--verify` covered 11 scenes, 33 views, 1,775,657 pixels and 7,031
+  CPU rays. `--verify-hd` covered 3 views, 2,189,802 pixels and 8,532
+  CPU rays on software Vulkan. Its 128 MiB limit excluded 1440p.
+  All 36 PNGs matched the previous WSL galleries byte for byte.
+  A private 1080p Xvfb window with `--direct` exercised F2, motion,
+  fullscreen restore, resolution cycling and B06 split and repair.
+- Windows `scripts/check.sh` passed on a verified LF archive of the
+  implementation tree. All 1,512 entries matched, including 22 links.
+  Workspace tests passed 1,868 with 103 ignored, plus the built-in pack
+  check. [Hosted CI](https://github.com/Officialy/Lithium-Voxel-Engine/actions/runs/53002702703)
+  passed 72 standalone and 1,870 workspace tests with 103 ignored,
+  the pack check, software Vulkan suite and 69 Metal translations.
+  All 38 showcase result lines matched WSL. No native Windows
+  interaction, mixed-DPI window move or Apple GPU runtime was tested.
+
+- The RTX 3070 Ti ran the same 33 views plus the four HD views
+  (5,876,202 HD pixels and 22,879 HD CPU rays). The 37 PNGs in
+  `direct-rtx` and `direct-hd-rtx` matched `compact-rtx` and
+  `compact-hd-rtx` by SHA-256, including native 1440p.
+
+### Direct camera timing
+
+Two runs of the [motion benchmark](#camera-motion-benchmark) with
+`--scene all` used Windows Vulkan, GeForce RTX 3070 Ti, NVIDIA 621.47,
+native Int64 and 24 Rayon workers. Preflight deferred GPU work during
+another compute job. Desktop applications stayed open. Graphics clocks
+varied from 660 to 1,950 MHz in samples above 25% utilization. The raw
+data are `direct-first.csv` and `direct-repeat.csv` in `D:\Lithium-Build`.
+
+Both runs passed all comparisons. Including warmups, 2,592 pairs
+checked 5,772,902,400 ray inputs. The 72 representative image pairs
+matched across hits, points, material colours, status and final RGBA.
+The tables pool 200 measured draws per variant per row. Times are
+mean / nearest-rank p99 in milliseconds. A win means the direct draw
+finished sooner than its paired reference. These are serial offscreen
+completion times. The desktop was active and clocks were unlocked.
+
+| Scene and grid | Expanded wall | Direct wall | Direct wins / 200 | GPU expansion | Expanded trace | Direct trace |
+|---|---:|---:|---:|---:|---:|---:|
+| Forest 720p | 31.16 / 45.65 | 31.02 / 63.82 | 108 | 0.22 / 0.23 | 20.92 / 35.59 | 21.04 / 54.97 |
+| Forest 1080p | 59.76 / 70.51 | 61.75 / 91.25 | 69 | 0.49 / 0.70 | 40.54 / 51.34 | 43.34 / 73.40 |
+| Forest 1440p | 101.10 / 131.68 | 102.74 / 131.46 | 67 | 0.86 / 1.07 | 67.56 / 95.57 | 70.08 / 96.60 |
+| City 720p | 16.30 / 18.75 | 16.42 / 19.69 | 95 | 0.22 / 0.22 | 6.91 / 8.26 | 7.23 / 9.02 |
+| City 1080p | 34.57 / 39.23 | 34.54 / 38.85 | 110 | 0.49 / 0.92 | 14.36 / 16.02 | 15.08 / 17.13 |
+| City 1440p | 58.73 / 69.13 | 58.48 / 63.99 | 103 | 0.87 / 1.30 | 24.48 / 30.19 | 25.37 / 28.34 |
+| Random slab 720p | 12.02 / 13.21 | 11.68 / 13.35 | 166 | 0.35 / 0.69 | 0.87 / 1.09 | 0.94 / 2.18 |
+| Random slab 1080p | 25.02 / 28.62 | 23.51 / 27.45 | 187 | 1.18 / 2.33 | 2.95 / 4.84 | 2.97 / 4.73 |
+| Random slab 1440p | 40.91 / 53.30 | 38.19 / 42.37 | 195 | 2.18 / 3.45 | 5.41 / 7.05 | 5.59 / 7.14 |
+| B06 720p | 13.32 / 16.30 | 13.10 / 17.62 | 145 | 0.30 / 0.42 | 3.66 / 6.27 | 3.79 / 6.92 |
+| B06 1080p | 27.24 / 33.32 | 26.52 / 31.06 | 144 | 0.58 / 1.09 | 6.80 / 8.62 | 7.04 / 8.73 |
+| B06 1440p | 42.28 / 51.54 | 41.44 / 46.48 | 145 | 0.91 / 1.52 | 10.36 / 11.99 | 10.77 / 12.83 |
+
+Staging includes queue writes and command recording. Resolve includes
+GPU point reconstruction and material lookup. Neither path changes the
+CPU choice of displacement.
+
+| Scene and grid | Expanded staging | Direct staging | Expanded resolve | Direct resolve |
+|---|---:|---:|---:|---:|
+| Forest 720p | 4.62 / 6.98 | 4.68 / 6.87 | 0.34 / 0.35 | 0.28 / 0.29 |
+| Forest 1080p | 10.80 / 13.01 | 10.76 / 12.25 | 0.77 / 1.19 | 0.65 / 0.88 |
+| Forest 1440p | 20.31 / 24.52 | 20.33 / 26.62 | 1.38 / 1.93 | 1.14 / 1.73 |
+| City 720p | 4.93 / 5.77 | 4.95 / 5.93 | 0.35 / 0.51 | 0.30 / 0.51 |
+| City 1080p | 11.89 / 14.62 | 11.76 / 14.36 | 0.76 / 1.01 | 0.65 / 1.06 |
+| City 1440p | 20.57 / 25.13 | 20.13 / 25.34 | 1.35 / 1.93 | 1.15 / 1.74 |
+| Random slab 720p | 3.99 / 6.82 | 4.08 / 7.00 | 0.53 / 0.62 | 0.46 / 0.76 |
+| Random slab 1080p | 11.88 / 15.24 | 11.93 / 14.75 | 1.43 / 2.63 | 1.16 / 2.00 |
+| Random slab 1440p | 18.82 / 22.11 | 18.72 / 21.22 | 2.41 / 3.63 | 2.03 / 3.22 |
+| B06 720p | 4.98 / 5.92 | 4.93 / 6.29 | 0.40 / 0.80 | 0.34 / 0.57 |
+| B06 1080p | 12.03 / 14.71 | 12.01 / 14.62 | 0.78 / 1.29 | 0.67 / 1.75 |
+| B06 1440p | 18.18 / 21.29 | 18.21 / 21.13 | 1.23 / 1.84 | 1.03 / 1.67 |
+
+Direct input won 1,534 of 2,400 measured pairs. Only the random slab
+and B06 at 1080p and 1440p improved both mean and p99 in **each** run.
+At 1440p on the slab, removing 2.18 ms of expansion cost 0.18 ms
+of extra mean traversal. In the 1080p forest, removing 0.49 ms of
+expansion came with 2.80 ms more traversal. The city mean changed
+direction between runs at every size. Keep direct input opt-in.
+Profile traversal before changing the default.
+
+While the RTX was occupied, a disposable WSL build restricted the
+replay to llvmpipe and omitted unsupported 1440p. The forest passed
+at 720p and 1080p and the city at 720p. Their expanded / direct mean
+wall times were 3,137 / 2,996, 6,978 / 6,767 and 1,080 / 1,141 ms
+respectively. That extra replay was stopped during the 1080p city
+case to isolate the RTX runs. No software timings enter the tables.
+
 ## Compact upload execution checkpoint
 
 [Implementation 532f04b](https://github.com/Officialy/Lithium-Voxel-Engine/commit/532f04b585c6e78c655c3d8107aded20064eeb4a)
