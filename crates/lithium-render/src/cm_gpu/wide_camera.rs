@@ -85,6 +85,9 @@ impl Active {
 impl WideCameraUpload {
     /// Compile once and bind to the material image on its creating device.
     pub fn new(device: &wgpu::Device, pass: &WideMaterialPass) -> Result<Self, CmGpuError> {
+        if pass.trace.batch.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
         let label = Some("cm camera expansion");
         let (pipeline, template) = validated(device, "cm camera expansion", || {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -123,6 +126,9 @@ impl WideCameraUpload {
         pass: &WideMaterialPass,
     ) -> Result<(), CmGpuError> {
         let batch = &pass.trace.batch;
+        if batch.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
         if !self.active.matches(batch) {
             self.active = Active::bind(
                 device,
@@ -167,7 +173,8 @@ impl WideCameraUpload {
             compute.set_bind_group(0, &self.active.bindings, &[]);
             compute.dispatch_workgroups(self.active.count.div_ceil(64) as u32, 1, 1);
         }
-        pass.trace.expanded();
+        pass.trace.batch.expanded();
+        pass.trace.input_changed();
         Ok(())
     }
 }

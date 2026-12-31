@@ -86,6 +86,7 @@ impl Viewer {
             &book.active,
             internal,
             pose,
+            launch.direct,
         )?;
         let hud = Hud::new(&display.device, display.format());
         let now = Instant::now();

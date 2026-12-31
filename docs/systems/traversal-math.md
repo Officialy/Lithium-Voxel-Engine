@@ -99,11 +99,14 @@ Compact transport stores the same three signed Q12 components and
 one unused lane in a 16-byte vector. For each active pixel the GPU
 copies the shared cell, fractions and work cap, inserts the signed
 components and writes zeros to both padding words. There is no second
-rounding. For N pixels the upload changes from 48N bytes to 48 + 16N
-bytes. The dispatch uses ceil(N / 64) workgroups with the output bound
-to exactly N packets, including after shrink.
+rounding. For N pixels expansion uploads 48 + 16N bytes and stores
+48N packet bytes. Direct consumption uploads and binds 32 + 16N bytes.
+The shared prefix ends at the first displacement offset. The runtime
+array length is therefore exactly N even after shrink. Traversal and
+surface reconstruction each form the packet locally. All paths
+dispatch ceil(N / 64) workgroups and bind exactly 48N hit bytes.
 
-Reusable Q12 recording binds exactly `48 * N` bytes of each capacity-sized
+Full packet Q12 recording binds exactly `48 * N` bytes of each capacity-sized
 input/hit buffer, so rounded-up 64-lane dispatches retain the same active
 array bounds as synchronous queries. It does not change ray arithmetic.
 Diagnostic conversion uses integer palette factors and preserves signed

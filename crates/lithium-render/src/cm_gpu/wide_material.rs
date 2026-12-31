@@ -24,10 +24,11 @@ pub fn wide_material_pixel(
 /// One independently submitted wide image with a private batch, surface
 /// pass and material resolve, under the [`CmMaterialPass`] contract.
 ///
-/// Storage per slot and pixel matches [`CmMaterialPass`]. The device must
+/// Full packet storage matches [`CmMaterialPass`]. Direct camera
+/// images instead reserve 32 bytes plus 16 per ray for input. The device must
 /// enable [`wgpu::Features::SHADER_INT64`]. Creation compiles the surface
-/// and material pipelines with the wide extent; recording reuses them and
-/// the upload's compiled V2 query pipeline. Submit each recorded encoder
+/// and material pipelines with the wide extent. Direct images compile a
+/// matching query pipeline once at creation. Submit each recorded encoder
 /// before reusing this owner. Use separate owners for simultaneous views.
 /// Treat the exposed buffers and textures as read-only outputs.
 pub struct WideMaterialPass {
@@ -44,12 +45,40 @@ impl WideMaterialPass {
         size: UVec2,
         max_pixels: usize,
     ) -> Result<Self, CmGpuError> {
+        Self::create(device, snapshot, table, size, max_pixels, false)
+    }
+
+    /// Build an image whose traversal and point passes consume a shared
+    /// origin and signed displacements directly. Use [`Self::write_direct`]
+    /// followed by [`Self::record_uploaded`] on each camera change.
+    pub fn new_direct(
+        device: &wgpu::Device,
+        snapshot: &WideSnapshotGpu,
+        table: &CmMaterialTable,
+        size: UVec2,
+        max_pixels: usize,
+    ) -> Result<Self, CmGpuError> {
+        Self::create(device, snapshot, table, size, max_pixels, true)
+    }
+
+    fn create(
+        device: &wgpu::Device,
+        snapshot: &WideSnapshotGpu,
+        table: &CmMaterialTable,
+        size: UVec2,
+        max_pixels: usize,
+        direct: bool,
+    ) -> Result<Self, CmGpuError> {
         if !device.features().contains(wgpu::Features::SHADER_INT64) {
             return Err(CmGpuError::Int64Required);
         }
         table.check(snapshot.registry())?;
         let count = admit(&device.limits(), size, max_pixels)?;
-        let batch = Q12Batch::with_source(device, snapshot.source(), count, count)?;
+        let batch = if direct {
+            Q12Batch::direct(device, snapshot.source(), count)?
+        } else {
+            Q12Batch::with_source(device, snapshot.source(), count, count)?
+        };
         let trace = ImageTrace::from_batch(batch, size, max_pixels);
         let output =
             CmMaterialOutput::with_extent(device, &trace.batch, table, size, Some(WIDE_EXTENT_CM))?;
@@ -57,7 +86,7 @@ impl WideMaterialPass {
     }
 
     /// Stage all bindings and targets before swapping. Shrinking retains
-    /// storage. A different shape needs a new full packet upload.
+    /// storage. A different shape needs a fresh image of rays.
     pub fn resize(&mut self, device: &wgpu::Device, size: UVec2) -> Result<(), CmGpuError> {
         self.trace.resize(device, size, |batch| {
             self.output.resize(device, batch, size)
@@ -87,6 +116,22 @@ impl WideMaterialPass {
     ) -> Result<(), CmGpuError> {
         table.check(self.trace.batch.registry())?;
         self.output.update_table(device, &self.trace.batch, table)
+    }
+
+    /// Stage a complete direct camera input. The first 32 bytes of the
+    /// template provide the shared origin and work allowance. Displacement
+    /// lanes are signed Q12 ticks, with an unused fourth lane. As with
+    /// full inputs, traversal checks the segment bounds. Submit before
+    /// writing again. A rejected write preserves the previous image.
+    pub fn write_direct(
+        &mut self,
+        queue: &wgpu::Queue,
+        template: WideRayQ12,
+        deltas: &[[i32; 4]],
+    ) -> Result<(), CmGpuError> {
+        self.trace.batch.write_direct(queue, template, deltas)?;
+        self.trace.input_changed();
+        Ok(())
     }
 
     /// Upload exactly one image and record trace, point and material passes
@@ -125,7 +170,7 @@ impl WideMaterialPass {
         self.record_materials(encoder)
     }
 
-    /// Trace the current full packet image without reconstructing points.
+    /// Trace the current direct or full input without reconstructing points.
     /// After [`WideCameraUpload::write_and_expand`], use the same encoder
     /// for this call and [`Self::record_materials`], in that order.
     pub fn trace_uploaded(&mut self, encoder: &mut wgpu::CommandEncoder) -> Result<(), CmGpuError> {
@@ -141,7 +186,28 @@ impl WideMaterialPass {
         encoder: &mut wgpu::CommandEncoder,
         destination: &wgpu::Buffer,
     ) -> Result<(), CmGpuError> {
+        if self.trace.batch.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
         self.trace.batch.copy_packets(encoder, destination)
+    }
+
+    /// Record an explicit capture of the 32-byte prefix and active
+    /// displacements. Reject ordinary packet images before recording.
+    pub fn copy_direct_input(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        destination: &wgpu::Buffer,
+    ) -> Result<(), CmGpuError> {
+        if !self.trace.batch.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
+        self.trace.batch.copy_packets(encoder, destination)
+    }
+
+    /// Actual reserved input buffer size, including inactive slots.
+    pub fn input_capacity_bytes(&self) -> u64 {
+        self.trace.batch.rays_buffer().size()
     }
 
     /// Reuse the current hit and point buffers. Only a changed table records

@@ -1,4 +1,4 @@
-//! Paired B06 motion replay. Only this mode forces fresh packets, waits
+//! Paired motion replay. Only this mode forces fresh packets, waits
 //! for completion and resolves timestamps. Keep readbacks outside samples.
 #[path = "../support/cm_summary.rs"]
 mod stats;
@@ -12,8 +12,9 @@ use crate::{
     frame::{CpuTime, Frame, Options},
     resolution::{self, Preset},
     scenes::Kind,
-    verify::PacketCheck,
+    verify::PairCheck,
 };
+use lithium_core::cm_tree::Query;
 use lithium_render::{
     cm_gpu::Q12_TICKS_PER_CM,
     readback::{OFFSCREEN_FORMAT, OffscreenTarget},
@@ -22,6 +23,8 @@ use std::time::{Duration, Instant};
 
 const WARMUP: u32 = 8;
 const PAIRS: u32 = 100;
+const SCENES: &[Kind] = &[Kind::Forest, Kind::City, Kind::Random, Kind::Destruction];
+const VARIANTS: [&str; 2] = ["expanded", "direct"];
 const STAGES: [&str; 8] = [
     "rays",
     "stage_trace",
@@ -60,7 +63,19 @@ fn motion(mut home: Pose, pair: u32) -> Pose {
     home
 }
 
-pub(super) fn run(name: &str) -> Result<()> {
+fn scenes(key: &str) -> Result<&'static [Kind]> {
+    if key == "all" {
+        return Ok(SCENES);
+    }
+    let index = "3589"
+        .find(key)
+        .filter(|_| key.len() == 1)
+        .ok_or(crate::USAGE)?;
+    Ok(&SCENES[index..=index])
+}
+
+pub(super) fn run(name: &str, key: &str) -> Result<()> {
+    let kinds = scenes(key)?;
     let adapter = cm_discrete::adapter(name)?;
     let required = wgpu::Features::SHADER_INT64 | cm_clock::FEATURES;
     if !adapter.features().contains(required) {
@@ -69,22 +84,43 @@ pub(super) fn run(name: &str) -> Result<()> {
     let limits = display::wide_limits(&adapter.limits(), resolution::MAX_BINDING);
     Preset::QHD.check(&limits)?;
     let (device, queue) = cm_software::request_device(adapter, required, limits)?;
-    let loaded = Loaded::build(Kind::Destruction, vec![])?;
-    let pose = Pose::look_at(loaded.scene.eye, loaded.scene.target);
-    let mut frame = Frame::new(
-        &device,
-        OFFSCREEN_FORMAT,
-        &loaded,
-        Preset::P720.size(),
-        pose,
-    )?;
     eprintln!(
-        "B06 motion, {} Rayon threads, {WARMUP} warmup and {PAIRS} measured pairs per size, ms",
+        "Motion replay, {} Rayon threads, {WARMUP} warmup and {PAIRS} measured pairs per size, ms",
         rayon::current_num_threads()
     );
-    println!("height,slot,variant,bytes,{}", STAGES.join(","));
+    println!("scene,height,slot,variant,bytes,{}", STAGES.join(","));
+    for &kind in kinds {
+        run_scene(&device, &queue, kind)?;
+    }
+    Ok(())
+}
+
+fn run_scene(device: &wgpu::Device, queue: &wgpu::Queue, kind: Kind) -> Result<()> {
+    eprintln!("Preparing {}", kind.name());
+    let loaded = Loaded::build(kind, vec![])?;
+    let home = Pose::look_at(loaded.scene.eye, loaded.scene.target);
+    let size = Preset::P720.size();
+    // Check the shared path before timing. The ray origin is independent of grid size.
+    let snapshot = loaded.snapshot();
+    for pair in 0..PAIRS {
+        let ray = motion(home, pair).pick(loaded.scene.window, size)?;
+        if snapshot.voxel(ray.origin().cell()) != Query::Ready(0) {
+            return Err(format!("{kind:?} motion leaves known air at pair {pair}").into());
+        }
+    }
+    let frame = |direct| Frame::new(device, OFFSCREEN_FORMAT, &loaded, size, home, direct);
+    let mut expanded = frame(false)?;
+    let mut direct = frame(true)?;
     for preset in [Preset::P720, Preset::HD, Preset::QHD] {
-        replay(&device, &queue, &mut frame, pose, preset)?;
+        replay(
+            device,
+            queue,
+            &mut expanded,
+            &mut direct,
+            kind,
+            home,
+            preset,
+        )?;
     }
     Ok(())
 }
@@ -92,12 +128,16 @@ pub(super) fn run(name: &str) -> Result<()> {
 fn replay(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    frame: &mut Frame,
+    expanded: &mut Frame,
+    direct: &mut Frame,
+    kind: Kind,
     home: Pose,
     preset: Preset,
 ) -> Result<()> {
     let size = preset.size();
-    let target = OffscreenTarget::new(device, size);
+    let expanded_target = OffscreenTarget::new(device, size);
+    let direct_target = OffscreenTarget::new(device, size);
+    let checks = PairCheck::new(device, size);
     let clock = || -> Result<Clock> {
         Clock::new(device, queue, PAIRS * 2)?.ok_or("Missing GPU clock".into())
     };
@@ -107,17 +147,21 @@ fn replay(
         resolve: clock()?,
         present: clock()?,
     };
-    let packets = PacketCheck::new(device, size);
     let mut samples = Vec::with_capacity(PAIRS as usize * 2);
-    let mut image = Vec::new();
     for round in 0..WARMUP + PAIRS {
         let measured = round.checked_sub(WARMUP);
-        let pose = motion(home, measured.unwrap_or(round));
+        let pair = measured.unwrap_or(round);
+        let pose = motion(home, pair);
         for side in 0..2 {
-            let slot = measured.unwrap_or(round) * 2 + side;
+            let slot = pair * 2 + side;
             let trial = Trial {
                 reference: reference(slot),
                 clocks: measured.map(|_| (&clocks, slot)),
+            };
+            let (frame, target) = if trial.reference {
+                (&mut *expanded, &expanded_target)
+            } else {
+                (&mut *direct, &direct_target)
             };
             let start = Instant::now();
             let cpu = frame.draw(
@@ -133,25 +177,20 @@ fn replay(
             if measured.is_some() {
                 samples.push((cpu, wall));
             }
-            if !trial.reference {
-                packets.capture(device, queue, frame)?;
-            }
-            if side == 1 {
-                packets
-                    .compare(device, &frame.baseline)
-                    .map_err(|e| format!("{size}, round {round}: {e}"))?;
-            }
-            if round + 1 == WARMUP + PAIRS {
-                let rgba = target.read_rgba(device, queue)?;
-                if side == 0 {
-                    image = rgba;
-                } else if image != rgba {
-                    return Err(format!("Final image mismatch at {size}").into());
-                }
-            }
+        }
+        let check_outputs = measured.is_some() && [0, PAIRS / 2, PAIRS - 1].contains(&pair);
+        checks
+            .compare(device, queue, expanded, direct, check_outputs)
+            .map_err(|e| format!("{kind:?} {size}, round {round}: {e}"))?;
+        if check_outputs
+            && expanded_target.read_rgba(device, queue)?
+                != direct_target.read_rgba(device, queue)?
+        {
+            return Err(format!("{kind:?} final image mismatch at {size}, pair {pair}").into());
         }
     }
     report(
+        kind,
         size.y,
         samples,
         clocks.expand.finish(device, queue)?,
@@ -162,6 +201,7 @@ fn replay(
 }
 
 fn report(
+    kind: Kind,
     height: u32,
     samples: Vec<(CpuTime, Duration)>,
     expand: Vec<f64>,
@@ -177,34 +217,32 @@ fn report(
             ms(cpu.stage_trace),
             ms(cpu.submit),
             if reference(i as u32) {
-                0.0
-            } else {
                 expand[i / 2]
+            } else {
+                0.0
             },
             trace[i],
             resolve[i],
             present[i],
             ms(wall),
         ];
-        let variant = if reference(i as u32) {
-            "full"
-        } else {
-            "compact"
-        };
-        print!("{height},{i},{variant},{}", cpu.bytes);
+        let variant = VARIANTS[usize::from(!reference(i as u32))];
+        print!("{kind:?},{height},{i},{variant},{}", cpu.bytes);
         for value in row {
             print!(",{value:.6}");
         }
         println!();
         rows.push(row);
     }
-    eprintln!("{height}p packets and final image matched. Mean / median / p99 (ms)");
+    eprintln!(
+        "{kind:?} {height}p all packets and three output views matched. Mean / median / p99 (ms)"
+    );
     for (i, stage) in STAGES.iter().enumerate() {
-        for (baseline, name) in [(true, "full"), (false, "compact")] {
+        for (index, name) in VARIANTS.iter().enumerate() {
             let s = stats::summary(
                 rows.iter()
                     .enumerate()
-                    .filter(|(slot, _)| reference(*slot as u32) == baseline)
+                    .filter(|(slot, _)| reference(*slot as u32) == (index == 0))
                     .map(|(_, row)| row[i])
                     .collect(),
             )?;
@@ -215,6 +253,17 @@ fn report(
         }
     }
     Ok(())
+}
+
+#[test]
+fn benchmark_selectors_match_the_showcase_keys() {
+    assert_eq!(scenes("all").unwrap(), SCENES);
+    for (key, idx) in [("3", 2), ("5", 4), ("8", 7), ("9", 8)] {
+        assert_eq!(scenes(key).unwrap(), &[crate::scenes::ALL[idx]]);
+    }
+    for key in ["", "2", "7", "35", "89", "F", "ALL"] {
+        assert!(scenes(key).is_err());
+    }
 }
 
 #[test]

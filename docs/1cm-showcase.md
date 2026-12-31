@@ -13,6 +13,11 @@ coloured wings and **X** again to rejoin them. **G** drills a 1 cm²
 bore. **J** moves the camera 12 cm in front of it. Press **G** again
 to close it and **R** to return to the original viewpoint.
 
+Add `--direct` to use the compact camera buffer directly in traversal
+and point reconstruction. The default still expands the rays on the
+GPU. At 1440p the direct path saves 168.75 MiB plus 16 bytes of device
+storage. Both modes use the same camera and editing controls.
+
 ## Native resolution
 
 To open at the monitor's physical resolution on a 16:9 display, pick
@@ -39,7 +44,7 @@ size. `--resolution` accepts preset names or dimensions such as
 1280 × 800. Frame cost can rise sharply as the pixel count increases.
 
 The [preset limits](../crates/lithium-render/examples/cm_showcase/resolution.rs)
-require 99,532,800 bytes per ray or hit buffer at 1080p and 176,947,200
+require 99,532,800 bytes for the hit buffer at 1080p and 176,947,200
 at 1440p. A device limited to 128 MiB per binding cycles through 1080p
 and skips 1440p. Requesting 1440p explicitly on that device returns
 an error. The packed scene budget stays at 128 MiB on both paths.
@@ -128,9 +133,10 @@ sample refreshes about twice per second. Changing the amount of ray
 data or switching between a trace and a cached image refreshes it
 immediately. The values cover packet generation, staging new packets
 with trace recording, and finishing and submitting the command buffer.
-Upload bytes include one 48-byte shared packet and 16 bytes per
+Upload bytes include a 32-byte direct header or a 48-byte expansion
+template and 16 bytes per
 pixel. That is 14.06 MiB at 720p, 31.64 MiB at 1080p and 56.25 MiB
-at 1440p. The GPU reconstructs the exact packets before traversal.
+at 1440p. Only the expansion path stores a full packet per pixel.
 The [wide buffers](1cm-wide-render.md#resources-and-ordering) still
 need their original binding limits. A geometry edit can upload a new
 scene while showing zero ray bytes. The interactive path requests no
@@ -143,28 +149,32 @@ from PowerShell. Standard output contains CSV samples and standard
 error contains the adapter, worker count and summary in milliseconds.
 
 ```powershell
-& 'D:\Lithium-Build\cm_showcase.exe' --bench --hardware 'NVIDIA GeForce RTX 3070 Ti' > 'D:\Lithium-Build\camera.csv'
+& 'D:\Lithium-Build\cm_showcase.exe' --bench --scene all --hardware 'NVIDIA GeForce RTX 3070 Ti' > 'D:\Lithium-Build\camera.csv'
 ```
 
 The [replay](../crates/lithium-render/examples/cm_showcase/bench.rs)
 requires a named discrete Vulkan device with native Int64, encoder
-timestamps and the 1440p binding limit. Each of 720p, 1080p and
+timestamps and the 1440p binding limit. Select forest (`3`), city
+(`5`), random slab (`8`), B06 (`9`, the default) or `all`.
+Each of 720p, 1080p and
 1440p uses eight warmup pairs followed by 100 pairs. Relative to
-the B06 home pose, pair `i` shifts X by `(i - 50) × 1.25` cm and
-yaw by `(i - 50) × 0.001` radians. The full and compact uploads use
-the same prepared CPU encoder and alternate first place. Each draw
+each home pose, pair `i` shifts X by `(i - 50) × 1.25` cm and
+yaw by `(i - 50) × 0.001` radians. Each eye cell must be known air.
+Expanded and direct images have independent storage, use the same
+prepared CPU encoder and alternate first place. Each draw
 emits a full image, submits it and waits for completion. Outside the
-timed region, the replay reads back every expanded packet in each pair
-and compares it byte for byte with the full CPU array. It compares
-the final two RGBA images at each size. The full host array and the
-readback buffer each add at most 168.75 MiB during this check.
+timed region, the replay checks every expanded GPU packet against
+the direct GPU header and corresponding displacement after each pair.
+Measured pairs 0, 50 and 99 also require identical hits, points,
+material colours, status words and presented RGBA bytes. The benchmark
+alone retains both images and staging buffers for both input formats.
 
 | CSV metric | Interval |
 |---|---|
-| `rays` | CPU generation of full packets or compact displacements |
+| `rays` | CPU generation of compact displacements |
 | `stage_trace` | CPU queue writes and recording expansion when needed and the trace dispatch |
 | `submit` | CPU encoder finish and queue submission |
-| `gpu_expand` | GPU packet expansion, zero for the full upload |
+| `gpu_expand` | GPU packet expansion, zero for direct input |
 | `gpu_trace` | GPU traversal |
 | `gpu_resolve` | GPU surface reconstruction and registry-checked material lookup |
 | `gpu_present` | GPU shaded draw into an offscreen texture |
@@ -198,7 +208,8 @@ verification reports and skips 1440p only when the binding limit is
 too small. Centre picks use the integer half of each image dimension.
 
 The [capture path](../crates/lithium-render/examples/cm_showcase/verify.rs)
-checks resolved hits, every surface point, material colour and status,
+uses direct input in both verification modes. It checks resolved
+hits, every surface point, material colour and status,
 plus sampled exact CPU traversal at the reported probe budget and one
 probe below. It exercises all scene switches, the orbit presets,
 camera rejection and recovery, internal growth and shrink, the reticle,

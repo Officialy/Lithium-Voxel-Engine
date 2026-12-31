@@ -282,4 +282,56 @@ fn check_camera_upload(
     queue.submit([encoder.finish()]);
     assert_eq!(read_bytes(device, &copy), bytemuck::bytes_of(&rays));
     assert_eq!(hits.read(device), reference);
+
+    let table = CmMaterialTable::new(snapshot.registry(), colors(0));
+    let mut direct =
+        WideMaterialPass::new_direct(device, snapshot, &table, pass.size(), COUNT).unwrap();
+    assert_eq!(direct.input_capacity_bytes(), 80);
+    assert!(matches!(
+        WideCameraUpload::new(device, &direct),
+        Err(CmGpuError::CameraFormat)
+    ));
+    assert!(matches!(
+        camera.rebind(device, &direct),
+        Err(CmGpuError::CameraFormat)
+    ));
+    assert!(matches!(
+        pass.write_direct(queue, rays[0], &deltas),
+        Err(CmGpuError::CameraFormat)
+    ));
+    let mut encoder = device.create_command_encoder(&Default::default());
+    direct.write_direct(queue, rays[0], &deltas).unwrap();
+    assert!(matches!(
+        direct.record_materials(&mut encoder),
+        Err(CmGpuError::MaterialUninitialized)
+    ));
+    assert!(
+        direct
+            .record_uploaded(&mut encoder)
+            .unwrap()
+            .belongs_to(snapshot)
+    );
+    assert!(matches!(
+        direct.write_and_trace(queue, &mut encoder, &rays),
+        Err(CmGpuError::CameraFormat)
+    ));
+    assert!(matches!(
+        direct.write_direct(queue, rays[0], &deltas[..2]),
+        Err(CmGpuError::BatchCount)
+    ));
+    direct.record_materials(&mut encoder).unwrap();
+    let copy = destination(device, 80);
+    direct.copy_direct_input(&mut encoder, &copy).unwrap();
+    let hits = HitReadback::encode(device, &mut encoder, direct.hits_buffer(), rays.len());
+    queue.submit([encoder.finish()]);
+    let input = read_bytes(device, &copy);
+    assert_eq!(&input[..32], &bytemuck::bytes_of(&rays[0])[..32]);
+    assert_eq!(&input[32..], bytemuck::bytes_of(&deltas));
+    assert_eq!(hits.read(device), reference);
+    direct.resize(device, SIZE).unwrap();
+    let mut encoder = device.create_command_encoder(&Default::default());
+    assert!(matches!(
+        direct.record_uploaded(&mut encoder),
+        Err(CmGpuError::BatchUninitialized)
+    ));
 }

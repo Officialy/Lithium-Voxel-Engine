@@ -46,6 +46,7 @@ impl Pose {
     }
 
     /// Prepare a full image in preallocated storage, or leave no uploadable rays.
+    #[cfg(test)]
     pub(super) fn fill(
         self,
         window: ExportWindow,

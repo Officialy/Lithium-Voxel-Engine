@@ -3016,8 +3016,10 @@ match the V1 types. See
 quantized origin, prepare `WideRayQ12::tick_encoder` once and
 supply signed Q12 displacements in window-local axes. Prepare a new
 encoder if the window, origin or probe allowance changes.
-When every ray shares those inputs, `WideCameraUpload` accepts the
-first ray as a template and one `[dx, dy, dz, 0]` per pixel. Follow
+When every ray shares those inputs, `WideMaterialPass::new_direct`
+accepts the first ray as a template and one `[dx, dy, dz, 0]` per
+pixel via `write_direct`. For an image created with `new`, use
+`WideCameraUpload` to expand the same inputs. Follow
 the [recording order](../1cm-wide-render.md#resources-and-ordering).
 Keep the full upload for rays with different origins or budgets.
 

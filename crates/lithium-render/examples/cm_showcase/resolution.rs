@@ -16,7 +16,7 @@ const SIZES: [UVec2; 7] = [
 pub(super) const MAX_PIXELS: usize = Preset::QHD.pixels();
 pub(super) const MAX_BINDING: u64 = Preset::QHD.binding_bytes();
 
-// The two largest bindings are a packet and a hit per pixel.
+// Hits set the binding limit for both camera modes.
 const _: () = assert!(size_of::<WideRayQ12>() == size_of::<CmHit>());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,7 @@ impl Preset {
     }
 
     const fn binding_bytes(self) -> u64 {
-        self.pixels() as u64 * size_of::<WideRayQ12>() as u64
+        self.pixels() as u64 * size_of::<CmHit>() as u64
     }
 
     /// All presets fit the default texture, buffer and dispatch limits.

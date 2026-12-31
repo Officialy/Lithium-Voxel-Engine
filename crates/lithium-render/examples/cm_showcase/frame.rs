@@ -103,9 +103,8 @@ pub(super) fn table(kind: Kind, upload: &WideSnapshotGpu) -> CmMaterialTable {
 pub struct Frame {
     pub pass: WideMaterialPass,
     pub deltas: Vec<[i32; 4]>,
-    // Only the paired benchmark allocates a full host packet image.
-    pub baseline: Vec<WideRayQ12>,
-    camera: WideCameraUpload,
+    // Direct images never create an expansion pipeline or its buffers.
+    camera: Option<WideCameraUpload>,
     pub upload: WideSnapshotGpu,
     present: Present,
     format: wgpu::TextureFormat,
@@ -127,9 +126,15 @@ impl Frame {
         loaded: &Loaded,
         size: UVec2,
         pose: Pose,
+        direct: bool,
     ) -> Result<Self> {
         let upload = WideSnapshotGpu::new(device, &loaded.export()?, MAX_WORDS)?;
-        let pass = WideMaterialPass::new(
+        let create = if direct {
+            WideMaterialPass::new_direct
+        } else {
+            WideMaterialPass::new
+        };
+        let pass = create(
             device,
             &upload,
             &table(loaded.kind, &upload),
@@ -137,7 +142,11 @@ impl Frame {
             MAX_PIXELS,
         )?;
         let present = Present::new(device, format, &pass);
-        let camera = WideCameraUpload::new(device, &pass)?;
+        let camera = if direct {
+            None
+        } else {
+            Some(WideCameraUpload::new(device, &pass)?)
+        };
         pose.pick(upload.window(), size)?;
         Ok(Self {
             kind: loaded.kind,
@@ -147,7 +156,6 @@ impl Frame {
             present,
             format,
             deltas: Vec::new(),
-            baseline: Vec::new(),
             camera,
             last: None,
             retrace: false,
@@ -206,34 +214,34 @@ impl Frame {
         if changed {
             self.last = None;
             let start = Instant::now();
-            if trial.is_some_and(|t| t.reference) {
-                resolution::reserve(&mut self.baseline, size)?;
-                pose.fill(self.upload.window(), size, WORK, &mut self.baseline)?;
-                cpu.bytes = std::mem::size_of_val(self.baseline.as_slice());
+            resolution::reserve(&mut self.deltas, size)?;
+            template = Some(pose.compact(self.upload.window(), size, WORK, &mut self.deltas)?);
+            let header = if self.camera.is_some() {
+                size_of::<WideRayQ12>()
             } else {
-                resolution::reserve(&mut self.deltas, size)?;
-                template =
-                    Some(pose.compact(self.upload.window(), size, WORK, &mut self.deltas)?);
-                cpu.bytes = size_of::<WideRayQ12>() + std::mem::size_of_val(self.deltas.as_slice());
-            }
+                32
+            };
+            cpu.bytes = header + std::mem::size_of_val(self.deltas.as_slice());
             cpu.rays = start.elapsed();
         }
         if resize {
             self.pass.resize(device, size)?;
-            self.camera.rebind(device, &self.pass)?;
+            if let Some(camera) = &mut self.camera {
+                camera.rebind(device, &self.pass)?;
+            }
             self.present.rebind(device, &self.pass);
         }
         let mut encoder = device.create_command_encoder(&Default::default());
         let clocks = trial.and_then(|t| t.clocks);
         if changed || self.retrace {
             cpu.retraced = true;
-            let receipt = if changed {
+            let receipt = if let Some(template) = template {
                 let start = Instant::now();
-                if let Some(template) = template {
+                if let Some(camera) = &mut self.camera {
                     if let Some((clocks, slot)) = clocks {
                         clocks.expand.begin(&mut encoder, slot / 2);
                     }
-                    self.camera.write_and_expand(
+                    camera.write_and_expand(
                         queue,
                         &mut encoder,
                         &mut self.pass,
@@ -242,16 +250,14 @@ impl Frame {
                     )?;
                     if let Some((clocks, slot)) = clocks {
                         clocks.expand.end(&mut encoder, slot / 2);
-                        clocks.trace.begin(&mut encoder, slot);
                     }
-                    self.pass.trace_uploaded(&mut encoder)?;
                 } else {
-                    if let Some((clocks, slot)) = clocks {
-                        clocks.trace.begin(&mut encoder, slot);
-                    }
-                    self.pass
-                        .write_and_trace(queue, &mut encoder, &self.baseline)?;
+                    self.pass.write_direct(queue, template, &self.deltas)?;
                 }
+                if let Some((clocks, slot)) = clocks {
+                    clocks.trace.begin(&mut encoder, slot);
+                }
+                self.pass.trace_uploaded(&mut encoder)?;
                 cpu.stage_trace = start.elapsed();
                 if let Some((clocks, slot)) = clocks {
                     clocks.trace.end(&mut encoder, slot);

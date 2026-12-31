@@ -108,6 +108,9 @@ pub enum CmGpuError {
     /// The compact camera upload must target the current ray buffer and active range.
     #[error("rebind the camera upload to the current wide image")]
     CameraBinding,
+    /// The attempted camera operation requires a different input layout.
+    #[error("camera input layout does not match the wide image")]
+    CameraFormat,
     /// Query storage or its active range changed since the point pass was bound.
     #[error("rebind the centimetre surface pass to the current Q12 batch and active count")]
     SurfaceBinding,
@@ -148,6 +151,7 @@ pub fn shader_source() -> String {
 
 const V1_WINDOW: &str = include_str!("../shaders/cm_window_v1.wgsl");
 const NATIVE_PRODUCT: &str = include_str!("../shaders/cm_q12_compare_int64.wgsl");
+const FULL_RAYS: &str = include_str!("../shaders/cm_rays_full.wgsl");
 
 /// Baseline Q12 query module for devices without optional shader features.
 /// The native variant shares the V1 decoder, traversal and `CmHit` ABI.
@@ -162,14 +166,16 @@ fn shader_source_q12_for(features: wgpu::Features) -> String {
     } else {
         include_str!("../shaders/cm_q12_compare_fallback.wgsl")
     };
-    q12_module(V1_WINDOW, comparison)
+    q12_module(V1_WINDOW, comparison, FULL_RAYS)
 }
 
-fn q12_module(window: &str, comparison: &str) -> String {
+fn q12_module(window: &str, comparison: &str, rays: &str) -> String {
     let mut source = lithium_core::cm_scale::wgsl_constants();
     source.push_str(window);
     source.push_str(include_str!("../shaders/cm_snapshot.wgsl"));
     source.push_str(comparison);
+    source.push_str("@group(0) @binding(1) ");
+    source.push_str(rays);
     source.push_str(include_str!("../shaders/cm_trace_q12.wgsl"));
     source
 }

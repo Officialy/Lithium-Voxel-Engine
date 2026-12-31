@@ -96,6 +96,7 @@ impl SnapshotGpu {
 /// This caller-owned-encoder API does not enforce or infer submission order.
 /// GPU completion need not be awaited before the next correctly ordered use.
 pub struct Q12Batch {
+    input: Input,
     snapshot: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::ComputePipeline,
@@ -108,6 +109,34 @@ pub struct Q12Batch {
     capacity: usize,
     active_count: usize,
     uploaded_count: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Input {
+    Packets,
+    Direct,
+}
+
+// The direct camera prefix is the first two 16-byte lanes of a packet.
+// check_batch has already admitted the larger 48-byte hit range.
+const HEADER: u64 = 32;
+
+impl Input {
+    fn bytes(self, count: usize) -> u64 {
+        match self {
+            Self::Packets => count as u64 * 48,
+            Self::Direct => HEADER + count as u64 * 16,
+        }
+    }
+}
+
+#[test]
+fn direct_camera_range_covers_only_active_deltas() {
+    assert!(check_batch(&wgpu::Limits::default(), 1, 0).is_err());
+    assert_eq!(Input::Direct.bytes(1), 48);
+    assert_eq!(Input::Direct.bytes(321 * 181), 929_648);
+    assert_eq!(Input::Direct.bytes(2560 * 1440), 58_982_432);
+    assert_eq!(Input::Packets.bytes(2560 * 1440), 176_947_200);
 }
 
 impl Q12Batch {
@@ -129,8 +158,35 @@ impl Q12Batch {
         capacity: usize,
         active_count: usize,
     ) -> Result<Self, CmGpuError> {
+        Self::allocate(device, source, capacity, active_count, Input::Packets)
+    }
+
+    pub(super) fn direct(
+        device: &wgpu::Device,
+        mut source: BatchSource,
+        count: usize,
+    ) -> Result<Self, CmGpuError> {
+        let layout = super::dispatch::pipeline_layout(device, &source.layout);
+        source.pipeline = crate::shader::validated(device, "cm direct Q12", || {
+            super::dispatch::q12_pipeline(
+                device,
+                &layout,
+                super::Q12Traversal::Root,
+                super::wide::direct_source(),
+            )
+        })?;
+        Self::allocate(device, source, count, count, Input::Direct)
+    }
+
+    fn allocate(
+        device: &wgpu::Device,
+        source: BatchSource,
+        capacity: usize,
+        active_count: usize,
+        input: Input,
+    ) -> Result<Self, CmGpuError> {
         let bytes = check_batch(&device.limits(), capacity, active_count)?;
-        let (rays, hits) = buffers(device, bytes);
+        let (rays, hits) = buffers(device, input.bytes(capacity), bytes);
         let bindings = bind(
             device,
             &source.layout,
@@ -138,8 +194,10 @@ impl Q12Batch {
             &rays,
             &hits,
             active_count,
+            input,
         );
         Ok(Self {
+            input,
             snapshot: source.buffer,
             layout: source.layout,
             pipeline: source.pipeline,
@@ -155,7 +213,37 @@ impl Q12Batch {
         })
     }
 
-    /// Reserved records per buffer; each record consumes 48 bytes.
+    pub(super) fn is_direct(&self) -> bool {
+        self.input == Input::Direct
+    }
+
+    pub(super) fn input_bytes(&self) -> u64 {
+        self.input.bytes(self.active_count)
+    }
+
+    pub(super) fn write_direct(
+        &mut self,
+        queue: &wgpu::Queue,
+        template: super::WideRayQ12,
+        deltas: &[[i32; 4]],
+    ) -> Result<(), CmGpuError> {
+        if !self.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
+        if deltas.len() != self.active_count {
+            return Err(CmGpuError::BatchCount);
+        }
+        queue.write_buffer(
+            &self.rays,
+            0,
+            &bytemuck::bytes_of(&template)[..HEADER as usize],
+        );
+        queue.write_buffer(&self.rays, HEADER, bytemuck::cast_slice(deltas));
+        self.uploaded_count = self.active_count;
+        Ok(())
+    }
+
+    /// Reserved query count, including the inactive tail.
     pub fn capacity(&self) -> usize {
         self.capacity
     }
@@ -191,7 +279,7 @@ impl Q12Batch {
         if self.uploaded_count < self.active_count {
             return Err(CmGpuError::BatchUninitialized);
         }
-        let bytes = self.active_count as u64 * size_of::<CmRayQ12>() as u64;
+        let bytes = self.input_bytes();
         if destination.size() < bytes || !destination.usage().contains(wgpu::BufferUsages::COPY_DST)
         {
             return Err(CmGpuError::Readback(
@@ -225,15 +313,24 @@ impl Q12Batch {
         let capacity = self.capacity.max(count);
         let bytes = check_batch(&device.limits(), capacity, count)?;
         let (rays, hits) = if capacity > self.capacity {
-            buffers(device, bytes)
+            buffers(device, self.input.bytes(capacity), bytes)
         } else {
             (self.rays.clone(), self.hits.clone())
         };
         Ok(Self {
+            input: self.input,
             snapshot: self.snapshot.clone(),
             layout: self.layout.clone(),
             pipeline: self.pipeline.clone(),
-            bindings: bind(device, &self.layout, &self.snapshot, &rays, &hits, count),
+            bindings: bind(
+                device,
+                &self.layout,
+                &self.snapshot,
+                &rays,
+                &hits,
+                count,
+                self.input,
+            ),
             rays,
             hits,
             window: self.window,
@@ -258,6 +355,7 @@ impl Q12Batch {
                 &self.rays,
                 &self.hits,
                 count,
+                self.input,
             );
             self.active_count = count;
         }
@@ -276,7 +374,7 @@ impl Q12Batch {
             return Ok(());
         }
         let bytes = check_batch(&device.limits(), capacity, self.active_count)?;
-        let (rays, hits) = buffers(device, bytes);
+        let (rays, hits) = buffers(device, self.input.bytes(capacity), bytes);
         let bindings = bind(
             device,
             &self.layout,
@@ -284,6 +382,7 @@ impl Q12Batch {
             &rays,
             &hits,
             self.active_count,
+            self.input,
         );
         self.rays = rays;
         self.hits = hits;
@@ -308,9 +407,15 @@ impl Q12Batch {
     pub(super) fn rebind_source(
         &mut self,
         device: &wgpu::Device,
-        source: BatchSource,
+        mut source: BatchSource,
     ) -> Result<(), CmGpuError> {
         check_batch(&device.limits(), self.capacity, self.active_count)?;
+        // V2 uploads carry the generic packet pipeline. A direct image
+        // keeps its own compatible layout and specialization across edits.
+        if self.is_direct() {
+            source.layout = self.layout.clone();
+            source.pipeline = self.pipeline.clone();
+        }
         if self.snapshot == source.buffer {
             // A traversal specialization shares the exact immutable buffer.
             if self.pipeline != source.pipeline {
@@ -325,6 +430,7 @@ impl Q12Batch {
             &self.rays,
             &self.hits,
             self.active_count,
+            self.input,
         );
         if self.window != source.window {
             self.uploaded_count = 0;
@@ -350,6 +456,9 @@ impl Q12Batch {
         encoder: &mut wgpu::CommandEncoder,
         input: &[CmRayQ12],
     ) -> Result<Q12TraceReceipt, CmGpuError> {
+        if self.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
         if input.len() != self.active_count {
             return Err(CmGpuError::BatchCount);
         }
@@ -411,8 +520,8 @@ pub(super) fn check_batch(
     Ok(bytes)
 }
 
-fn buffers(device: &wgpu::Device, bytes: u64) -> (wgpu::Buffer, wgpu::Buffer) {
-    let create = |label, usage| {
+fn buffers(device: &wgpu::Device, ray_bytes: u64, hit_bytes: u64) -> (wgpu::Buffer, wgpu::Buffer) {
+    let create = |label, bytes, usage| {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: bytes,
@@ -423,12 +532,14 @@ fn buffers(device: &wgpu::Device, bytes: u64) -> (wgpu::Buffer, wgpu::Buffer) {
     (
         create(
             "cm reusable Q12 input",
+            ray_bytes,
             wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::COPY_DST
                 | wgpu::BufferUsages::COPY_SRC,
         ),
         create(
             "cm reusable Q12 hits",
+            hit_bytes,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         ),
     )
@@ -441,14 +552,14 @@ fn bind(
     rays: &wgpu::Buffer,
     hits: &wgpu::Buffer,
     count: usize,
+    input: Input,
 ) -> wgpu::BindGroup {
     // Every caller has checked nonzero count and the capacity byte product.
-    let size = NonZeroU64::new(count as u64 * 48);
-    let record_binding = |buffer| {
+    let record_binding = |buffer, bytes| {
         wgpu::BindingResource::Buffer(wgpu::BufferBinding {
             buffer,
             offset: 0,
-            size,
+            size: NonZeroU64::new(bytes),
         })
     };
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -461,11 +572,11 @@ fn bind(
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: record_binding(rays),
+                resource: record_binding(rays, input.bytes(count)),
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: record_binding(hits),
+                resource: record_binding(hits, count as u64 * 48),
             },
         ],
     })

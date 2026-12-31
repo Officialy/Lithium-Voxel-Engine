@@ -11,6 +11,17 @@ const POINT_BYTES: u64 = size_of::<CmSurfacePoint>() as u64;
 pub fn surface_shader_source() -> &'static str {
     concat!(
         include_str!("../../shaders/cm_surface_int64.wgsl"),
+        "@group(0) @binding(0) ",
+        include_str!("../../shaders/cm_rays_full.wgsl"),
+        include_str!("../../shaders/cm_surface.wgsl"),
+    )
+}
+
+fn direct_source() -> &'static str {
+    concat!(
+        include_str!("../../shaders/cm_surface_int64.wgsl"),
+        "@group(0) @binding(0) ",
+        include_str!("../../shaders/cm_rays_direct.wgsl"),
         include_str!("../../shaders/cm_surface.wgsl"),
     )
 }
@@ -23,6 +34,8 @@ fn source_for(features: wgpu::Features) -> &'static str {
     } else {
         concat!(
             include_str!("../../shaders/cm_surface_fallback.wgsl"),
+            "@group(0) @binding(0) ",
+            include_str!("../../shaders/cm_rays_full.wgsl"),
             include_str!("../../shaders/cm_surface.wgsl"),
         )
     }
@@ -43,6 +56,7 @@ fn source_for(features: wgpu::Features) -> &'static str {
 /// its own batch and point pass. Recording never waits or reads back results.
 pub struct CmSurfacePass {
     pipeline: wgpu::ComputePipeline,
+    direct: bool,
     layout: wgpu::BindGroupLayout,
     bindings: wgpu::BindGroup,
     rays: wgpu::Buffer,
@@ -65,6 +79,11 @@ impl CmSurfacePass {
     ) -> Result<Self, CmGpuError> {
         let bytes = output_bytes(&device.limits(), batch.capacity(), batch.active_count())?;
         let constants = extent.map(|cm| [("CM_SURFACE_EXTENT", f64::from(cm))]);
+        let source = if batch.is_direct() {
+            direct_source()
+        } else {
+            source_for(device.features())
+        };
         Ok(validated(device, "cm surface", || {
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("cm surface"),
@@ -76,7 +95,7 @@ impl CmSurfacePass {
             });
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("cm surface"),
-                source: wgpu::ShaderSource::Wgsl(source_for(device.features()).into()),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
             });
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("cm surface"),
@@ -99,6 +118,7 @@ impl CmSurfacePass {
                 bindings: bind(device, &layout, batch, &points),
                 layout,
                 pipeline,
+                direct: batch.is_direct(),
                 rays: batch.rays_buffer().clone(),
                 hits: batch.hits_buffer().clone(),
                 points,
@@ -124,6 +144,9 @@ impl CmSurfacePass {
         device: &wgpu::Device,
         batch: &Q12Batch,
     ) -> Result<Self, CmGpuError> {
+        if self.direct != batch.is_direct() {
+            return Err(CmGpuError::CameraFormat);
+        }
         let bytes = output_bytes(&device.limits(), batch.capacity(), batch.active_count())?;
         let (points, bindings) = validated(device, "cm surface rebind", || {
             let points = if self.points.size() < bytes {
@@ -136,6 +159,7 @@ impl CmSurfacePass {
         })?;
         Ok(Self {
             pipeline: self.pipeline.clone(),
+            direct: self.direct,
             layout: self.layout.clone(),
             bindings,
             rays: batch.rays_buffer().clone(),
@@ -208,7 +232,7 @@ impl CmSurfacePass {
 }
 
 fn output_bytes(limits: &wgpu::Limits, capacity: usize, count: usize) -> Result<u64, CmGpuError> {
-    // Same dispatch geometry. The 48-byte input records strictly dominate
+    // Same dispatch geometry. The 48-byte hit records strictly dominate
     // the 32-byte point product for both overflow and storage binding limits.
     super::batch::check_batch(limits, capacity, count)?;
     if limits.max_bind_groups < 1
@@ -240,21 +264,22 @@ fn bind(
     batch: &Q12Batch,
     points: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
-    let entry = |binding, buffer, stride| wgpu::BindGroupEntry {
+    let count = batch.active_count() as u64;
+    let entry = |binding, buffer, bytes| wgpu::BindGroupEntry {
         binding,
         resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
             buffer,
             offset: 0,
-            size: wgpu::BufferSize::new(batch.active_count() as u64 * stride),
+            size: wgpu::BufferSize::new(bytes),
         }),
     };
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("cm active Q12 surface range"),
         layout,
         entries: &[
-            entry(0, batch.rays_buffer(), RAY_BYTES),
-            entry(1, batch.hits_buffer(), HIT_BYTES),
-            entry(2, points, POINT_BYTES),
+            entry(0, batch.rays_buffer(), batch.input_bytes()),
+            entry(1, batch.hits_buffer(), count * HIT_BYTES),
+            entry(2, points, count * POINT_BYTES),
         ],
     })
 }
@@ -316,6 +341,41 @@ mod tests {
         let source = source_for(wgpu::Features::empty());
         assert_eq!(source, source_for(wgpu::Features::TIMESTAMP_QUERY));
         validate_layouts(source, naga::valid::Capabilities::empty());
+    }
+
+    #[test]
+    fn direct_query_and_surface_share_the_camera_storage_layout() {
+        let capabilities = naga::valid::Capabilities::SHADER_INT64;
+        let surface = validate_layouts(direct_source(), capabilities);
+        let source = crate::cm_gpu::wide::direct_source();
+        let query = naga::front::wgsl::parse_str(&source)
+            .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities)
+            .validate(&query)
+            .unwrap();
+        for (module, binding) in [(&query, 1), (&surface, 0)] {
+            let (_, input) = module
+                .global_variables
+                .iter()
+                .find(|(_, var)| var.binding == Some(naga::ResourceBinding { group: 0, binding }))
+                .unwrap();
+            let naga::TypeInner::Struct { members, span } = &module.types[input.ty].inner else {
+                panic!("expected camera header and active deltas");
+            };
+            assert_eq!(u64::from(*span), RAY_BYTES);
+            assert_eq!(
+                members.iter().map(|m| m.offset).collect::<Vec<_>>(),
+                [0, 12, 16, 28, 32],
+            );
+            assert!(matches!(
+                module.types[members[4].ty].inner,
+                naga::TypeInner::Array {
+                    size: naga::ArraySize::Dynamic,
+                    stride: 16,
+                    ..
+                }
+            ));
+        }
     }
 
     fn validate_layouts(source: &str, capabilities: naga::valid::Capabilities) -> naga::Module {

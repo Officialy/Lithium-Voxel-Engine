@@ -27,23 +27,28 @@ use resolution::Preset;
 use scenes::{ALL, Kind};
 use std::path::Path;
 
-const USAGE: &str = "cm_showcase [--scene 1..9|0|F] [--resolution 1080p|1440p] [--fullscreen]
+const USAGE: &str =
+    "cm_showcase [--scene 1..9|0|F] [--resolution 1080p|1440p] [--fullscreen] [--direct]
+    --direct reads compact camera rays without the expansion pass.
     I cycles resolution limits, F11 toggles borderless fullscreen.
     Also accepts 180p, 270p, 360p, 540p, 720p or a matching WIDTHxHEIGHT.
 cm_showcase (--verify | --verify-hd) DIR (--software | --hardware NAME)
-cm_showcase --bench --hardware NAME   (B06 motion at 720p, 1080p and 1440p)";
+cm_showcase --bench [--scene 3|5|8|9|all] --hardware NAME
+    3 forest, 5 city, 8 random slab, 9 destruction (default). Each at 720p, 1080p and 1440p.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Launch {
     kind: Kind,
     resolution: Option<Preset>,
     fullscreen: bool,
+    direct: bool,
 }
 
 fn launch(mut args: &[&str]) -> Result<Launch> {
     let mut kind = None;
     let mut resolution = None;
     let mut fullscreen = false;
+    let mut direct = false;
     while !args.is_empty() {
         args = match args {
             ["--scene", key, rest @ ..] if key.len() == 1 && kind.is_none() => {
@@ -59,6 +64,10 @@ fn launch(mut args: &[&str]) -> Result<Launch> {
                 fullscreen = true;
                 rest
             }
+            ["--direct", rest @ ..] if !direct => {
+                direct = true;
+                rest
+            }
             _ => return Err(USAGE.into()),
         }
     }
@@ -66,6 +75,7 @@ fn launch(mut args: &[&str]) -> Result<Launch> {
         kind: kind.unwrap_or(Kind::Destruction),
         resolution,
         fullscreen,
+        direct,
     })
 }
 
@@ -74,7 +84,8 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["--bench", "--hardware", name] => bench::run(name),
+        ["--bench", "--hardware", name] => bench::run(name, "9"),
+        ["--bench", "--scene", key, "--hardware", name] => bench::run(name, key),
         [mode @ ("--verify" | "--verify-hd"), dir, selector @ ..] => {
             let dir = Path::new(dir);
             let native = wgpu::Features::SHADER_INT64;
@@ -121,13 +132,22 @@ fn main() -> Result<()> {
 fn window_flags_work_with_scene_selection_in_any_order() {
     let default = launch(&[]).unwrap();
     assert_eq!(default.kind, Kind::Destruction);
-    assert!(!default.fullscreen && default.resolution.is_none());
+    assert!(!default.fullscreen && !default.direct && default.resolution.is_none());
     assert_eq!(
-        launch(&["--fullscreen", "--scene", "5", "--resolution", "1440p"]).unwrap(),
+        launch(&[
+            "--fullscreen",
+            "--scene",
+            "5",
+            "--direct",
+            "--resolution",
+            "1440p"
+        ])
+        .unwrap(),
         Launch {
             kind: Kind::City,
             resolution: Some(Preset::QHD),
-            fullscreen: true
+            fullscreen: true,
+            direct: true,
         }
     );
     assert_eq!(
@@ -135,7 +155,8 @@ fn window_flags_work_with_scene_selection_in_any_order() {
         Launch {
             kind: Kind::Bars,
             resolution: Some(Preset::HD),
-            fullscreen: false
+            fullscreen: false,
+            direct: false,
         }
     );
     for invalid in [
@@ -143,6 +164,7 @@ fn window_flags_work_with_scene_selection_in_any_order() {
         &["--resolution", "4k"],
         &["--resolution", "1080p", "--resolution", "1440p"],
         &["--fullscreen", "--fullscreen"],
+        &["--direct", "--direct"],
         &["--scene", "1", "--scene", "9"],
         &["--resolution"],
     ] {

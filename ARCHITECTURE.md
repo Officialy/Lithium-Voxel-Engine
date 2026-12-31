@@ -263,8 +263,11 @@ No windowing dependency enters the renderer library.
 The [showcase](docs/1cm-showcase.md) uses the native wide path in a
 separate example. A bounded scene supplies the finite range for each
 camera ray. Each moving frame prepares the lens and checked Q12
-origin once. A shared packet and one 16-byte displacement per pixel
-expand on the GPU into the original 48-byte packets before tracing.
+origin once. The default path expands a shared packet and one 16-byte
+displacement per pixel on the GPU before tracing. With `--direct`,
+traversal and point reconstruction read a shared 32-byte prefix and
+the active displacement array from one binding. Each invocation
+constructs its own ray without storing a full packet image.
 A centre pick reconstructs the identical CPU segment through the
 exact adapter. The offscreen benchmark compares both upload formats
 and measures GPU stages outside the interactive loop.

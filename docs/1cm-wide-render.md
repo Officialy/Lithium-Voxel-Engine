@@ -23,6 +23,19 @@ packet can only be built through the checked encoder or the camera.
 
 ## Resources and ordering
 
+For direct consumption, create a `WideMaterialPass::new_direct` image.
+Call `write_direct(queue, template, deltas)` with one checked template
+and exactly one `[dx, dy, dz, 0]` in signed Q12 ticks per pixel.
+Only the first 32 template bytes are uploaded. Both the query and
+point pipelines read the same active range of this input. They ignore
+the fourth displacement lane. No expansion dispatch or full ray
+buffer is allocated. Record `record_uploaded`, or split it into
+`trace_uploaded` and `record_materials` for timestamps. Submit before
+reusing the owner. Use `copy_direct_input` for an explicit capture.
+For same-window geometry edits retain this input and retrace. A
+window or image shape change requires a fresh upload. Mixing the
+camera formats returns `CameraFormat` before any queue writes.
+
 For a camera with a common origin and work cap,
 [`WideCameraUpload`](../crates/lithium-render/src/cm_gpu/wide_camera.rs)
 keeps a 48-byte template uniform and an array of signed Q12
@@ -40,7 +53,7 @@ sequence as `write_and_record`. Queue writes run before encoded
 commands. The trace timestamp interval excludes staging and cannot
 measure host-to-device transfer time.
 
-A batch owns two `48 × capacity` byte buffers and binds exactly the
+A full packet batch owns two `48 × capacity` byte buffers and binds exactly the
 active count. `write_and_record` uploads the active packets and records
 the trace into the caller's encoder. `record_uploaded` retraces the
 retained packets, for example after rebinding a same-window geometry
@@ -59,7 +72,9 @@ batch again, as for V1. Recording performs no readback or wait.
 
 `WideMaterialPass` owns one image's wide batch, surface points and
 material targets with the [V1 material contract](1cm-materials.md):
-128 bytes per slot, eight bytes per pixel and a 1,024-byte table. It
+128 bytes per full packet slot, eight bytes per pixel and a 1,024-byte
+table. The direct version uses 96 bytes per slot and 32 shared bytes
+instead, with the same textures and table. It
 compiles the surface and material shaders with
 `CM_SURFACE_EXTENT = CM_MATERIAL_EXTENT = 12288`. The table must match
 the upload's registry. `update_table` resolves the retained hits and

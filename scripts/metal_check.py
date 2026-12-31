@@ -48,9 +48,10 @@ RQ_ALIASES = {"trace_backend.wgsl": "trace_rq.wgsl"}
 # snapshot decoder. Their distinct input bindings require separate modules.
 CM_MODULES = {
     "cm": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_trace.wgsl"),
-    "cm_q12_fallback": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_fallback.wgsl", "cm_trace_q12.wgsl"),
-    "cm_q12_int64": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_trace_q12.wgsl"),
-    "cm_wide_int64": ("cm_window_wide.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_trace_q12.wgsl"),
+    "cm_q12_fallback": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_fallback.wgsl", "cm_rays_full.wgsl", "cm_trace_q12.wgsl"),
+    "cm_q12_int64": ("cm_window_v1.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_rays_full.wgsl", "cm_trace_q12.wgsl"),
+    "cm_wide_int64": ("cm_window_wide.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_rays_full.wgsl", "cm_trace_q12.wgsl"),
+    "cm_wide_direct": ("cm_window_wide.wgsl", "cm_snapshot.wgsl", "cm_q12_compare_int64.wgsl", "cm_rays_direct.wgsl", "cm_trace_q12.wgsl"),
 }
 CM_PARTS = {name for parts in CM_MODULES.values() for name in parts}
 
@@ -100,6 +101,8 @@ fn main() { print!("{}", cm_scale::wgsl_constants()); }
     for variant, parts in CM_MODULES.items():
         source = result.stdout
         for name in parts:
+            if name.startswith("cm_rays_"):
+                source += "@group(0) @binding(1) "
             with open(os.path.join(shaders, name)) as part:
                 source += part.read()
         sources[variant] = source
@@ -129,12 +132,11 @@ def main():
                  or not re.search(r"@(compute|vertex|fragment)", open(p).read()))
         ]
         cm_sources = {}
-        # Match cm_gpu::surface's compile-time concatenation. Both helpers
-        # share the same bindings, validation and compute entry point. The
-        # wide variant is the native helper with WideSurfacePass's override.
+        # Match cm_gpu::surface's compile-time concatenation. Both wide
+        # variants use native arithmetic with WideSurfacePass's override.
         if ("cm_surface.wgsl", None) in jobs:
             jobs.remove(("cm_surface.wgsl", None))
-            jobs.extend(("cm_surface.wgsl", variant) for variant in ("int64", "fallback", "int64_wide"))
+            jobs.extend(("cm_surface.wgsl", variant) for variant in ("int64", "fallback", "int64_wide", "int64_direct"))
         # WideMaterialPass compiles the same material module with its extent.
         if ("cm_material.wgsl", None) in jobs:
             jobs.append(("cm_material.wgsl", "wide"))
@@ -154,8 +156,11 @@ def main():
                 src = RQ_PRELUDE + compose(shaders, name, RQ_ALIASES)
                 label = f"{name} (rq)"
             elif name == "cm_surface.wgsl":
-                helper = variant.removesuffix("_wide")
-                src = compose(shaders, f"cm_surface_{helper}.wgsl") + compose(shaders, name)
+                helper = variant.removesuffix("_wide").removesuffix("_direct")
+                rays = "direct" if variant == "int64_direct" else "full"
+                src = compose(shaders, f"cm_surface_{helper}.wgsl")
+                src += "@group(0) @binding(0) " + compose(shaders, f"cm_rays_{rays}.wgsl")
+                src += compose(shaders, name)
                 label = f"{name} ({variant})"
             elif variant in cm_sources:
                 src = cm_sources[variant]
@@ -172,11 +177,12 @@ def main():
             # Ray queries require MSL 2.4 and native 64-bit integers require
             # MSL 2.3. Keep 2.0 for the fallback and other baseline shaders.
             base_variant = (variant or "").removesuffix("_leaf")
-            version = {"rq": "2.4", "int64": "2.3", "int64_wide": "2.3", "cm_q12_int64": "2.3", "cm_wide_int64": "2.3"}.get(base_variant, "2.0")
+            version = {"rq": "2.4", "int64": "2.3", "int64_wide": "2.3", "int64_direct": "2.3",
+                       "cm_q12_int64": "2.3", "cm_wide_int64": "2.3", "cm_wide_direct": "2.3"}.get(base_variant, "2.0")
             extra = ["--metal-version", version]
             if variant and variant.endswith("_leaf"):
                 extra.extend(["--override", "CM_REUSE_LAST_LEAF=1"])
-            if variant == "int64_wide":
+            if variant in ("int64_wide", "int64_direct"):
                 extra.extend(["--override", "CM_SURFACE_EXTENT=12288"])
             if name == "cm_material.wgsl" and variant == "wide":
                 extra.extend(["--override", "CM_MATERIAL_EXTENT=12288"])

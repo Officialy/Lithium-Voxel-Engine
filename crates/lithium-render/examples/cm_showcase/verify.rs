@@ -25,46 +25,99 @@ const SIZE: UVec2 = UVec2::new(321, 181);
 const SMALL: UVec2 = UVec2::new(161, 91);
 const HALF: i32 = Q12_TICKS_PER_CM as i32 / 2;
 
-/// Blocking capture only. Copy the expanded packets before the benchmark
-/// can overwrite the ray slots with its other half of the pair.
-pub(super) struct PacketCheck(wgpu::Buffer);
+// Blocking readback only. Retain the staging buffers across motion pairs.
+struct PacketCheck(wgpu::Buffer);
 
 impl PacketCheck {
-    pub(super) fn new(device: &wgpu::Device, size: UVec2) -> Self {
+    fn new(device: &wgpu::Device, bytes: u64) -> Self {
         Self(device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("showcase expanded ray check"),
-            size: u64::from(size.x) * u64::from(size.y) * size_of::<WideRayQ12>() as u64,
+            label: Some("showcase ray check"),
+            size: bytes,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         }))
     }
 
-    pub(super) fn capture(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        frame: &Frame,
-    ) -> Result<()> {
-        let mut encoder = device.create_command_encoder(&Default::default());
-        frame.pass.copy_camera_packets(&mut encoder, &self.0)?;
-        queue.submit([encoder.finish()]);
-        device.poll(wgpu::PollType::wait_indefinitely())?;
-        Ok(())
-    }
-
-    pub(super) fn compare(&self, device: &wgpu::Device, expected: &[WideRayQ12]) -> Result<()> {
+    fn map(&self, device: &wgpu::Device) -> Result<wgpu::BufferView> {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         self.0.map_async(wgpu::MapMode::Read, .., move |result| {
             let _ = tx.send(result);
         });
         device.poll(wgpu::PollType::wait_indefinitely())?;
         rx.recv()??;
-        let data = self.0.slice(..).get_mapped_range()?;
-        let equal = &data[..] == bytemuck::cast_slice::<_, u8>(expected);
-        drop(data);
-        self.0.unmap();
-        if !equal {
-            return Err("GPU camera packets differ from the full CPU encoding".into());
+        Ok(self.0.slice(..).get_mapped_range()?)
+    }
+}
+
+fn compare_packets(compact: &[u8], full: &[u8]) -> Result<()> {
+    let (origin, deltas) = compact.split_at_checked(32).ok_or("Short camera header")?;
+    let (packets, trailing) = full.as_chunks::<48>();
+    let (deltas, partial) = deltas.as_chunks::<16>();
+    if packets.is_empty()
+        || !trailing.is_empty()
+        || !partial.is_empty()
+        || packets.len() != deltas.len()
+    {
+        return Err("Incomplete camera image".into());
+    }
+    for (i, (packet, delta)) in packets.iter().zip(deltas).enumerate() {
+        if &packet[..32] != origin || &packet[32..] != delta {
+            return Err(format!("Camera packet mismatch at pixel {i}").into());
+        }
+    }
+    Ok(())
+}
+
+pub(super) struct PairCheck {
+    full: PacketCheck,
+    compact: PacketCheck,
+}
+
+impl PairCheck {
+    pub(super) fn new(device: &wgpu::Device, size: UVec2) -> Self {
+        let n = u64::from(size.x) * u64::from(size.y);
+        Self {
+            full: PacketCheck::new(device, 48 * n),
+            compact: PacketCheck::new(device, 32 + 16 * n),
+        }
+    }
+
+    pub(super) fn compare(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        expanded: &Frame,
+        direct: &Frame,
+        check_outputs: bool,
+    ) -> Result<()> {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let a = &expanded.pass;
+        let b = &direct.pass;
+        a.copy_camera_packets(&mut encoder, &self.full.0)?;
+        b.copy_direct_input(&mut encoder, &self.compact.0)?;
+        queue.submit([encoder.finish()]);
+        compare_packets(&self.compact.map(device)?, &self.full.map(device)?)?;
+        self.full.0.unmap();
+        self.compact.0.unmap();
+        if check_outputs {
+            let n = b.size().element_product() as usize;
+            if cm_capture::hits(device, queue, a.hits_buffer(), n)?
+                != cm_capture::hits(device, queue, b.hits_buffer(), n)?
+            {
+                return Err("Hit mismatch".into());
+            }
+            if cm_capture::records::<CmSurfacePoint>(device, queue, a.points_buffer(), n)?
+                != cm_capture::records::<CmSurfacePoint>(device, queue, b.points_buffer(), n)?
+            {
+                return Err("Surface mismatch".into());
+            }
+            if readback::read_texture_rgba8(device, queue, a.color_texture())?
+                != readback::read_texture_rgba8(device, queue, b.color_texture())?
+                || readback::read_texture_u32(device, queue, a.status_texture())?
+                    != readback::read_texture_u32(device, queue, b.status_texture())?
+            {
+                return Err("Material mismatch".into());
+            }
         }
         Ok(())
     }
@@ -200,7 +253,7 @@ impl<'a> Gallery<'a> {
             device,
             queue,
             dir,
-            frame: Frame::new(device, OFFSCREEN_FORMAT, loaded, SIZE, pose)?,
+            frame: Frame::new(device, OFFSCREEN_FORMAT, loaded, SIZE, pose, true)?,
             packet_key: None,
             image_dirty: true,
             views: 0,
@@ -247,11 +300,7 @@ impl<'a> Gallery<'a> {
         let window = loaded.scene.window;
         let key = (window, size, pose);
         let changed = self.packet_key != Some(key);
-        let bytes = if changed {
-            count * 16 + size_of::<WideRayQ12>()
-        } else {
-            0
-        };
+        let bytes = if changed { count * 16 + 32 } else { 0 };
         if cpu.bytes != bytes || cpu.retraced != (changed || self.image_dirty) {
             return Err(format!("{label} unexpected ray upload or trace reuse").into());
         }
@@ -263,7 +312,7 @@ impl<'a> Gallery<'a> {
             || pass.size() != size
             || pass.capacity() < count
             || frame.deltas.len() != count
-            || frame.baseline.capacity() != 0
+            || pass.input_capacity_bytes() != 32 + 16 * pass.capacity() as u64
             || frame.upload.window() != window
             || frame.upload.registry() != snapshot.registry()
             || frame.upload.revision() != snapshot.revision()
@@ -279,11 +328,13 @@ impl<'a> Gallery<'a> {
             return Err(format!("{label} incorrect centre packet").into());
         }
         {
-            let check = PacketCheck::new(device, size);
-            check.capture(device, queue, frame)?;
-            check
-                .compare(device, &packets)
+            let check = PacketCheck::new(device, 32 + count as u64 * 16);
+            let mut encoder = device.create_command_encoder(&Default::default());
+            pass.copy_direct_input(&mut encoder, &check.0)?;
+            queue.submit([encoder.finish()]);
+            compare_packets(&check.map(device)?, bytemuck::cast_slice(&packets))
                 .map_err(|e| format!("{label}: {e}"))?;
+            check.0.unmap();
         }
         let hits = cm_capture::hits(device, queue, pass.hits_buffer(), count)?;
         let points =

@@ -54,22 +54,25 @@ the structural graph from the exact snapshot after each change.
 
 The [interactive showcase](../1cm-showcase.md) renders these scenes
 with one compact V2 upload at a time. It caps each ray at 65,536 probes
-and the internal image at 2560 × 1440. The wide pass reserves 128 bytes per
-slot and eight per pixel, at most 501,350,400 bytes combined, plus the
-1,024-byte palette. The packet and hit bindings each require 176,947,200
+and the internal image at 2560 × 1440. Both camera modes reserve 48
+bytes per hit, 32 per point and eight per pixel for the two textures,
+plus the 1,024-byte palette. The hit binding requires 176,947,200
 bytes at 1440p. With a 128 MiB binding limit, the largest preset is
 1920 × 1080. Both sizes fit the default 65,535 workgroup limit with
 57,600 and 32,400 groups respectively. The packed scene has a separate
 128 MiB limit. The host grows its 16-byte displacement array to the next
-preset capacity and retains it on shrink. The GPU adds 16 bytes per
-reserved slot and a 48-byte uniform, at most 58,982,448 bytes. A camera
-change records expansion, traversal, point reconstruction and material
-resolve. An edit retraces retained packets. Changing
+preset capacity and retains it on shrink. The default GPU camera adds
+64 bytes per reserved slot and a 48-byte uniform. The direct camera
+uses 16 bytes per slot and a 32-byte header. At 1440p this reduces
+the total image, slot and camera storage from 560,332,848 to
+383,385,632 bytes before the palette. A camera change records expansion
+only for the default path. Both then record traversal, point reconstruction
+and material resolve. An edit retraces retained rays. Changing
 the display mode only draws the presentation pass. An idle window
 sleeps. Scene generation, overlay and explicit verification are separate
 from the normal application frame.
 
-Two [paired motion replays](../1cm-showcase.md#camera-motion-benchmark)
+Two [earlier motion replays](../1cm-showcase.md#measured-upload-cost)
 on the RTX 3070 Ti compared full and compact uploads in one release
 binary. The table gives mean / p99 milliseconds for 100 pairs per
 row. Expansion is GPU time. Wall covers one complete offscreen frame

@@ -1,6 +1,6 @@
 // Exact bounded Q12 segment traversal. Compose after the cm_scale constants,
-// one cm_window module, cm_snapshot.wgsl and one cm_q12_compare
-// implementation.
+// one cm_window module, cm_snapshot.wgsl, one cm_q12_compare and one
+// cm_rays implementation at binding 1.
 // Rust twins: cm_gpu::{CmRayQ12, WideRayQ12, CmHit, Q12_TICKS_PER_CM}.
 const CM_Q12_TICKS: u32 = 4096u;
 const CM_Q12_MAX_TICKS: u32 = CM_ROOT_LIMIT * CM_REGION_EDGE * CM_Q12_TICKS;
@@ -28,7 +28,6 @@ struct CmHit {
     pad: u32,
 }
 
-@group(0) @binding(1) var<storage, read> cm_q12_rays: array<CmRayQ12>;
 @group(0) @binding(2) var<storage, read_write> cm_q12_hits: array<CmHit>;
 
 fn cm_q12_result(status: u32, cell: vec3<i32>, probes: u32) -> CmHit {
@@ -218,10 +217,10 @@ fn cm_q12_trace_segment(ray: CmRayQ12) -> CmHit {
 @compute @workgroup_size(64)
 fn cm_trace_q12_main(@builtin(global_invocation_id) invocation: vec3<u32>) {
     let index = invocation.x;
-    if index >= arrayLength(&cm_q12_rays) || index >= arrayLength(&cm_q12_hits) {
+    if index >= cm_ray_count() || index >= arrayLength(&cm_q12_hits) {
         return;
     }
-    let ray = cm_q12_rays[index];
+    let ray = cm_ray_at(index);
     if !cm_snapshot_valid() {
         cm_q12_hits[index] = cm_q12_result(CM_INVALID_SNAPSHOT, ray.cell, 0u);
         return;

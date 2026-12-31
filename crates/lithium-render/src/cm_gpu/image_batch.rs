@@ -272,8 +272,7 @@ impl ImageTrace {
     }
 
     // A new input image invalidates both the old trace and the points derived from it.
-    pub(super) fn expanded(&mut self) {
-        self.batch.expanded();
+    pub(super) fn input_changed(&mut self) {
         self.traced = None;
     }
 

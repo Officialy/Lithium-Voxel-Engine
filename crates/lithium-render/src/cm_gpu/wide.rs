@@ -115,6 +115,15 @@ pub(super) fn source() -> String {
     q12_module(
         include_str!("../../shaders/cm_window_wide.wgsl"),
         NATIVE_PRODUCT,
+        super::FULL_RAYS,
+    )
+}
+
+pub(super) fn direct_source() -> String {
+    q12_module(
+        include_str!("../../shaders/cm_window_wide.wgsl"),
+        NATIVE_PRODUCT,
+        include_str!("../../shaders/cm_rays_direct.wgsl"),
     )
 }
 
